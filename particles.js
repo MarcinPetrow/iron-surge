@@ -1,9 +1,11 @@
 "use strict";
 
-const FX_LIMIT = 520;
+const FX_LIMIT = 760;
 const FX = Object.freeze({
   dust: {shape:0, drag:1.7, lift:.16, growth:1.9},
   smoke: {shape:0, drag:.83, lift:.51, growth:1.4},
+  thickSmoke: {shape:0, drag:.62, lift:1.03, growth:1.12},
+  blast: {shape:6, glow:true, drag:1.1, lift:.83, growth:.94},
   vapor: {shape:0, drag:2.5, lift:.81, growth:1.85},
   flash: {shape:1, glow:true, light:true, growth:.76},
   muzzle: {shape:1, glow:true, light:true, oriented:true, growth:.61},
@@ -11,6 +13,7 @@ const FX = Object.freeze({
   droplet: {shape:2, streak:true, gravity:15, drag:.72, splash:true},
   debris: {shape:3, gravity:17, drag:.41, bounce:.32},
   ripple: {shape:4, surface:true, growth:4.1},
+  wake: {shape:7, surface:true, advected:true, drag:.39, growth:1.17},
   scorch: {shape:5, surface:true, growth:.08},
   ember: {shape:2, glow:true, streak:true, gravity:3.9, drag:1.27, bounce:.24},
   fire: {shape:1, glow:true, growth:.66, lift:1.7},
@@ -47,12 +50,13 @@ class ParticleSystem {
 
   add(type, point, velocity, size, life, color, opacity = 1, normal = [0,1,0]) {
     const style = FX[type];
-    const routine = type === "dust" || type === "ripple" || type === "droplet" || type === "vapor" || type === "scorch";
+    const routine = type === "dust" || type === "ripple" || type === "wake" || type === "droplet" || type === "vapor" || type === "scorch";
     if (routine && this.free.length <= Math.min(72,Math.floor(this.capacity*.18))) return;
     let p = this.free.pop();
     if (!p) {
-      if (!style.light) return;
-      const replace = this.live.findIndex(candidate => !candidate.style.light);
+      if (!style.light && type !== "thickSmoke" && type !== "blast") return;
+      const replace = this.live.findIndex(candidate => !candidate.style.light &&
+        candidate.type !== "thickSmoke" && candidate.type !== "blast");
       if (replace < 0) return;
       p = this.live[replace];
       const last = this.live.pop();
@@ -107,9 +111,11 @@ class ParticleSystem {
       const point = [x,this.floorAt(x,z)+(type === "water" || type === "lava" ? .05 : .14),z];
       const drift = [-fx*speed*.75+fz*side*.65, this.range(.28,.68), -fz*speed*.75-fx*side*.65];
       if (type === "water") {
-        this.splash(point,normalized([drift[0],1.2,drift[2]]),unit.hover ? 5 : 3,strength);
-        if (strength > .56) this.add("ripple",[x,-.072,z],[0,0,0],.36*strength,1.04,
-          [.57,.71,.68],.33);
+        this.spray("droplet",point,normalized([drift[0],1.2,drift[2]]),unit.hover ? 5 : 4,7.5*strength,FX_WATER,.74);
+        const spread = 1.26+strength*1.36, slip = .62+strength*.74;
+        const flow = [fz*side*spread-fx*speed*slip,0,-fx*side*spread-fz*speed*slip];
+        this.add("wake",[x,this.floorAt(x,z)+.036,z],flow,.52+strength*.39,1.32+strength*.37,
+          [.58,.74,.70],.54+strength*.15);
       } else if (type === "lava") {
         this.spray("ember",point,[drift[0],1,drift[2]],4,4.7*strength,FX_HEAT);
         this.add("vapor",point,drift,.34,.91,[.57,.27,.22],.47);
@@ -201,16 +207,39 @@ class ParticleSystem {
   }
 
   explosion(point, large) {
-    const scale = large ? 1.45 : 1;
-    this.add("flash",point,[0,.7,0],1.73*scale,.25,[1,.72,.31],1);
-    this.spray("spark",point,[0,1,0],large ? 44 : 31,21,FX_HEAT,1.4);
-    this.spray("debris",point,[0,.9,0],large ? 23 : 16,13,[.32,.29,.26],1.15);
-    for (let i=0;i<7;i++) {
-      const offset = [point[0]+this.range(-.84,.84)*scale,point[1]+i*.19,point[2]+this.range(-.84,.84)*scale];
-      this.add(i < 3 ? "fire" : "smoke",offset,[this.range(-.9,.9),this.range(.65,2.2),this.range(-.9,.9)],
-        this.range(.51,1.17)*scale,this.range(i < 3 ? .30 : 1.6,i < 3 ? .69 : 3.5),i < 3 ? FX_HEAT : FX_SMOKE,.76);
+    const scale = large ? 1.48 : 1;
+    const [x,y,z] = point;
+    this.add("flash",point,[0,.45,0],2.62*scale,.30,[1,.72,.39],1);
+    this.add("blast",point,[0,2.0,0],1.9*scale,.78,[1,.59,.23],.85);
+    this.spray("spark",point,[0,.78,0],large ? 60 : 43,24*scale,FX_HEAT,1.66);
+    this.spray("debris",point,[0,.78,0],large ? 27 : 20,14*scale,[.32,.29,.26],1.36);
+    for (let i=0;i<9;i++) {
+      const angle = i*TAU/9+this.range(-.24,.24), radius = this.range(.32,.95)*scale;
+      const dx = Math.cos(angle), dz = Math.sin(angle);
+      const offset = [x+dx*radius,y+this.range(-.29,.53),z+dz*radius];
+      const tint = i%3 === 0 ? [1,.74,.38] : [1,.44,.14];
+      this.add("blast",offset,[dx*this.range(1,3.2),this.range(.8,3.1),dz*this.range(1,3.2)],
+        this.range(.72,1.49)*scale,this.range(.39,.82),tint,.68);
     }
-    this.fires.push({point, age:0, life:large ? 7 : 4.8, next:0});
+    for (let i=0;i<14;i++) {
+      const angle = i*TAU/14, radius = this.range(.56,1.82)*scale;
+      const dx = Math.cos(angle), dz = Math.sin(angle);
+      const offset = [x+dx*radius,Math.max(this.floorAt(x,z)+.12,y+this.range(-.62,.92)),z+dz*radius];
+      const speed = this.range(.85,2.4)*scale;
+      this.add("thickSmoke",offset,[dx*speed+.28,this.range(.82,2.85),dz*speed-.17],
+        this.range(.56,1.36)*scale,this.range(2.6,5.1),colorScale([.132,.127,.132],this.range(.71,1.21)),.97);
+    }
+    const ground = this.floorAt(x,z);
+    const material = this.surface(x,z);
+    if (material === "water") this.splash([x,ground+.04,z],[0,1,0],large ? 22 : 16,scale);
+    else {
+      const normal = this.floor?.normalAt?.(x,z) ?? [0,1,0];
+      this.add("shock",[x,ground+.10,z],[0,0,0],1.72*scale,.63,[1,.56,.26],.66,normal);
+      if (material !== "lava") this.add("dust",[x,ground+.43,z],[.68,.51,-.42],2.16*scale,1.66,
+        colorScale(this.mission.ground,1.36),.72);
+    }
+    this.fires.push({point,scale,age:0,life:large ? 8.8 : 6.6,next:0,
+      bursts:large ? [.15,.41,.67] : [.17,.43]});
     if (this.fires.length > 10) this.fires.shift();
   }
 
@@ -218,7 +247,14 @@ class ParticleSystem {
     for (let i=this.live.length-1;i>=0;i--) {
       const p = this.live[i], style = p.style;
       p.age += dt;
-      if (!style.surface && p.age < p.life) {
+      if (style.advected) {
+        const damp = Math.exp(-style.drag*dt);
+        p.x += p.vx*dt;
+        p.z += p.vz*dt;
+        p.vx *= damp;
+        p.vz *= damp;
+        if (this.surface(p.x,p.z) !== "water") p.age = p.life;
+      } else if (!style.surface && p.age < p.life) {
         const damp = Math.exp(-(style.drag ?? 0)*dt);
         p.vx *= damp;
         p.vy = p.vy*damp + ((style.lift ?? 0)-(style.gravity ?? 0))*dt;
@@ -254,12 +290,22 @@ class ParticleSystem {
     this.fires = this.fires.filter(fire => {
       fire.age += dt;
       if (fire.age >= fire.life) return false;
+      if (fire.bursts.length && fire.age >= fire.bursts[0]) {
+        fire.bursts.shift();
+        const [x,y,z] = fire.point, scale = fire.scale;
+        const flare = [x+this.range(-1.09,1.09)*scale,y+this.range(.05,.62),z+this.range(-1.09,1.09)*scale];
+        this.add("blast",flare,[this.range(-.54,.54),1.17,this.range(-.54,.54)],.79*scale,.47,
+          [1,.53,.23],.59);
+        this.spray("ember",flare,[0,.9,0],7,9.3*scale,FX_HEAT,1.12);
+      }
       if (fire.age >= fire.next) {
-        const [x,y,z] = fire.point;
-        fire.next = fire.age + this.range(.13,.25);
-        const opacity = 1-fire.age/fire.life;
-        this.add("smoke",[x+this.range(-.75,.75),y,z+this.range(-.75,.75)],[.33,1.2,.12],.54,2.65,FX_SMOKE,.67*opacity);
-        this.add("fire",[x,y-.32,z],[.16,.94,.18],.48,.36,FX_HEAT,.77*opacity);
+        const [x,y,z] = fire.point, scale = fire.scale;
+        fire.next = fire.age+this.range(.15,.25);
+        const heat = 1-fire.age/fire.life;
+        this.add("thickSmoke",[x+this.range(-.86,.86)*scale,y,z+this.range(-.86,.86)*scale],
+          [.42,this.range(.88,1.67),-.19],(.57+.46*heat)*scale,this.range(2.9,4.2),
+          [.112,.109,.117],.87*heat);
+        if (heat > .29) this.add("fire",[x,y-.26,z],[.16,.89,.14],.64*scale,.46,FX_HEAT,.76*heat);
       }
       return true;
     });

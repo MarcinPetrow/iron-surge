@@ -855,7 +855,7 @@ class CanvasRenderer extends Camera {
         ctx.save();
         ctx.globalAlpha = opacity;
         ctx.fillStyle = `rgb(${color.join(",")})`;
-        if (particle.style.shape <= 1 && ctx.createRadialGradient) {
+        if ((particle.style.shape <= 1 || particle.style.shape === 6) && ctx.createRadialGradient) {
           const gradient = ctx.createRadialGradient(x,y,0,x,y,size);
           gradient.addColorStop(0,`rgb(${color.join(",")})`);
           gradient.addColorStop(1,`rgba(${color.join(",")},0)`);
@@ -873,8 +873,14 @@ class CanvasRenderer extends Camera {
           ctx.lineTo(x,y);
           ctx.stroke();
         } else {
-          ctx.ellipse(x,y,size,particle.style.surface ? size*.3 : size,0,0,TAU);
-          if (particle.style.shape === 4) {
+          if (particle.style.advected) {
+            const flow = [particle.vx,0,particle.vz];
+            const angle = Math.atan2(-dot(flow,up),dot(flow,right));
+            ctx.ellipse(x,y,size*1.57,size*.22,angle,0,TAU);
+          } else {
+            ctx.ellipse(x,y,size,particle.style.surface ? size*.3 : size,0,0,TAU);
+          }
+          if (particle.style.shape === 4 || particle.style.advected) {
             ctx.strokeStyle = ctx.fillStyle;
             ctx.lineWidth = Math.max(.64,size*.09);
             ctx.stroke();

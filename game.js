@@ -330,7 +330,13 @@ function hurtPlayer(amount) {
   session.damage = .46;
 }
 
-function damageUnit(unit, amount, isTarget) {
+function entityLod(entity,eye,close,medium) {
+  const {x,z,groundY = 0} = entity;
+  const distance = (x-eye[0])**2+(groundY-eye[1])**2+(z-eye[2])**2;
+  return distance < close**2 ? 0 : distance < medium**2 ? 1 : 2;
+}
+
+function damageUnit(unit, amount, isTarget, impactPoint) {
   if (unit.hp <= 0) return;
   unit.hp = Math.max(0,unit.hp-amount);
   if (unit.hp > 0) return;
@@ -342,7 +348,7 @@ function damageUnit(unit, amount, isTarget) {
     const remaining = session.targets.filter(target => target.hp > 0).length;
     hint(remaining ? `Cel zniszczony. Pozostało: ${remaining}.` : "Wszystkie cele zniszczone. Jedź do zielonej strefy ewakuacji.", 5);
   } else {
-    session.wrecks.burst(unit,session.time);
+    session.wrecks.burst(unit,session.time,entityLod(unit,renderer.eye,23,65),impactPoint);
     session.kills++;
     if (session.kills % 2 === 0) session.supplies.push({x:unit.x,z:unit.z,groundY:unit.groundY,used:false});
   }
@@ -423,14 +429,14 @@ function traceShot(start, ray, range, enemy = false, excluded) {
   return contact;
 }
 
-function applyWeaponDamage(shot, unit, structure, amount) {
+function applyWeaponDamage(shot, unit, structure, amount, point) {
   if (unit.hp <= 0) return;
   if (shot.weapon.chill && !structure) {
     const duration = shot.weapon.chill*(shot.enemy ? .64 : 1);
     unit.chilledUntil = Math.max(unit.chilledUntil ?? 0,session.time+duration);
   }
   if (shot.enemy) hurtPlayer(amount);
-  else damageUnit(unit,amount*(structure ? shot.weapon.structure ?? 1 : 1),structure);
+  else damageUnit(unit,amount*(structure ? shot.weapon.structure ?? 1 : 1),structure,point);
 }
 
 function damageScenery(prop,amount) {
@@ -462,7 +468,7 @@ function splashDamage(shot, hit) {
     const structure = targets.includes(unit);
     const height = structure ? (unit.groundY ?? 0)+1.25 : tankRideHeight(unit,session.time)+.7;
     const amount = blastAt([unit.x,height,unit.z]);
-    if (amount > 0) applyWeaponDamage(shot,unit,structure,amount);
+    if (amount > 0) applyWeaponDamage(shot,unit,structure,amount,origin);
   }
   for (const prop of renderer.destructibles) {
     if (prop === hit.prop || prop.hp <= 0) continue;
@@ -474,7 +480,7 @@ function splashDamage(shot, hit) {
 
 function impact(shot, hit) {
   const {weapon,bearing,color} = shot;
-  if (hit.unit) applyWeaponDamage(shot,hit.unit,hit.structure,shot.power);
+  if (hit.unit) applyWeaponDamage(shot,hit.unit,hit.structure,shot.power,hit.point);
   if (hit.prop) damageScenery(hit.prop,shot.power*(weapon.structure ?? 1));
   if (weapon.splash) splashDamage(shot,hit);
   session.particles.impact(hit.point,hit.normal,hit.surface,bearing,color,weapon.effect !== "shot" && !weapon.gravity);
@@ -721,7 +727,7 @@ function update(dt) {
       hint("Zebrano zestaw naprawczy i ładunki broni specjalnych.");
     }
   }
-  session.wrecks.update(dt,renderer.surface,session.particles);
+  session.wrecks.update(dt,renderer.surface,session.particles,renderer.solidIndex);
   session.particles.update(dt);
   updateVehicleAudio();
   if (player.hp <= 0) endMission(false);
@@ -751,16 +757,11 @@ function renderScene() {
     mesh.cylinder(base.map((v,i) => v + dir[i]*.85),base.map((v,i) => v + dir[i]*GUN_LENGTH),
       .153,.119,[.35,.40,.46]);
   }
-  const entityLod = ({x,z,groundY = 0}, close, medium) => {
-    const [cx,cy,cz] = renderer.eye;
-    const distance = (x-cx)**2+(groundY-cy)**2+(z-cz)**2;
-    return distance < close**2 ? 0 : distance < medium**2 ? 1 : 2;
-  };
   for (const enemy of enemies) {
-    if (enemy.hp > 0 && near(enemy,player,150)) drawTank(mesh,enemy,time,false,entityLod(enemy,23,65));
+    if (enemy.hp > 0 && near(enemy,player,150)) drawTank(mesh,enemy,time,false,entityLod(enemy,renderer.eye,23,65));
   }
   for (const target of targets) {
-    if (near(target,player,220)) drawTarget(mesh,target,time,entityLod(target,30,88));
+    if (near(target,player,220)) drawTarget(mesh,target,time,entityLod(target,renderer.eye,30,88));
   }
   renderer.drawDestructibles(mesh);
   session.wrecks.draw(mesh,renderer.surface,player);

@@ -473,6 +473,22 @@ const PARTICLE_FRAGMENT = `
       float ring = 1.0-smoothstep(.026,.095,abs(radius-.77+rough));
       float inner = 1.0-smoothstep(.021,.065,abs(radius-.55+rough));
       alpha = ring*.81 + inner*.26;
+    } else if (kind > 6.5) {
+      float foam = texture2D(grain,coord*vec2(.52,.81)+drift).r;
+      float taper = 1.0-smoothstep(.56,1.0,abs(coord.x));
+      float bend = coord.y + .29*coord.x*coord.x + (foam-.5)*.21;
+      float front = 1.0-smoothstep(.025,.26,abs(bend+.19));
+      float rear = 1.0-smoothstep(.03,.27,abs(bend-.25));
+      alpha = max(front,rear*.54)*taper*smoothstep(.15,.73,foam+.12);
+      color = mix(color*.82,color*1.16,foam);
+    } else if (kind > 5.5) {
+      float broad = texture2D(grain,coord*.33+drift*.82).r;
+      float fine = texture2D(grain,coord*.89-drift*.38).r;
+      float turbulent = radius+(broad-.5)*.59+(fine-.5)*.17;
+      float envelope = 1.0-smoothstep(.31,1.04,turbulent);
+      float core = 1.0-smoothstep(.08,.78,turbulent);
+      alpha = envelope*(.49+broad*.43);
+      color = mix(color*.65,vec3(1.0,.83,.58),core*.76);
     } else {
       float rough = texture2D(grain,coord*.29+drift).r;
       alpha = (1.0-smoothstep(.16,.87,radius+(rough-.51)*.37))*(.59+rough*.42);
@@ -818,7 +834,14 @@ class Renderer extends Camera {
         v = cross(p.normal,u);
       }
       let cs = Math.cos(p.angle), sn = Math.sin(p.angle);
-      if (p.style.streak || p.style.oriented) {
+      if (p.style.advected) {
+        u = normalized([p.vx,0,p.vz]);
+        v = cross([0,1,0],u);
+        width *= 1.57;
+        height *= .65;
+        cs = 1;
+        sn = 0;
+      } else if (p.style.streak || p.style.oriented) {
         const move = [p.vx,p.vy,p.vz];
         const a = dot(move,right), b = dot(move,up);
         const speed = Math.hypot(a,b);

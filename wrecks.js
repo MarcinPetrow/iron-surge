@@ -3,19 +3,139 @@
 const WRECK_SMOKE = [.22,.20,.205];
 const WRECK_TRIANGLE = VERTEX_SIZE*3;
 
-function wreckAxes([pitch,yaw,roll]) {
-  const cp = Math.cos(pitch), sp = Math.sin(pitch);
-  const cy = Math.cos(yaw), sy = Math.sin(yaw);
-  const cr = Math.cos(roll), sr = Math.sin(roll);
+const WRECK_STEP = 1/120;
+const CONTACT_MARGIN = .028;
+
+function bodyAxes([x,y,z,w]) {
   return [
-    [cy*cr+sy*sp*sr, -cy*sr+sy*sp*cr, sy*cp],
-    [cp*sr, cp*cr, -sp],
-    [-sy*cr+cy*sp*sr, sy*sr+cy*sp*cr, cy*cp]
+    [1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w)],
+    [2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w)],
+    [2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]
   ];
+}
+
+function spinBody(body,dt) {
+  const [x,y,z,w] = body.orientation;
+  const [a,b,c] = body.spin;
+  const half = dt*.5;
+  const q = [x+half*(a*w+b*z-c*y),y+half*(b*w+c*x-a*z),z+half*(c*w+a*y-b*x),
+    w-half*(a*x+b*y+c*z)];
+  const magnitude = Math.hypot(...q);
+  body.orientation = q.map(value => value/magnitude);
+  body.axes = bodyAxes(body.orientation);
+}
+
+function addScaled(vector,other,factor) {
+  for (let i=0;i<3;i++) vector[i] += other[i]*factor;
+}
+
+function supportHull(vertices) {
+  const points = [];
+  for (let x=-1;x<=1;x++) for (let y=-1;y<=1;y++) for (let z=-1;z<=1;z++) {
+    if (!x && !y && !z) continue;
+    let best = -Infinity, nearest;
+    for (let i=0;i<vertices.length;i+=VERTEX_SIZE) {
+      const distance = x*vertices[i]+y*vertices[i+1]+z*vertices[i+2];
+      if (distance > best) {
+        nearest = i;
+        best = distance;
+      }
+    }
+    const point = Array.from(vertices.subarray(nearest,nearest+3));
+    if (!points.some(other => Math.hypot(...sub(other,point)) < .012)) points.push(point);
+  }
+  return points;
+}
+
+function inverseMoment(body,vector) {
+  const {axes,inertia} = body;
+  const local = inertia.map((weight,i) => weight*(axes[0][i]*vector[0]+axes[1][i]*vector[1]+axes[2][i]*vector[2]));
+  return axes.map(axis => dot(axis,local));
+}
+
+function applyWreckImpulse(body,offset,impulse) {
+  addScaled(body.velocity,impulse,body.inverseMass);
+  addScaled(body.spin,inverseMoment(body,cross(offset,impulse)),1);
+}
+
+function contactVelocity(body,offset) {
+  return cross(body.spin,offset).map((v,i) => v+body.velocity[i]);
+}
+
+function contactMass(body,offset,axis) {
+  const angular = inverseMoment(body,cross(offset,axis));
+  return body.inverseMass+dot(cross(angular,offset),axis);
+}
+
+function solveWreckContact(body,{offset,normal},restitution,friction) {
+  let velocity = contactVelocity(body,offset);
+  const approach = dot(velocity,normal);
+  if (approach >= 0) return;
+  const bounce = approach < -2.2 ? restitution : 0;
+  const impact = -(1+bounce)*approach/contactMass(body,offset,normal);
+  applyWreckImpulse(body,offset,colorScale(normal,impact));
+  velocity = contactVelocity(body,offset);
+  addScaled(velocity,normal,-dot(velocity,normal));
+  const speed = Math.hypot(...velocity);
+  if (speed < .001) return;
+  const tangent = colorScale(velocity,1/speed);
+  const drag = Math.min(impact*friction,speed/contactMass(body,offset,tangent));
+  applyWreckImpulse(body,offset,colorScale(tangent,-drag));
+}
+
+function sceneryContact(point,offset,solids) {
+  let found = null;
+  for (const {min,max,prop} of solids) {
+    if (prop && prop.hp <= 0 || point.some((value,i) => value <= min[i] || value >= max[i])) continue;
+    let depth = Infinity, axis = 0, side = -1;
+    for (let i=0;i<3;i++) {
+      const lower = point[i]-min[i], upper = max[i]-point[i];
+      if (Math.min(lower,upper) < depth) {
+        depth = Math.min(lower,upper);
+        axis = i;
+        side = lower < upper ? -1 : 1;
+      }
+    }
+    if (found && found.depth >= depth) continue;
+    const normal = [0,0,0];
+    normal[axis] = side;
+    found = {offset,normal,depth,point};
+  }
+  return found;
+}
+
+function wreckContacts(body,surface,solids) {
+  const contacts = [];
+  for (const vertex of body.support) {
+    const offset = body.axes.map(axis => dot(axis,vertex));
+    const point = [body.x+offset[0],body.y+offset[1],body.z+offset[2]];
+    const [x,y,z] = point;
+    const height = surface.heightAt(x,z);
+    const depth = height-y;
+    if (depth >= -CONTACT_MARGIN) {
+      const slope = surface.normalAt(x,z,.22);
+      const normal = slope[1] > .28 ? slope : [0,1,0];
+      contacts.push({offset,normal,depth:depth*normal[1],point:[x,height,z]});
+    }
+    if (solids) {
+      const obstacle = sceneryContact(point,offset,nearbySolids(solids,x,z));
+      if (obstacle) contacts.push(obstacle);
+    }
+  }
+  contacts.sort((a,b) => b.depth-a.depth);
+  const separate = Math.min(.30,body.radius*.34);
+  const manifold = [];
+  for (const contact of contacts) {
+    if (!manifold.some(other => dot(contact.normal,other.normal)>.92 &&
+      Math.hypot(...sub(contact.offset,other.offset)) < separate)) manifold.push(contact);
+    if (manifold.length === 4) break;
+  }
+  return manifold;
 }
 
 function poseWreck(part, verticalOffset) {
   const {vertices,pose,axes} = part;
+  const scorching = clamp((part.age-.07)/.37,0,1);
   for (let i=0;i<vertices.length;i+=VERTEX_SIZE) {
     const x = vertices[i], y = vertices[i+1], z = vertices[i+2];
     const nx = vertices[i+6], ny = vertices[i+7], nz = vertices[i+8];
@@ -27,6 +147,10 @@ function poseWreck(part, verticalOffset) {
     pose[i] += part.x;
     pose[i+1] += verticalOffset;
     pose[i+2] += part.z;
+    const emissive = vertices[i+9] === MATERIAL.glow;
+    const shade = 1-scorching*(emissive ? .81 : .25);
+    for (let c=3;c<6;c++) pose[i+c] = vertices[i+c]*shade;
+    pose[i+9] = emissive && scorching >= .9 ? MATERIAL.metal : vertices[i+9];
   }
 }
 
@@ -116,6 +240,7 @@ class Wreckage {
   constructor(random = Math.random) {
     this.parts = [];
     this.random = random;
+    this.accumulator = 0;
     this.scratch = new Float32Array(4*VERTEX_SIZE);
   }
 
@@ -123,49 +248,43 @@ class Wreckage {
     return lerp(min,max,this.random());
   }
 
-  burst(unit,time) {
+  burst(unit,time,lod = 1,impact) {
     const tank = new Mesh();
     const sections = {ranges:[],random:this.random};
-    drawTank(tank,unit,time,false,1,sections);
-    const blast = [unit.x+this.range(-.92,.92),unit.z+this.range(-.99,.99)];
-    const bias = this.range(0,TAU);
-    const strength = this.range(.79,1.24);
-    const drift = (unit.lastSpeed ?? 0)*.26;
-    const driftX = Math.sin(unit.angle)*drift, driftZ = Math.cos(unit.angle)*drift;
-    const scatter = vertices => this.launch(vertices,blast,bias,strength,driftX,driftZ);
+    drawTank(tank,unit,time,false,lod,sections);
+    const center = [unit.x,tankRideHeight(unit,time)+.73,unit.z];
+    const blast = impact ? center.map((v,i) => v+clamp(impact[i]-v,-1.4,1.4)*.29) : center;
+    const [fx,fz] = forward(unit.angle);
+    const drift = unit.lastSpeed ?? 0;
+    const release = vertices => this.launch(vertices,blast,1,[fx*drift,0,fz*drift]);
     for (const {start,end,fracture} of sections.ranges) {
       const vertices = tank.vertices.slice(start,end);
       if (fracture) {
         const halves = this.splitArmor(vertices);
         if (halves.length === 2 && this.random() < .72) {
           const side = Math.floor(this.random()*2);
-          for (const piece of this.splitArmor(halves[side])) scatter(piece);
-          scatter(halves[1-side]);
+          for (const piece of this.splitArmor(halves[side])) release(piece);
+          release(halves[1-side]);
         } else {
-          for (const piece of halves) scatter(piece);
+          for (const piece of halves) release(piece);
         }
       } else {
-        scatter(vertices);
+        release(vertices);
       }
     }
-    const count = 4+Math.floor(this.random()*6);
-    const height = tankRideHeight(unit,time);
-    for (let i=0;i<count;i++) scatter(this.armorShard(unit,height));
   }
 
   burstScenery(prop) {
     const pieces = prop.parts.map(({start,end,closed}) => {
       const vertices = prop.vertices.subarray(start,end);
       const {min,max} = chunkBounds([vertices]);
-      const size = Math.hypot(...sub(max,min));
-      return {vertices,size,closed,rank:size*this.range(.57,1.27)};
-    }).sort((a,b) => b.rank-a.rank);
-    const blast = [prop.x+this.range(-.9,.9),prop.z+this.range(-.9,.9)];
-    const bias = this.range(0,TAU);
-    for (const [i,piece] of pieces.slice(0,12).entries()) {
+      return {vertices,size:Math.hypot(...sub(max,min)),closed,aboveGround:max[1] > prop.groundY+.19};
+    }).filter(piece => piece.aboveGround).sort((a,b) => b.size-a.size);
+    const blast = [prop.x,prop.groundY+Math.min(2,prop.height*.36),prop.z];
+    for (const [i,piece] of pieces.entries()) {
       const vertices = piece.vertices.slice();
       const chunks = i < 3 && piece.closed && piece.size > 1.6 ? this.splitArmor(vertices) : [vertices];
-      for (const chunk of chunks) this.launch(chunk,blast,bias,.81,0,0);
+      for (const chunk of chunks) this.launch(chunk,blast,.80,[0,0,0]);
     }
   }
 
@@ -177,155 +296,138 @@ class Wreckage {
     return fractureArmor(vertices,center.map((v,i) => v+normal[i]*offset),normal);
   }
 
-  armorShard(unit,height) {
-    const mesh = new Mesh();
-    const x = unit.x+this.range(-1.08,1.08);
-    const y = height+this.range(.43,1.63);
-    const z = unit.z+this.range(-1.42,1.42);
-    const width = this.range(.18,.57), length = width*this.range(.72,1.52);
-    const angle = this.range(0,TAU);
-    const cos = Math.cos(angle), sin = Math.sin(angle);
-    const point = (u,v,w) => [x+cos*u+sin*w,y+v,z-sin*u+cos*w];
-    const a = point(-width*.65,0,-length*.4);
-    const b = point(width*.48,this.range(-.08,.12),-length*.53);
-    const c = point(width*this.range(-.30,.6),this.range(.06,.19),length*.52);
-    const d = point(0,-this.range(.06,.15),length*.07);
-    const color = colorScale(unit.profile?.paint ?? [.37,.29,.30],this.range(.83,1.37));
-    mesh.triangle(a,c,b,color,MATERIAL.armor);
-    for (const [from,to] of [[a,b],[b,c],[c,a]]) {
-      mesh.triangle(from,to,d,colorScale(color,this.range(.62,.92)),MATERIAL.metal);
-    }
-    return mesh.vertices;
-  }
-
-  launch(vertices,blast,bias,strength,driftX,driftZ) {
-    const {center,max} = chunkBounds([vertices]);
-    const radius = Math.hypot(...sub(max,center));
-    const char = this.range(.54,.78);
+  launch(vertices,blast,strength,momentum) {
+    const {center,min,max} = chunkBounds([vertices]);
+    const size = sub(max,min);
+    const radius = Math.hypot(...size)*.5;
+    const dimensions = size.map(v => Math.max(.10,v));
+    const mass = Math.max(.10,dimensions.reduce((product,v) => product*v,1)*2.1);
     for (let i=0;i<vertices.length;i+=VERTEX_SIZE) {
-      for (let k=0;k<3;k++) vertices[i+k] -= center[k];
-      const glow = vertices[i+9] === MATERIAL.glow;
-      if (glow) vertices[i+9] = MATERIAL.metal;
-      const shade = glow ? .33 : char+.13*clamp(vertices[i+1]/radius+.5,0,1);
-      for (let k=3;k<6;k++) vertices[i+k] *= shade;
+      for (let j=0;j<3;j++) vertices[i+j] -= center[j];
     }
-    const dx = center[0]-blast[0], dz = center[2]-blast[1];
-    const lightness = clamp(1-radius*.52,.20,1);
-    const heading = Math.atan2(dx,dz)+this.range(-1.13,1.13);
-    const power = this.range(3.1,11.6)*strength*(.72+.45*lightness);
-    const sideForce = this.range(.5,3.3)*strength;
-    const speed = 3.1+lightness*7.7;
-    this.parts.push({
+    const inertia = dimensions.map((_,i) => 12/(mass*(dimensions[(i+1)%3]**2+dimensions[(i+2)%3]**2)));
+    const body = {
       x:center[0],y:center[1],z:center[2],vertices,radius,pose:vertices.slice(),
-      vx:Math.sin(heading)*power+Math.sin(bias)*sideForce+driftX,
-      vy:this.range(3.1,8.8)*(.75+lightness*.32)*strength,
-      vz:Math.cos(heading)*power+Math.cos(bias)*sideForce+driftZ,
-      rotation:[0,0,0],axes:wreckAxes([0,0,0]),
-      spin:[this.range(-speed,speed),this.range(-speed,speed),this.range(-speed,speed)],
-      bounces:0,maxBounces:lightness > .7 && this.random() < .45 ? 3 : 2,
-      rebound:this.range(.22,.42),rest:0,hold:this.range(3.9,6.6),sinkTime:this.range(1.45,2.6),sink:0,
-      smokeIn:this.range(0,.28),smokeRate:this.range(.74,1.25)*(1+lightness*.72),settled:false
-    });
+      support:supportHull(vertices),inverseMass:1/mass,inertia,velocity:[...momentum],spin:[0,0,0],
+      orientation:[0,0,0,1],axes:bodyAxes([0,0,0,1]),age:0,quiet:0,rest:0,
+      delay:this.range(0,.036),hold:this.range(4.2,6.4),sinkTime:this.range(1.7,2.4),sink:0,
+      smokeIn:this.range(.17,.45),smokeRate:this.range(.83,1.15),touched:false,settled:false
+    };
+    const outward = sub(center,blast);
+    outward[1] = Math.max(.17,outward[1]*.39+.58);
+    const heft = 1/(1+Math.sqrt(mass)*.30);
+    const speed = (4.8+this.range(0,1.7))*strength*heft;
+    const direction = normalized(outward);
+    addScaled(body.velocity,direction,speed);
+    body.velocity[1] += (2.8+heft*1.85)*strength;
+    const offset = body.support.reduce((closest,point) =>
+      dot(point,direction) < dot(closest,direction) ? point : closest,body.support[0]);
+    const force = colorScale(cross(offset,direction),mass*speed*.25);
+    body.spin = inverseMoment(body,force);
+    const angular = Math.hypot(...body.spin);
+    if (angular > 5.4) body.spin = colorScale(body.spin,5.4/angular);
+    this.parts.push(body);
   }
 
-  // Find the lowest point of the rotated fragment against the local terrain slope.
-  groundRest(part,surface,floor) {
-    const normal = surface.normalAt(part.x,part.z);
-    const vertices = part.vertices, axes = part.axes;
-    const plane = axes[0].map((_,i) => normal[0]*axes[0][i]+normal[1]*axes[1][i]+normal[2]*axes[2][i]);
-    let low = Infinity;
-    for (let i=0;i<vertices.length;i+=VERTEX_SIZE) {
-      const projection = vertices[i]*plane[0]+vertices[i+1]*plane[1]+vertices[i+2]*plane[2];
-      low = Math.min(low,projection);
+  update(dt,surface,particles,solids) {
+    if (!this.parts.length) {
+      this.accumulator = 0;
+      return;
     }
-    return floor-low/Math.max(.35,normal[1]);
-  }
-
-  update(dt,surface,particles) {
+    this.accumulator += Math.min(dt,.05);
+    while (this.accumulator+1e-9 >= WRECK_STEP) {
+      for (const part of this.parts) {
+        if (!part.settled) this.movePart(part,WRECK_STEP,surface,particles,solids);
+      }
+      this.accumulator -= WRECK_STEP;
+    }
     let count = 0;
     for (const part of this.parts) {
       if (part.settled) {
-        if (part.landing) {
-          const {rotation,turn} = part.landing;
-          const elapsed = part.landing.elapsed = Math.min(.34,part.landing.elapsed+dt);
-          const eased = 1-(1-elapsed/.34)**2;
-          part.axes = wreckAxes(rotation.map((angle,i) => angle+turn[i]*eased));
-          this.fitGround(part,surface);
-          if (elapsed === .34) part.landing = null;
-        } else {
-          part.rest += dt;
-        }
+        part.rest += dt;
         part.sink = clamp((part.rest-part.hold)/part.sinkTime,0,1);
         if (part.sink === 1) continue;
-        const progress = part.sink;
-        part.y = part.restY-part.sinkDepth*progress*(.55+.45*progress);
-      } else {
-        this.movePart(part,dt,surface,particles);
+        const amount = part.sink;
+        part.y = part.restY-part.sinkDepth*amount*(.55+.45*amount);
       }
       part.smokeIn -= dt;
-      if (part.smokeIn <= 0 && part.sink < .83) {
+      if (part.smokeIn <= 0 && part.sink < .78) {
         this.smoke(part,particles,surface);
-        part.smokeIn = part.smokeRate*(part.settled ? this.range(.24,.51) : this.range(.16,.31));
+        part.smokeIn = part.smokeRate*(part.settled ? this.range(.46,.71) : this.range(.29,.46));
       }
       this.parts[count++] = part;
     }
     this.parts.length = count;
   }
 
-  movePart(part,dt,surface,particles) {
-    const drag = Math.exp(-dt*.34);
-    part.vx *= drag;
-    part.vz *= drag;
-    part.vy -= 18.4*dt;
-    part.x += part.vx*dt;
-    part.y += part.vy*dt;
-    part.z += part.vz*dt;
-    for (let i=0;i<3;i++) part.rotation[i] += part.spin[i]*dt;
-    part.axes = wreckAxes(part.rotation);
-    const floor = surface.heightAt(part.x,part.z);
-    if (part.y-floor > part.radius*2.2 || part.vy > 0) return;
-    const ground = this.groundRest(part,surface,floor);
-    if (part.y > ground) return;
+  movePart(part,dt,surface,particles,solids) {
+    part.age += dt;
+    if (part.age < part.delay) return;
+    const {velocity,spin} = part;
+    const drag = Math.exp(-dt*.22), angularDrag = Math.exp(-dt*.45);
+    for (let i=0;i<3;i++) {
+      velocity[i] *= drag;
+      spin[i] *= angularDrag;
+    }
+    velocity[1] -= 18.4*dt;
+    part.x += velocity[0]*dt;
+    part.y += velocity[1]*dt;
+    part.z += velocity[2]*dt;
+    spinBody(part,dt);
+    const contacts = wreckContacts(part,surface,solids);
+    if (!contacts.length) {
+      part.quiet = 0;
+      return;
+    }
+    const liquid = particles.surface(part.x,part.z);
+    const wet = liquid === "water" || liquid === "lava";
+    if (!part.touched && part.radius > .31) {
+      const hit = contacts[0].point;
+      if (liquid === "water") particles.splash(hit,[0,1,0],9,.64);
+      else if (liquid === "lava") particles.spray("ember",hit,[0,1,0],8,6,FX_HEAT);
+      else if (Math.hypot(...velocity) > 1.4) particles.add("dust",hit,[velocity[0]*.09,.63,velocity[2]*.09],
+        .25+part.radius*.19,.9,colorScale(particles.mission.ground,1.34),.66);
+      part.touched = true;
+    }
+    const restitution = wet ? .025 : .19;
+    const friction = wet ? .88 : .74;
+    for (let i=0;i<4;i++) {
+      for (const contact of contacts) solveWreckContact(part,contact,i===0 ? restitution : 0,friction);
+    }
+    const deepest = contacts[0];
+    const correction = clamp((deepest.depth-.017)*.68,0,.085);
+    part.x += deepest.normal[0]*correction;
+    part.y += deepest.normal[1]*correction;
+    part.z += deepest.normal[2]*correction;
 
-    part.y = ground;
-    const material = particles.surface(part.x,part.z);
-    const contact = [part.x,floor+.055,part.z];
-    if (part.bounces === 0 && part.radius > .37) {
-      if (material === "water") particles.splash(contact,[0,1,0],9,.73);
-      else if (material === "lava") particles.spray("ember",contact,[0,1,0],8,7,FX_HEAT);
-      else particles.add("dust",contact,[part.vx*.07,.74,part.vz*.07],.43,.9,
-        colorScale(particles.mission.ground,1.34),.68);
+    if (!contacts.some(contact => contact.normal[1] > .35)) {
+      part.quiet = 0;
+      return;
     }
-    if (material !== "water" && material !== "lava" && part.bounces < part.maxBounces && part.vy < -2.5) {
-      part.vy *= -part.rebound;
-      part.vx *= .51;
-      part.vz *= .51;
-      part.spin = part.spin.map(v => v*.55);
-      part.bounces++;
-    } else {
-      this.settle(part,surface);
+    const linearDamping = Math.exp(-dt*(wet ? 12 : 3.2));
+    const spinDamping = Math.exp(-dt*(wet ? 13 : 5.2));
+    for (let i=0;i<3;i++) {
+      velocity[i] *= linearDamping;
+      spin[i] *= spinDamping;
     }
+    const atRest = Math.hypot(...velocity)<.31 && Math.hypot(...spin)*part.radius<.41;
+    part.quiet = atRest ? part.quiet+dt : 0;
+    if (part.quiet > .26) this.settle(part,surface);
   }
 
   settle(part,surface) {
     part.settled = true;
-    const [pitch,,roll] = part.rotation;
-    const upsideDown = part.axes[1][1] < -.43;
-    part.landing = {elapsed:0,rotation:part.rotation,turn:[angleDelta(0,pitch),0,angleDelta(upsideDown ? Math.PI : 0,roll)]};
-    this.fitGround(part,surface);
-  }
-
-  fitGround(part,surface) {
+    part.restY = part.y;
+    part.velocity.fill(0);
+    part.spin.fill(0);
     poseWreck(part,0);
     const {pose} = part;
-    let lowest = Infinity, highest = -Infinity;
+    let top = 0;
     for (let i=0;i<pose.length;i+=VERTEX_SIZE) {
-      const clearance = surface.heightAt(pose[i],pose[i+2])-pose[i+1];
-      lowest = Math.min(lowest,clearance);
-      highest = Math.max(highest,clearance);
+      const clearance = part.y+pose[i+1]-surface.heightAt(pose[i],pose[i+2]);
+      top = Math.max(top,clearance);
     }
-    part.y = part.restY = highest;
-    part.sinkDepth = highest-lowest+.24;
+    part.sinkDepth = top+.23;
   }
 
   smoke(part,particles,surface) {
@@ -333,8 +435,8 @@ class Wreckage {
     const heat = 1-part.sink;
     const y = Math.max(floor+.09,part.y+part.radius*.22);
     const lift = part.settled ? .96 : .57;
-    const vx = .27+(part.settled ? 0 : part.vx*.13);
-    const vz = -.14+(part.settled ? 0 : part.vz*.13);
+    const vx = .27+(part.settled ? 0 : part.velocity[0]*.13);
+    const vz = -.14+(part.settled ? 0 : part.velocity[2]*.13);
     const size = Math.min(1,part.radius);
     particles.add("smoke",[part.x,y,part.z],[vx,lift,vz],.16+size*.29,
       this.range(.63,1.25)+size*.24,WRECK_SMOKE,(.34+size*.36)*heat);
@@ -350,7 +452,7 @@ class Wreckage {
         }
         const {pose} = part;
         for (let i=1;i<pose.length;i+=VERTEX_SIZE) pose[i] += part.y;
-        if (part.sink === 0 && !part.landing) {
+        if (part.sink === 0) {
           const resting = new Mesh();
           clipWreck(resting,pose,surface,this.scratch);
           part.restingMesh = resting.vertices.slice();
