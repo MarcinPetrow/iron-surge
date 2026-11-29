@@ -52,7 +52,8 @@ function soundBlocked(source) {
   const probe = eye.map((v,i) => v+direction[i]*.55);
   const range = length-1.45;
   if (renderer.surface.hit(probe,direction,range) !== null) return true;
-  return renderer.ballisticSolids.some(({min,max}) => rayBox(probe,direction,min,max,range) < range);
+  return [...solidsOnPath(renderer.solidIndex,probe,direction,range)].some(({min,max}) =>
+    rayBox(probe,direction,min,max,range) < range);
 }
 
 function play(effect,source) {
@@ -132,12 +133,12 @@ function startMission(index) {
     targets: mission.targets.map(([x, z], i) => {
       const core = mission.lava && i === mission.targets.length-1;
       const hp = core ? 150 : 88;
-      return {x, z, hp, maxHp: hp, core, type: index};
+      return {x, z, hp, maxHp: hp, core, type: mission.targetType ?? index};
     }),
     enemies: mission.enemies.map(([x,z,type],i) => {
       const profile = ENEMY_TYPES[type];
       return {x,z,profile,weapon:profile.weapon,hover:profile.hover,angle:Math.PI,aim:Math.PI,
-        hp:profile.hp,cooldown:.9+(i%5)*.31,weave:i%2 ? 1 : -1};
+        hp:profile.hp*4,cooldown:.9+(i%5)*.31,weave:i%2 ? 1 : -1};
     }),
     supplies: mission.supplies.map(([x,z]) => ({x, z, used: false})),
     exit: {x: mission.exit[0], z: mission.exit[1]},
@@ -223,7 +224,7 @@ function endMission(success) {
     play("success");
     const next = selected + 1;
     const last = next === missions.length;
-    openDialog("success", last ? "OPERACJA ZAKOŃCZONA" : "UDANA EWAKUACJA", last ? "Rdzeń zniszczony" : "Misja wykonana",
+    openDialog("success", last ? "OPERACJA ZAKOŃCZONA" : "UDANA EWAKUACJA", last ? "Pas zabezpieczony" : "Misja wykonana",
       `Cele zniszczone: ${session.targets.length}. Pokonane jednostki: ${session.kills}.`,
       last ? "WYBIERZ MISJĘ" : "NASTĘPNA MISJA", last ? showMenu : () => startMission(next));
   } else {
@@ -243,13 +244,14 @@ function inHazard(x,z) {
 }
 
 function blocked(x,z,pad = 0,y = 1) {
-  return nearbySolids(renderer.solidIndex,x,z).some(({min,max}) => x > min[0]-pad && x < max[0]+pad &&
+  return nearbySolids(renderer.solidIndex,x,z).some(({min,max,prop}) => (!prop || prop.hp > 0) && x > min[0]-pad && x < max[0]+pad &&
     z > min[2]-pad && z < max[2]+pad && y > min[1]-.08 && y < max[1]);
 }
 
 function move(unit, dx, dz, isPlayer) {
+  const edge = missionRadius(session.mission)-3;
   const collide = (x, z) => {
-    if (Math.abs(x) > WORLD-3 || Math.abs(z) > WORLD-3) return true;
+    if (Math.abs(x) > edge || Math.abs(z) > edge) return true;
     const floor = renderer.surface.heightAt(x,z);
     const air = isPlayer && unit.jump.stage === "air";
     const altitude = air ? unit.jump.altitude : floor;
@@ -284,22 +286,19 @@ function shoot(unit, enemy = false) {
   const power = enemy ? profile.damage : weapon.damage;
   unit.lastShot = session.time;
   unit.cooldown = enemy ? profile.reload : weapon.reload;
-  const energized = weapon.effect !== "shot" && weapon.effect !== "scatter";
+  const energized = weapon.effect !== "shot" && weapon.effect !== "grenade";
   session.particles.muzzle(muzzle,direction,color,energized,enemy);
   play(weapon.effect,muzzle);
   if (weapon.pierce) {
     fireBeam({weapon,bearing:direction,color,power,enemy},base,muzzle,range);
     return;
   }
-  const bearings = projectileBearings(direction,unit.aim,weapon.pellets);
-  for (const [index,bearing] of bearings.entries()) {
-    const [x,y,z] = base.map((v,i) => v+bearing[i]*GUN_LENGTH);
-    const shot = {x,y,z,bearing,velocity,enemy,weapon,color,power,
-      life:range/velocity,nextTrail:0,quiet:index > 0};
-    const close = traceShot(base,bearing,GUN_LENGTH,enemy);
-    if (close) impact(shot,close);
-    else session.shots.push(shot);
-  }
+  const [x,y,z] = muzzle;
+  const shot = {x,y,z,bearing:direction,velocity,enemy,weapon,color,power,life:range/velocity,nextTrail:0};
+  if (weapon.gravity) shot.motion = direction.map(value => value*velocity);
+  const close = traceShot(base,direction,GUN_LENGTH,enemy);
+  if (close) impact(shot,close);
+  else session.shots.push(shot);
 }
 
 function fireBeam(shot, base, muzzle, range) {
@@ -369,11 +368,11 @@ function rayBox(start, ray, min, max, range) {
 function traceShot(start, ray, range, enemy = false, excluded) {
   let best = range;
   let contact = null;
-  const accept = (d, surface, normal, unit = null, structure = false) => {
+  const accept = (d, surface, normal, unit = null, structure = false, prop = null) => {
     best = d;
-    contact = {point: start.map((value,i) => value + ray[i]*d),unit,structure,surface,normal};
+    contact = {point: start.map((value,i) => value + ray[i]*d),unit,structure,surface,normal,prop};
   };
-  const box = (origin,direction,min,max,unit = null,structure = false,toWorld = v => v) => {
+  const box = (origin,direction,min,max,unit = null,structure = false,toWorld = v => v,prop = null) => {
     const d = rayBox(origin,direction,min,max,best);
     if (d > best) return;
     const normal = [0,0,0];
@@ -390,15 +389,15 @@ function traceShot(start, ray, range, enemy = false, excluded) {
       }
     }
     normal[axis] = side;
-    accept(d,unit ? "armor" : "metal",toWorld(normal),unit,structure);
+    accept(d,unit ? "armor" : "metal",toWorld(normal),unit,structure,prop);
   };
   const floor = renderer.surface.hit(start,ray,range);
   if (floor !== null) {
     const x = start[0]+ray[0]*floor, z = start[2]+ray[2]*floor;
     accept(floor,session.particles.surface(x,z),renderer.surface.normalAt(x,z));
   }
-  for (const {min,max} of renderer.ballisticSolids) {
-    box(start,ray,min,max);
+  for (const {min,max,prop} of solidsOnPath(renderer.solidIndex,start,ray,range)) {
+    box(start,ray,min,max,null,false,undefined,prop);
   }
   if (!enemy) {
     for (const t of session.targets) {
@@ -434,57 +433,92 @@ function applyWeaponDamage(shot, unit, structure, amount) {
   else damageUnit(unit,amount*(structure ? shot.weapon.structure ?? 1 : 1),structure);
 }
 
+function damageScenery(prop,amount) {
+  if (prop.hp <= 0) return;
+  prop.hp = Math.max(0,prop.hp-amount);
+  if (prop.hp > 0) return;
+  const blast = [prop.x,prop.groundY+.6+Math.min(3,prop.height*.3),prop.z];
+  session.wrecks.burstScenery(prop);
+  session.particles.explosion(blast,prop.height > 8);
+  play("explosion",blast);
+}
+
 function splashDamage(shot, hit) {
   const {player,targets,enemies} = session;
   const candidates = shot.enemy ? [player] : [...targets,...enemies];
   const origin = hit.point.map((value,i) => value+hit.normal[i]*.18);
+  const blastAt = point => {
+    const offset = sub(point,origin);
+    const range = Math.hypot(...offset);
+    if (range >= shot.weapon.splash) return 0;
+    const direction = normalized(offset);
+    if (range > .22 && (renderer.surface.hit(origin,direction,range) !== null ||
+      [...solidsOnPath(renderer.solidIndex,origin,direction,range)].some(({min,max}) =>
+        rayBox(origin,direction,min,max,range) < range-.035))) return 0;
+    return shot.power*.78*(1-range/shot.weapon.splash);
+  };
   for (const unit of candidates) {
     if (unit === hit.unit || unit.hp <= 0) continue;
     const structure = targets.includes(unit);
     const height = structure ? (unit.groundY ?? 0)+1.25 : tankRideHeight(unit,session.time)+.7;
-    const offset = sub([unit.x,height,unit.z],origin);
-    const range = Math.hypot(...offset);
-    if (range >= shot.weapon.splash) continue;
-    const direction = normalized(offset);
-    if (range > .22 && (renderer.surface.hit(origin,direction,range) !== null ||
-      renderer.ballisticSolids.some(({min,max}) => rayBox(origin,direction,min,max,range) < range))) continue;
-    applyWeaponDamage(shot,unit,structure,shot.power*.78*(1-range/shot.weapon.splash));
+    const amount = blastAt([unit.x,height,unit.z]);
+    if (amount > 0) applyWeaponDamage(shot,unit,structure,amount);
+  }
+  for (const prop of renderer.destructibles) {
+    if (prop === hit.prop || prop.hp <= 0) continue;
+    const point = origin.map((value,i) => clamp(value,prop.min[i],prop.max[i]));
+    const amount = blastAt(point);
+    if (amount > 0) damageScenery(prop,amount);
   }
 }
 
 function impact(shot, hit) {
   const {weapon,bearing,color} = shot;
   if (hit.unit) applyWeaponDamage(shot,hit.unit,hit.structure,shot.power);
+  if (hit.prop) damageScenery(hit.prop,shot.power*(weapon.structure ?? 1));
   if (weapon.splash) splashDamage(shot,hit);
-  if (weapon.effect === "scatter") {
-    session.particles.spray("spark",hit.point,hit.normal,3,8,color,.55);
-    session.particles.add("flash",hit.point,[0,0,0],.18,.09,color,.78);
-    if (!shot.quiet) play(hit.surface,hit.point);
-    return;
-  }
-  session.particles.impact(hit.point,hit.normal,hit.surface,bearing,color,weapon.effect !== "shot");
+  session.particles.impact(hit.point,hit.normal,hit.surface,bearing,color,weapon.effect !== "shot" && !weapon.gravity);
   session.particles.weaponImpact(weapon,hit.point,hit.normal);
-  play(weapon.splash ? "plasma-impact" : hit.surface,hit.point);
+  play(weapon.gravity ? "grenade-impact" : weapon.splash ? "plasma-impact" : hit.surface,hit.point);
 }
 
 function updateShots(dt) {
   const alive = [];
   for (const shot of session.shots) {
-    const travel = shot.velocity*Math.min(dt,shot.life);
+    const step = Math.min(dt,shot.life);
+    if (shot.motion) {
+      const movement = shot.motion.slice();
+      movement[1] -= shot.weapon.gravity*step*.5;
+      shot.bearing = normalized(movement);
+      shot.velocity = Math.hypot(...movement);
+      shot.motion[1] -= shot.weapon.gravity*step;
+    }
+    const travel = shot.velocity*step;
     const hit = traceShot([shot.x,shot.y,shot.z],shot.bearing,travel,shot.enemy);
     shot.life -= dt;
-    if (hit) impact(shot,hit);
-    else if (shot.life > 0) {
-      const [x,y,z] = shot.bearing;
-      shot.x += x*travel;
-      shot.y += y*travel;
-      shot.z += z*travel;
-      if (session.time >= shot.nextTrail && shot.weapon.effect === "plasma") {
-        session.particles.add("fire",[shot.x,shot.y,shot.z],[0,.25,0],.24,.43,shot.color,.68);
-        shot.nextTrail = session.time+.047;
-      }
-      alive.push(shot);
+    if (hit) {
+      impact(shot,hit);
+      continue;
     }
+    const [x,y,z] = shot.bearing;
+    shot.x += x*travel;
+    shot.y += y*travel;
+    shot.z += z*travel;
+    const position = [shot.x,shot.y,shot.z];
+    if (shot.life <= 0) {
+      if (shot.motion) impact(shot,{point:position,normal:[0,1,0],surface:"armor"});
+      continue;
+    }
+    if (session.time >= shot.nextTrail) {
+      if (shot.weapon.effect === "plasma") {
+        session.particles.add("fire",position,[0,.25,0],.24,.43,shot.color,.68);
+        shot.nextTrail = session.time+.047;
+      } else if (shot.motion) {
+        session.particles.add("smoke",position,[x*.25,.33,z*.25],.11,.44,FX_SMOKE,.49);
+        shot.nextTrail = session.time+.066;
+      }
+    }
+    alive.push(shot);
   }
   session.shots = alive;
   session.beams = session.beams.filter(beam => beam.expires > session.time);
@@ -605,12 +639,12 @@ function updateAim() {
   const ray = renderer.front;
   const origin = renderer.eye;
   const hit = traceShot(origin,ray,145);
-  session.focus = hit?.unit ?? null;
+  session.focus = hit?.unit ?? hit?.prop ?? null;
   const target = hit?.point ?? origin.map((value,i) => value + ray[i]*145);
   const delta = sub(target,gunPivot(player,session.time));
   const direction = dot(delta,ray) > .25 ? delta : ray;
   player.aim = Math.atan2(direction[0],direction[2]);
-  player.elevation = Math.atan2(direction[1],Math.hypot(direction[0],direction[2]));
+  player.elevation = aimElevation(direction[1],Math.hypot(direction[0],direction[2]),WEAPONS[player.weapon]);
 }
 
 function updateEnemies(dt) {
@@ -651,7 +685,7 @@ function updateEnemies(dt) {
     const dx = player.x-base[0], dz = player.z-base[2];
     const bearing = Math.atan2(dx,dz);
     unit.aim += angleDelta(bearing,unit.aim)*Math.min(1,dt*6*mobility);
-    unit.elevation = Math.atan2(tankRideHeight(player,time)+.83-base[1],Math.max(1,Math.hypot(dx,dz)));
+    unit.elevation = aimElevation(tankRideHeight(player,time)+.83-base[1],Math.max(1,Math.hypot(dx,dz)),WEAPONS[unit.weapon]);
     if (range >= profile.range || unit.cooldown > 0 || Math.abs(angleDelta(bearing,unit.aim)) >= .16 ||
       !visibleTo(unit,player)) continue;
     if (profile.windup) unit.warning = {firesAt:time+profile.windup};
@@ -728,6 +762,7 @@ function renderScene() {
   for (const target of targets) {
     if (near(target,player,220)) drawTarget(mesh,target,time,entityLod(target,30,88));
   }
+  renderer.drawDestructibles(mesh);
   session.wrecks.draw(mesh,renderer.surface,player);
   if (targets.every(t => t.hp <= 0)) drawExit(mesh, exit, time);
   for (const pack of supplies) {
@@ -773,7 +808,8 @@ function nextObjective() {
 
 function drawRadar(next) {
   const {player,enemies,targets,mission,supplies,exit,fullMap} = session;
-  const scale = fullMap ? 72/WORLD : .99;
+  const world = missionRadius(mission);
+  const scale = fullMap ? 72/world : .99;
   const cx = fullMap ? 0 : player.x, cz = fullMap ? 0 : player.z;
   const xAt = x => 80+(x-cx)*scale;
   const zAt = z => 80-(z-cz)*scale;
@@ -789,7 +825,7 @@ function drawRadar(next) {
   radar.fillRect(0,0,160,160);
   radar.save();
   radar.beginPath(); radar.rect(4,4,152,152); radar.clip();
-  square([0,0,WORLD*2,WORLD*2],"#191f2c");
+  square([0,0,world*2,world*2],"#191f2c");
   for (const [x,z,rx,rz,lift] of mission.relief) {
     const px=xAt(x),py=zAt(z),w=rx*scale,h=rz*scale;
     if (px+w<4 || px-w>156 || py+h<4 || py-h>156) continue;
@@ -800,16 +836,20 @@ function drawRadar(next) {
   }
   if (mission.hazard) {
     const [a,b] = mission.hazard;
-    square([0,(a+b)*.5,WORLD*2,b-a],mission.lava ? "#713126" : "#244d65");
+    square([0,(a+b)*.5,world*2,b-a],mission.lava ? "#713126" : "#244d65");
     for (const rect of mission.islands) square(rect,"#303748");
   }
   for (const road of mission.roads) square(road,"#354254");
   for (const bridge of mission.crossings ?? []) square(bridge,"#90a3a6");
-  for (const {rect,height} of renderer.cover) square(rect,height > 8 ? "#758093" : "#545f74");
+  for (const {rect,height,prop} of renderer.cover) {
+    if (!prop || prop.hp > 0) square(rect,height > 8 ? "#758093" : "#545f74");
+  }
   radar.strokeStyle = "#43536b71";
   radar.lineWidth = .65;
-  const interval = fullMap ? 50 : 24;
-  for (let i=-200;i<=200;i+=interval) {
+  const interval = fullMap ? (mission.worldRadius ? 250 : 50) : 24;
+  const gridMin = Math.max(-world,Math.min(cx,cz)-80/scale);
+  const gridMax = Math.min(world,Math.max(cx,cz)+80/scale);
+  for (let i=Math.ceil(gridMin/interval)*interval;i<=gridMax;i+=interval) {
     const x = xAt(i), y = zAt(i);
     radar.beginPath();
     if (x > 4 && x < 156) { radar.moveTo(x,4); radar.lineTo(x,156); }
@@ -888,7 +928,7 @@ function updateHud() {
   const reticle = get("reticle");
   reticle.style.borderColor = focus ? "#ff6246" : "";
   get("target-label").textContent = focus ?
-    `${focus.profile?.name ?? "Cel"} · ${Math.round(distance(player,focus))} m` : "";
+    `${focus.profile?.name ?? focus.name ?? "Cel"} · ${Math.round(distance(player,focus))} m` : "";
   get("notice").textContent = session.time < session.hintExpires ? session.hint : "";
   weaponButtons.forEach((button, i) => {
     const active = player.weapon === i;

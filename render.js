@@ -68,6 +68,7 @@ const LIGHTING_FRAGMENT = `
   uniform float time, shadowTexel, shadowsEnabled, reflectionPass, reflectionsEnabled;
   uniform vec2 viewportSize;
   uniform float mirrorHeight;
+  uniform vec4 liquidBounds, dryRects[4];
   varying vec3 worldPoint, tint, surfaceNormal, texturePoint;
   varying float kind, depth;
 
@@ -106,6 +107,113 @@ const LIGHTING_FRAGMENT = `
 
   float noiseAt(vec2 p) {
     return texture2D(grain, p).r;
+  }
+
+  float boxDistance(vec2 p, vec4 bounds) {
+    vec2 d = abs(p-bounds.xy)-bounds.zw;
+    return length(max(d,0.0))+min(max(d.x,d.y),0.0);
+  }
+
+  float liquidDistance(vec2 p) {
+    float distance = boxDistance(p,vec4(0.0,(liquidBounds.y+liquidBounds.z)*.5,
+      liquidBounds.x,(liquidBounds.z-liquidBounds.y)*.5));
+    for (int i=0;i<4;i++) {
+      if (dryRects[i].z > 0.0) distance = max(distance,-boxDistance(p,dryRects[i]));
+    }
+    return distance;
+  }
+
+  vec3 wave(vec2 p, vec2 travel, float frequency, float amplitude, float speed) {
+    float phase = dot(p,travel)*frequency-time*speed;
+    return vec3(travel*(cos(phase)*frequency*amplitude),sin(phase)*amplitude);
+  }
+
+  vec3 waterColor(vec3 p, vec3 view, float shore, float range) {
+    vec2 flow = p.xz;
+    float fineFade = 1.0-smoothstep(8.0,36.0,range);
+    vec2 wind = vec2(-time*.027,time*.012);
+    vec2 warp = vec2(noiseAt(flow*.117+wind),noiseAt(flow*.148-wind+vec2(.29,.41)))-.5;
+    vec2 ripples = flow+warp*2.8;
+    vec3 waves = wave(ripples,vec2(.93,.37),1.37,.046,1.78)
+      + wave(ripples,vec2(-.46,.89),2.62,.023,2.39)
+      + wave(ripples,vec2(.56,-.83),4.3,.010,2.92);
+    waves += fineFade*(wave(ripples,vec2(.81,.58),10.2,.0044,5.18)
+      + wave(ripples,vec2(-.91,.41),16.4,.0021,7.22));
+    vec3 normal = normalize(vec3(-waves.x,1.0,-waves.y));
+    float incidence = clamp(dot(normal,view),0.0,1.0);
+    float fresnel = .024+.976*pow(1.0-incidence,5.0);
+    float sediment = noiseAt(flow*.082+vec2(-time*.008,time*.003));
+    float column = mix(.20,4.3,smoothstep(0.0,10.5,shore));
+    vec3 transmission = exp(-column*vec3(1.17,.54,.43)/max(.48,incidence));
+    vec3 bed = mix(vec3(.13,.18,.16),vec3(.33,.35,.252),sediment);
+    float pattern = noiseAt(ripples*.64+waves.xy*.51);
+    float caustic = 1.0-smoothstep(.018,.096,abs(pattern-.61));
+    bed += vec3(.106,.126,.091)*caustic*fineFade*(1.0-smoothstep(.44,1.67,column))*incidence;
+    vec3 body = mix(vec3(.024,.092,.113),vec3(.061,.152,.171),sediment);
+    vec3 refracted = mix(body,bed,transmission);
+    vec3 reflection = fog*1.02+sunlight*.035;
+    if (reflectionsEnabled > 0.5) {
+      vec2 screenUV = gl_FragCoord.xy/viewportSize;
+      vec2 offset = normal.xz*vec2(.12,.087)*(0.55+0.45*incidence);
+      reflection = texture2D(reflectionMap,clamp(screenUV+offset,vec2(.001),vec2(.999))).rgb;
+    }
+    float shadow = shadowLight(p,vec3(0.0,1.0,0.0)).x;
+    vec3 color = mix(refracted*mix(.76,1.0,shadow),reflection,fresnel);
+    float alignment = max(0.0,dot(normal,normalize(sun+view)));
+    float glitter = pow(alignment,94.0)*.34+pow(alignment,22.0)*.069;
+    color += sunlight*glitter*shadow;
+    float wash = noiseAt(flow*.59+vec2(time*.07,-time*.022));
+    float shoreBand = 1.0-smoothstep(.12,.65+wash*.56,shore+waves.z*.86);
+    float broken = smoothstep(.43,.77,wash+waves.z*1.7);
+    float crests = smoothstep(.057,.087,waves.z)*smoothstep(.59,.81,wash)*fineFade;
+    float foam = clamp(shoreBand*broken*.79+crests*.27,0.0,.75);
+    return mix(color,mix(vec3(.37,.49,.49),vec3(.63,.71,.68),shadow),foam);
+  }
+
+  vec2 lavaSeed(vec2 cell) {
+    vec3 seed = fract(cell.xyx*vec3(.1031,.1030,.0973));
+    seed += dot(seed,seed.yzx+19.19);
+    return fract((seed.xx+seed.yz)*seed.zy);
+  }
+
+  vec2 lavaPlates(vec2 point) {
+    vec2 cell = floor(point), local = fract(point);
+    float first = 8.0, second = 8.0;
+    for (int y=-1;y<=1;y++) {
+      for (int x=-1;x<=1;x++) {
+        vec2 offset = vec2(float(x),float(y));
+        vec2 site = offset+mix(vec2(.10),vec2(.90),lavaSeed(cell+offset))-local;
+        float distance = dot(site,site);
+        if (distance < first) {
+          second = first;
+          first = distance;
+        } else {
+          second = min(second,distance);
+        }
+      }
+    }
+    return vec2(sqrt(first),sqrt(second)-sqrt(first));
+  }
+
+  vec3 lavaColor(vec3 p, float shore, float range) {
+    vec2 flow = p.xz-vec2(time*.48,time*.14);
+    vec2 warp = vec2(noiseAt(flow*.073),noiseAt(flow*.089+vec2(.37,.18)))-.5;
+    vec2 viewPoint = (flow+warp*3.2)*vec2(.24,.34);
+    vec2 plates = lavaPlates(viewPoint);
+    float fineFade = 1.0-smoothstep(20.0,99.0,range);
+    float texture = noiseAt(flow*.41+warp*.14);
+    float folds = sin(plates.x*40.0+texture*5.8+warp.x*3.5);
+    float openings = smoothstep(.24,.77,noiseAt(flow*.13+vec2(.19,.61)));
+    float width = mix(.062,.17,openings);
+    float fissure = 1.0-smoothstep(width*.24,width,plates.y);
+    float molten = smoothstep(.14,.9,shore);
+    float pool = openings*openings*smoothstep(.32,.78,1.0-plates.x);
+    float heat = clamp((fissure*(.44+.56*texture)+pool*.90)*(.22+.78*molten),0.0,1.0);
+    vec3 crust = mix(vec3(.031,.024,.023),vec3(.157,.066,.038),
+      clamp(texture*.76 + folds*.14*fineFade,0.0,1.0));
+    vec3 glow = vec3(.90,.145,.014)*heat + vec3(1.0,.65,.095)*pow(heat,3.3);
+    float hotSpots = pow(max(0.0,folds),12.0)*smoothstep(.55,.8,texture)*fissure*fineFade;
+    return crust+glow+vec3(.30,.104,.016)*hotSpots*molten;
   }
 
   void main() {
@@ -238,34 +346,21 @@ const LIGHTING_FRAGMENT = `
         color += sheen*(.10+fresnel*.46)*puddles*mix(.62,1.0,shadow.x);
       }
       color += sunlight*shine*shadow.x*facing*(.26-roughness*.15);
-    } else if (kind < 4.5) {
-      float wave = sin(p.x*1.1+p.z*1.63+time*2.5) + sin(p.x*.63-p.z*1.21-time*1.7);
-      float chop = noiseAt(p.xz*vec2(.26,.082)-vec2(time*.05,.0));
-      float ripple = noiseAt(p.xz*.137 + vec2(time*.036,-time*.022));
-      float fade = 1.0 - smoothstep(24.0,122.0,depth);
-      n = normalize(vec3((wave*.028 + (ripple-.5)*.16)*fade, 1.0, (ripple-.5)*.145*fade));
-      float fresnel = pow(1.0-clamp(dot(n,view),0.0,1.0),3.7);
-      float shine = pow(max(0.0,dot(reflect(-sun,n),view)),31.0);
-      vec3 reflection = fog * 1.12;
-      if (reflectionsEnabled > 0.5) {
-        vec2 screenUV = gl_FragCoord.xy / viewportSize;
-        vec2 distortion = vec2(n.x*.075, n.z*.053 + wave*.0026*fade);
-        reflection = texture2D(reflectionMap, screenUV + distortion).rgb;
+      if (liquidBounds.w > .5 && p.y < 7.0) {
+        float bank = max(0.0,liquidDistance(p.xz));
+        if (liquidBounds.w < 1.5) {
+          float wet = (1.0-smoothstep(.12,2.6,bank))*(1.0-smoothstep(.07,1.3,p.y));
+          color *= mix(vec3(1.0),vec3(.66,.76,.77),wet);
+        } else {
+          float glow = (1.0-smoothstep(.2,9.0,bank))*exp(-max(0.0,p.y)*.28);
+          glow *= .72+noiseAt(p.xz*.12+vec2(time*.12,0.0))*.38;
+          color += vec3(.138,.045,.010)*glow;
+        }
       }
-      color = mix(tint*(.71+ripple*.36+chop*.19),reflection,.14+fresnel*.85);
-      float crests = smoothstep(1.15,1.94,wave)*smoothstep(.57,.79,chop)*fade;
-      color += vec3(.20,.28,.28)*crests;
-      vec2 shadow = shadowLight(p,vec3(0.0,1.0,0.0));
-      color = color*mix(.72,1.0,shadow.x) + sunlight*shine*.65*shadow.x;
+    } else if (kind < 4.5) {
+      color = waterColor(p,view,max(0.0,-liquidDistance(p.xz)),depth);
     } else if (kind < 5.5) {
-      vec2 drift = p.xz*.046 + vec2(time*.015, 0.0);
-      float flow = noiseAt(drift) + .28 * noiseAt(drift*3.9 - vec2(time*.026, time*.011));
-      float channels = smoothstep(.13,.21,abs(flow-.67));
-      float cracks = 1.0-smoothstep(.018,.087,abs(flow-.73));
-      float crust = noiseAt(p.xz*.39+vec2(.18,.37));
-      float core = pow(cracks,5.0)*(.62+.38*sin(flow*8.0-time));
-      color = mix(vec3(.51,.121,.036),vec3(.139,.070,.064)*(.71+crust*.46),channels)
-        + vec3(1.0,.44,.071)*cracks*(.71+.24*sin(flow*7.0-time)) + vec3(.31,.22,.087)*core;
+      color = lavaColor(p,max(0.0,-liquidDistance(p.xz)),depth);
     } else if (kind < 6.5 || beacon) {
       color *= 1.23;
     }
@@ -499,7 +594,7 @@ class Renderer extends Camera {
       [...CAMERA_UNIFORMS, ...LIGHT_UNIFORMS, "fog", "mist", "sunlight", "ambient", "shadowMap", "grain",
         "time", "shadowTexel", "shadowsEnabled", "flashPosition", "flashColor",
         "reflectionPass", "reflectionsEnabled", "reflectionMap", "viewportSize", "mirrorHeight",
-        "fixture[0]", "glowColor[0]", "headlamp", "lampDir"], precision);
+        "fixture[0]", "glowColor[0]", "headlamp", "lampDir", "liquidBounds", "dryRects[0]"], precision);
     this.sky = gpuProgram(gl, SCREEN_VERTEX, SKY_FRAGMENT, ["corner"],
       [...CAMERA_UNIFORMS, "sun", "sunlight", "zenith", "fog", "grain", "time"], precision);
     this.particleProgram = gpuProgram(gl,PARTICLE_VERTEX,PARTICLE_FRAGMENT,["point","uv","shade","variation"],
@@ -568,6 +663,11 @@ class Renderer extends Camera {
   prepare(mission, index) {
     const gl = this.gl;
     this.mission = mission;
+    this.liquidBounds = [missionRadius(mission),...(mission.hazard ?? [0,0]),mission.hazard ? (mission.lava ? 2 : 1) : 0];
+    this.dryRects = new Float32Array(16);
+    [...(mission.crossings ?? []),...(mission.islands ?? [])].forEach(([x,z,w,d],i) => {
+      this.dryRects.set([x,z,w*.5,d*.5],i*4);
+    });
     this.sun = normalized(mission.sun);
     this.lightRight = normalized(cross(this.sun,[0,1,0]));
     this.lightUp = cross(this.lightRight,this.sun);
@@ -820,7 +920,7 @@ class Renderer extends Camera {
 
   focusLights(player) {
     const vehicle = player ?? {x:this.eye[0],z:this.eye[2]+8,angle:0};
-    const lights = this.fixtures.map(light => ({...light, distance: Math.hypot(vehicle.x-light.point[0],vehicle.z-light.point[2])}))
+    const lights = this.fixtures.filter(light => !light.prop || light.prop.hp > 0).map(light => ({...light, distance: Math.hypot(vehicle.x-light.point[0],vehicle.z-light.point[2])}))
       .sort((a,b) => a.distance-b.distance).slice(0,4);
     this.lightPoints = lights.flatMap(light => light.point);
     this.lightColors = lights.flatMap(light => colorScale(light.color,1-clamp((light.distance-21)/23,0,1)));
@@ -951,6 +1051,8 @@ class Renderer extends Camera {
     gl.uniform1f(uniforms.reflectionsEnabled,Number(!mirrored && Boolean(this.reflection)));
     gl.uniform2f(uniforms.viewportSize,width,height);
     gl.uniform1f(uniforms.mirrorHeight,this.mirrorHeight);
+    gl.uniform4fv(uniforms.liquidBounds,this.liquidBounds);
+    gl.uniform4fv(uniforms["dryRects[0]"],this.dryRects);
     gl.uniform3fv(uniforms["fixture[0]"],this.lightPoints);
     gl.uniform3fv(uniforms["glowColor[0]"],this.lightColors);
     gl.uniform3fv(uniforms.headlamp,this.headlamp);

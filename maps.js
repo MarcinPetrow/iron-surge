@@ -110,13 +110,87 @@ const missions = [
   }
 ];
 
+
+// Positions are in metres. Keep vehicle and building scale consistent across missions.
+function industrialBelt() {
+  const sectors = [
+    ["Terminal południowy",0,-960,155],["Kopalnia zachodnia",-750,-710,230],
+    ["Rafineria wschodnia",740,-545,210],["Zapora zachodnia",-510,-185,155],
+    ["Wyspa rozdzielcza",64,17,125],["Port północny",520,286,170],
+    ["Pole kolektorów",-682,642,230],["Cytadela terminalu",55,927,212]
+  ];
+  const roads = [
+    [0,-948,27,365],[0,-742,1550,25],[-750,-446,21,613],[740,-525,24,454],
+    [-6,-548,1540,24],[-510,-407,23,666],[510,-247,24,352],
+    [0,-176,1170,22],[-510,400,24,590],[510,367,22,543],
+    [0,286,1190,23],[-670,649,27,467],[30,649,1440,23],
+    [55,912,28,515],[-285,926,816,23]
+  ];
+  const crossings = [[-510,17.5,23,185],[510,17.5,24,185]];
+  const islands = [[64,17,112,94],[-317,-15,56,49]];
+  const enemies = [], supplies = [[4,-1100],[11,-1034],[522,-96],[-505,-93],[-493,133],[515,139],[50,1090]];
+  const works = [];
+  const types = ["scout","gunner","raider","guard","ion","sniper","mortar","skimmer","frost","sentry"];
+  const layout = [
+    ["hangar",-40,36,22,10,14],["container",24,-42,9,4,5],["container",39,-39,8,4,5],
+    ["transformer",42,24,8,7,7],["pylon",-34,-38,6,16,6],["bastion",-23,-58,12,5,6],
+    ["solar",49,48,14,7,10],["silo",-72,17,12,15,12],["wreck",32,60,11,5,7],
+    ["antenna",62,-7,6,19,6]
+  ];
+  for (const [i,[,x,z]] of sectors.entries()) {
+    const side = i%2 ? -1 : 1;
+    for (const [kind,dx,dz,width,h,d] of layout) {
+      if (i === 4 && (Math.abs(dx)+width*.5>53 || Math.abs(dz)+d*.5>45)) continue;
+      works.push([kind,x+dx*side,z+dz,width,h,d]);
+    }
+    const positions = [[-16,-29],[28,-23],[-28,12],[23,37],[0,58],[65,-36],[-68,-24]];
+    for (const [j,[dx,dz]] of positions.entries()) {
+      if (i === 4 && (Math.abs(dx) > 48 || Math.abs(dz) > 40)) continue;
+      enemies.push([x+dx*side,z+dz,types[(i*4+j)%types.length]]);
+    }
+    supplies.push([x+side*15,z-(i === 4 ? 35 : 52)],[x-side*40,z+(i === 4 ? 27 : 50)]);
+  }
+  return {
+    name:"Pas przemysłowy", terrain:"Osiem sektorów · 5,8 km²", art:"hero.webp",
+    goal:"Zniszcz przekaźniki pasa przemysłowego.", hint:"M otwiera mapę całego pasa. Poduszkowiec pozwala dotrzeć na wyspę.",
+    worldRadius:WORLD*Math.sqrt(30), gridPitch:22, chunkSize:96, targetType:1,
+    sky:["#18192c","#584433"], fog:[.275,.241,.207], mist:[.012,.008,18], ground:[.30,.31,.275],
+    sun:[-.42,.48,.77], sunlight:[.99,.86,.72], ambient:[.25,.30,.36],
+    rock:[.28,.29,.268], wall:[.31,.37,.42], neon:[.91,.68,.31],
+    start:[0,-1120], exit:[53,1140], hazard:[-75,110], crossings,islands,roads,works,enemies,supplies,sectors,
+    targets:sectors.map(([,x,z]) => [x,z]),
+    relief:[[-835,-930,303,197,33],[780,-1007,281,237,24],[-792,-559,287,246,40],
+      [850,-470,260,255,24],[-210,-638,283,219,-7],[223,-338,155,113,15],
+      [-900,-214,232,145,38],[841,386,300,216,35],[-891,350,241,284,42],
+      [-747,705,261,268,25],[379,721,251,229,-8],[-320,971,202,226,37],
+      [166,975,235,200,28],[925,979,240,285,41]]
+  };
+}
+
+missions.push(industrialBelt());
+
+const missionRadius = mission => mission.worldRadius ?? WORLD;
+
 const CHUNK = 40;
 const insideRect = (x,z,[cx,cz,w,d]) => Math.abs(x-cx) < w*.5 && Math.abs(z-cz) < d*.5;
 
 function hazardAt(mission,x,z) {
   const strip = mission.hazard;
-  if (!strip || z <= strip[0] || z >= strip[1] || Math.abs(x) >= WORLD) return false;
+  if (!strip || z <= strip[0] || z >= strip[1] || Math.abs(x) >= missionRadius(mission)) return false;
   return !(mission.crossings ?? []).some(rect => insideRect(x,z,rect)) && !(mission.islands ?? []).some(rect => insideRect(x,z,rect));
+}
+
+function liquidDistanceAt(mission,x,z) {
+  const distanceToBox = (cx,cz,halfWidth,halfDepth) => {
+    const dx = Math.abs(x-cx)-halfWidth, dz = Math.abs(z-cz)-halfDepth;
+    return Math.hypot(Math.max(0,dx),Math.max(0,dz))+Math.min(Math.max(dx,dz),0);
+  };
+  const [south,north] = mission.hazard;
+  let edge = distanceToBox(0,(south+north)*.5,missionRadius(mission),(north-south)*.5);
+  for (const rects of [mission.crossings,mission.islands]) {
+    for (const [cx,cz,w,d] of rects ?? []) edge = Math.max(edge,-distanceToBox(cx,cz,w*.5,d*.5));
+  }
+  return edge;
 }
 
 function mapMaterial(mission,x,z) {
@@ -126,14 +200,15 @@ function mapMaterial(mission,x,z) {
 }
 
 function terrainLines(mission,axis) {
-  const extent = WORLD + 78;
-  const values = Array.from({length:Math.ceil(2*extent/10)+1},(_,i) => lerp(-extent,extent,i/Math.ceil(2*extent/10)));
-  values.push(-WORLD,WORLD);
+  const world = missionRadius(mission), extent = world+78;
+  const count = Math.ceil(2*extent/(mission.gridPitch ?? 10));
+  const values = Array.from({length:count+1},(_,i) => lerp(-extent,extent,i/count));
+  values.push(-world,world);
   if (axis === 1 && mission.hazard) values.push(...mission.hazard);
   for (const rect of [...mission.roads,...(mission.crossings ?? []),...(mission.islands ?? [])]) {
     values.push(rect[axis]-rect[axis+2]/2,rect[axis]+rect[axis+2]/2);
   }
-  for (const [,x,z,w,,d] of mission.works) {
+  for (const [,x,z,w,,d] of mission.gridPitch ? [] : mission.works) {
     const mid = axis === 0 ? x : z;
     const half = (axis === 0 ? w : d)*.52;
     if (half >= 3.5) values.push(mid-half,mid+half);
@@ -143,6 +218,7 @@ function terrainLines(mission,axis) {
 
 function gradeTerrain(mission,index) {
   const {hazard} = mission;
+  const world = missionRadius(mission);
   const shoreBlend = z => {
     if (!hazard) return 1;
     const gap = Math.max(hazard[0]-z,z-hazard[1],0);
@@ -182,10 +258,10 @@ function gradeTerrain(mission,index) {
   pads.push({x:ex,z:ez,w:13,d:13,height:graded(ex,ez)});
   return (x,z) => {
     const edge = Math.max(Math.abs(x),Math.abs(z));
-    if (edge > WORLD) {
+    if (edge > world) {
       const a = Math.atan2(z,x);
       const uneven = Math.sin(a*9+2)*15 + Math.cos(a*19)*7;
-      const rise = Math.max(0,1-Math.abs(edge-WORLD-39+uneven)/53)*clamp((edge-WORLD)/12,0,1);
+      const rise = Math.max(0,1-Math.abs(edge-world-39+uneven)/53)*clamp((edge-world)/12,0,1);
       return graded(x,z)+rise*Math.max(5,23+9*Math.sin(a*5+index)+8*Math.cos(a*13)+5*Math.sin(a*31)+4*Math.sin(x*.18+z*.21));
     }
     if (hazard && z >= hazard[0] && z <= hazard[1]) return 0;
@@ -372,33 +448,59 @@ function drawBoulder(mesh,surface,x,z,size,stone,random) {
   }
 }
 
+const BREAKABLES = {
+  container:["Kontener",86], wreck:["Wrak",67], silo:["Zbiornik",160],
+  pylon:["Pylon",93], antenna:["Antena",112], transformer:["Transformator",107],
+  solar:["Kolektor",52], bastion:["Barykada",143], crate:["Skrzynia techniczna",38]
+};
+
 function makeTerrain(mission,index) {
   const random = randomFrom(914 + index*97);
-  const pieces = new Map(), lights = [], solids = [], markers = [];
+  const world = missionRadius(mission), chunkSize = mission.chunkSize ?? CHUNK;
+  const pieces = new Map(), lights = [], solids = [], markers = [], destructibles = [];
   const surface = new GroundGrid(mission,index);
-  const terrain = {chunks:[],lights,ballisticSolids:solids,markers,surface};
-  let foundation = 0;
+  const terrain = {chunks:[],lights,ballisticSolids:solids,markers,surface,destructibles};
+  let foundation = 0, active = null;
+  const startScenery = (type,x,z,height) => {
+    const record = BREAKABLES[type];
+    if (!record) return;
+    active = {name:record[0],hp:record[1],x,z,height,groundY:foundation,parts:[],mesh:new Mesh(1024)};
+  };
+  const finishScenery = () => {
+    if (!active) return;
+    active.vertices = active.mesh.vertices;
+    delete active.mesh;
+    Object.assign(active,chunkBounds([active.vertices]));
+    destructibles.push(active);
+    active = null;
+  };
   const tileAt = (x,z) => {
-    const key = Math.floor(x/CHUNK) + "/" + Math.floor(z/CHUNK);
+    const key = Math.floor(x/chunkSize) + "/" + Math.floor(z/chunkSize);
     if (!pieces.has(key)) pieces.set(key,{});
     return pieces.get(key);
   };
   const piece = (x,z,layer = "props") => {
     const tile = tileAt(x,z);
-    return tile[layer] ??= new Mesh();
+    return tile[layer] ??= new Mesh(768);
+  };
+  const write = (x,z,layer,closed,draw) => {
+    const mesh = active?.mesh ?? piece(x,z,layer);
+    const start = mesh.length;
+    draw(mesh);
+    if (active) active.parts.push({start,end:mesh.length,closed});
   };
   const block = (x,y,z,w,h,d,color,taper = 1,material = MATERIAL.metal) =>
-    piece(x,z).block(x,foundation+y,z,w,h,d,color,0,taper,material);
+    write(x,z,"props",true,mesh => mesh.block(x,foundation+y,z,w,h,d,color,0,taper,material));
   const detailBlock = (x,y,z,w,h,d,color,taper = 1,material = MATERIAL.metal) =>
-    piece(x,z,"details").block(x,foundation+y,z,w,h,d,color,0,taper,material);
+    write(x,z,"details",true,mesh => mesh.block(x,foundation+y,z,w,h,d,color,0,taper,material));
   const pipe = (a,b,r,s,color,sides = 12,material = MATERIAL.metal) =>
-    piece((a[0]+b[0])/2,(a[2]+b[2])/2)
-      .cylinder([a[0],a[1]+foundation,a[2]],[b[0],b[1]+foundation,b[2]],r,s,color,material,sides);
+    write((a[0]+b[0])*.5,(a[2]+b[2])*.5,"props",true,mesh =>
+      mesh.cylinder([a[0],a[1]+foundation,a[2]],[b[0],b[1]+foundation,b[2]],r,s,color,material,sides));
   const solid = (x,y,z,w,h,d,cover = true) => {
-    solids.push({min:[x-w*.5,foundation+y,z-d*.5],max:[x+w*.5,foundation+y+h,z+d*.5]});
-    if (cover) markers.push({rect:[x,z,w,d],height:h});
+    solids.push({min:[x-w*.5,foundation+y,z-d*.5],max:[x+w*.5,foundation+y+h,z+d*.5],prop:active});
+    if (cover) markers.push({rect:[x,z,w,d],height:h,prop:active});
   };
-  const light = (x,y,z,color,strength) => lights.push({point:[x,foundation+y,z],color:colorScale(color,strength)});
+  const light = (x,y,z,color,strength) => lights.push({point:[x,foundation+y,z],color:colorScale(color,strength),prop:active});
   const {wall,neon,rock,ground,hazard} = mission;
   const steel = colorScale(wall,.62);
   const slab = colorScale(wall,1.03);
@@ -412,7 +514,7 @@ function makeTerrain(mission,index) {
     for (let j=1;j<zLines.length;j++) {
       const [x0,x1,z0,z1] = [xLines[i-1],xLines[i],zLines[j-1],zLines[j]];
       const x = (x0+x1)*.5, z = (z0+z1)*.5;
-      const ridge = Math.max(Math.abs(x),Math.abs(z)) > WORLD;
+      const ridge = Math.max(Math.abs(x),Math.abs(z)) > world;
       const kind = ridge ? "stone" : mapMaterial(mission,x,z);
       const water = kind === "water" || kind === "lava";
       const normal = water ? levelNormals[0] : surface.normalAt(x,z,3.5);
@@ -452,7 +554,7 @@ function makeTerrain(mission,index) {
     }
   }
 
-  const roadPaint = [[.60,.51,.36],[.43,.61,.62],[.73,.45,.29]][index];
+  const roadPaint = [[.60,.51,.36],[.43,.61,.62],[.73,.45,.29],[.66,.58,.43]][index];
   const surfaceMark = (x,z,vertical,length,width,color) => {
     const at = (side,end) => {
       const px = x+(vertical ? side*width : end*length)*.5;
@@ -515,6 +617,7 @@ function makeTerrain(mission,index) {
 
   for (const [type,x,z,w,h,d] of mission.works) {
     foundation = surface.heightAt(x,z);
+    startScenery(type,x,z,h);
     if (type !== "basalt" && type !== "solar") block(x,-.85,z,w*.98,1.01,d*.98,steel,.99);
     if (type === "container" || type === "wreck") {
       const cargo = type === "container" ? [ .36,.24,.23 ] : [.31,.28,.30];
@@ -590,12 +693,10 @@ function makeTerrain(mission,index) {
       }
     } else if (type === "solar") {
       for (const side of [-1,1]) block(x+side*w*.3,0,z,1.1,h*.4,1.6,steel);
-      const mesh = piece(x,z);
       for (let i=0;i<4;i++) {
         const a = x-w*.5+i*w*.252, b = a+w*.23;
-        mesh.quad([a,foundation+h*.4,z+d*.43],[b,foundation+h*.4,z+d*.43],
-          [b,foundation+h*.86,z-d*.44],[a,foundation+h*.86,z-d*.44],
-          [.15,.29,.43],MATERIAL.solar);
+        write(x,z,"props",false,mesh => mesh.quad([a,foundation+h*.4,z+d*.43],[b,foundation+h*.4,z+d*.43],
+          [b,foundation+h*.86,z-d*.44],[a,foundation+h*.86,z-d*.44],[.15,.29,.43],MATERIAL.solar));
         trim(a+w*.113,h*.41,z+d*.424,w*.23,.08,.15,colorScale(neon,.6));
       }
       solid(x,h*.36,z,w,h*.52,d,false);
@@ -644,8 +745,9 @@ function makeTerrain(mission,index) {
     }
     const width = type === "pylon" || type === "antenna" ? w*.93 : w;
     const height = type === "solar" ? h*.42 : h;
-    solid(x,-1.4,z,width,height+1.4,d);
+    solid(x,-1.4,z,width,(type === "solar" ? h*.89 : height)+1.4,d);
     if (type !== "basalt" && type !== "wreck") light(x,h*.56,z-d*.58,neon,type === "hangar" || type === "dam" ? 1.65 : .85);
+    finishScenery();
   }
 
   if (index === 0) {
@@ -696,19 +798,21 @@ function makeTerrain(mission,index) {
       const wide = .9+random()*1.1, deep = .85+random()*.7;
       const height = i<2 ? .92+random()*.47 : .51+random()*.34;
       foundation = surface.heightAt(px,pz);
+      startScenery("crate",px,pz,height);
       block(px,0,pz,wide,height,deep,i<2 ? colorScale(wall,.84) : steel,.88);
       block(px,height,pz,wide*.81,.095,deep*.78,slab,.97);
       trim(px,height*.72,pz-deep*.473,wide*.65,.063,.07,colorScale(neon,.71));
       solid(px,0,pz,wide,height,deep);
+      finishScenery();
       pockets.push([px,pz,wide+2.7,deep+2.7]);
     }
   }
 
   for (const side of [-1,1]) {
     for (let i=0;i<15;i++) {
-      const along = -205 + i*28 + random()*16;
-      const x = i%2 ? side*(WORLD+8+random()*19) : along;
-      const z = i%2 ? along : side*(WORLD+8+random()*17);
+      const along = (mission.worldRadius ? lerp(-world*.94,world*.94,i/14) : -205+i*28)+random()*16;
+      const x = i%2 ? side*(world+8+random()*19) : along;
+      const z = i%2 ? along : side*(world+8+random()*17);
       const w = 8+random()*11, d = 8+random()*16, h = 17+random()*28;
       foundation = surface.heightAt(x,z)-1.3;
       block(x,0,z,w,h,d,colorScale(wall,.75),.87);
@@ -720,13 +824,14 @@ function makeTerrain(mission,index) {
 
   const debrisRandom = randomFrom(5183+index*8191);
   const looseStone = (x,z,size) => {
-    if (Math.abs(x)>WORLD-1 || Math.abs(z)>WORLD-1 || mapMaterial(mission,x,z) !== "earth" ||
+    if (Math.abs(x)>world-1 || Math.abs(z)>world-1 || mapMaterial(mission,x,z) !== "earth" ||
       clearOf.some(([px,pz]) => Math.hypot(x-px,z-pz) < 3)) return;
     const color = rock.map((v,i) => lerp(v,ground[i],.23+debrisRandom()*.31));
     drawBoulder(piece(x,z,"details"),surface,x,z,size,color,debrisRandom);
   };
-  for (let i=0;i<(index === 2 ? 470 : 340);i++) {
-    looseStone((debrisRandom()-.5)*424,(debrisRandom()-.5)*424,.17+debrisRandom()*(index === 2 ? .97 : .63));
+  for (let i=0;i<(mission.worldRadius ? 1100 : index === 2 ? 470 : 340);i++) {
+    const span = (world-8)*2;
+    looseStone((debrisRandom()-.5)*span,(debrisRandom()-.5)*span,.17+debrisRandom()*(index === 2 ? .97 : .63));
   }
   for (const [x,z,w,d] of mission.roads) {
     const vertical = d > w;
@@ -772,4 +877,19 @@ function indexSolids(solids) {
 
 function nearbySolids(cells,x,z) {
   return cells.get(Math.floor(x/COLLISION_CELL) + "/" + Math.floor(z/COLLISION_CELL)) ?? [];
+}
+
+function solidsOnPath(cells,start,direction,range) {
+  const [x,,z] = start;
+  const endX = x+direction[0]*range, endZ = z+direction[2]*range;
+  const cell = value => Math.floor(value/COLLISION_CELL);
+  const hits = new Set();
+  for (let i=cell(Math.min(x,endX));i<=cell(Math.max(x,endX));i++) {
+    for (let j=cell(Math.min(z,endZ));j<=cell(Math.max(z,endZ));j++) {
+      for (const solid of cells.get(i+"/"+j) ?? []) {
+        if (!solid.prop || solid.prop.hp > 0) hits.add(solid);
+      }
+    }
+  }
+  return hits;
 }

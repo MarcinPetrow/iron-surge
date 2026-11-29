@@ -269,9 +269,12 @@ class GameAudio {
     } else if (name === "pulse") {
       tone(769,120,.24,.30,"triangle"); tone(240,46,.29,.29,"sine");
       tone(1190,360,.13,.11,"sawtooth",.017); noise(.19,.36,4300,720);
-    } else if (name === "scatter") {
-      noise(.19,.61,3800,260,"lowpass"); noise(.095,.29,7100,1600,"highpass",.025);
-      tone(133,43,.21,.34,"triangle");
+    } else if (name === "grenade") {
+      noise(.13,.53,2350,390,"lowpass");
+      tone(114,47,.22,.45,"triangle"); tone(290,140,.11,.13,"sine",.024);
+    } else if (name === "grenade-impact") {
+      noise(.54,.78,2300,130,"lowpass");
+      tone(94,29,.42,.72,"sine"); noise(.22,.35,1200,340,"bandpass",.045);
     } else if (name === "rail") {
       tone(1340,570,.21,.29,"triangle"); tone(2760,330,.11,.12,"sawtooth");
       noise(.17,.34,6900,1100);

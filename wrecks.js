@@ -153,6 +153,22 @@ class Wreckage {
     for (let i=0;i<count;i++) scatter(this.armorShard(unit,height));
   }
 
+  burstScenery(prop) {
+    const pieces = prop.parts.map(({start,end,closed}) => {
+      const vertices = prop.vertices.subarray(start,end);
+      const {min,max} = chunkBounds([vertices]);
+      const size = Math.hypot(...sub(max,min));
+      return {vertices,size,closed,rank:size*this.range(.57,1.27)};
+    }).sort((a,b) => b.rank-a.rank);
+    const blast = [prop.x+this.range(-.9,.9),prop.z+this.range(-.9,.9)];
+    const bias = this.range(0,TAU);
+    for (const [i,piece] of pieces.slice(0,12).entries()) {
+      const vertices = piece.vertices.slice();
+      const chunks = i < 3 && piece.closed && piece.size > 1.6 ? this.splitArmor(vertices) : [vertices];
+      for (const chunk of chunks) this.launch(chunk,blast,bias,.81,0,0);
+    }
+  }
+
   splitArmor(vertices) {
     const {center} = chunkBounds([vertices]);
     const angle = this.range(0,TAU);

@@ -108,6 +108,8 @@ class ParticleSystem {
       const drift = [-fx*speed*.75+fz*side*.65, this.range(.28,.68), -fz*speed*.75-fx*side*.65];
       if (type === "water") {
         this.splash(point,normalized([drift[0],1.2,drift[2]]),unit.hover ? 5 : 3,strength);
+        if (strength > .56) this.add("ripple",[x,-.072,z],[0,0,0],.36*strength,1.04,
+          [.57,.71,.68],.33);
       } else if (type === "lava") {
         this.spray("ember",point,[drift[0],1,drift[2]],4,4.7*strength,FX_HEAT);
         this.add("vapor",point,drift,.34,.91,[.57,.27,.22],.47);
@@ -178,7 +180,12 @@ class ParticleSystem {
   weaponImpact(weapon, point, normal) {
     const offset = point.map((v,i) => v+normal[i]*.10);
     const {color,effect} = weapon;
-    if (effect === "plasma") {
+    if (effect === "grenade") {
+      this.add("flash",offset,[0,.37,0],1.21,.21,[1,.67,.31],.97);
+      this.add("shock",offset,[0,0,0],.91,.39,[1,.58,.26],.64,normal);
+      this.spray("debris",offset,normal,16,12,[.41,.31,.24],1.12);
+      this.add("smoke",offset,[0,1.14,0],.78,1.58,[.29,.25,.23],.78);
+    } else if (effect === "plasma") {
       this.add("shock",offset,[0,0,0],1.18,.56,color,.93,normal);
       this.add("flash",offset,[0,.8,0],1.35,.25,color,1);
       this.spray("ember",offset,normal,19,12,color,1.3);

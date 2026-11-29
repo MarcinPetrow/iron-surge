@@ -50,7 +50,7 @@ h1 em { display: block; color: var(--accent); font-style: normal; }
 .section-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 11px; }
 .section-head h2, .controls h2 { margin: 0; font: 900 22px var(--display); letter-spacing: .06em; }
 .section-head > span { color: var(--muted); font: 700 11px var(--mono); letter-spacing: .065em; white-space: nowrap; }
-.mission-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
+.mission-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; }
 .mission { display: grid; grid-template-columns: 105px minmax(0, 1fr) 20px; align-items: center; min-height: 86px; padding: 5px 11px 5px 5px; gap: 11px; color: var(--text); background: #141821; border: 1px solid var(--edge); text-align: left; }
 .mission:hover { border-color: #78505f; }
 .mission[aria-pressed="true"] { background: #24161f; border-color: var(--accent); }
@@ -115,6 +115,7 @@ kbd { display: inline-grid; place-items: center; color: #d6ddec; background: #1c
   #notice { bottom: 245px; }
 }
 @media (max-width: 790px) {
+  .mission-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .mission { grid-template-columns: 58px minmax(0, 1fr) 12px; gap: 7px; }
   .hero::before { background-position: 65% 53%; }
 }
@@ -143,6 +144,7 @@ kbd { display: inline-grid; place-items: center; color: #d6ddec; background: #1c
   .status { width: 95px; font-size: 9px; }
   .weapons { font-size: 9px; }
   .weapons button { padding: 4px 1px; min-height: 36px; }
+  .weapons button[data-weapon="2"] span { font-size: clamp(7px,2.15vw,9px); }
 }
 @media (pointer: coarse) {
   .weapons { bottom: 9px; width: min(480px,calc(100vw - 16px)); }

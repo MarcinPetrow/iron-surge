@@ -46,8 +46,8 @@ function normalized(v) {
 }
 
 class Mesh {
-  constructor() {
-    this.data = new Float32Array(8192);
+  constructor(capacity = 8192) {
+    this.data = new Float32Array(capacity);
     this.length = 0;
   }
 
@@ -685,7 +685,18 @@ class Camera {
     this.ballisticSolids = terrain.ballisticSolids;
     this.solidIndex = indexSolids(this.ballisticSolids);
     this.cover = terrain.markers;
+    this.destructibles = terrain.destructibles ?? [];
     this.surface = terrain.surface;
+  }
+
+  drawDestructibles(mesh) {
+    if (!this.destructibles.length) return;
+    const planes = cameraPlanes(this,215);
+    for (const prop of this.destructibles) {
+      if (prop.hp <= 0) continue;
+      const shadowCaster = this.hasShadows && terrainDistanceSquared(prop,this.eye) < 80**2;
+      if (shadowCaster || boundsInPlanes(prop,planes)) mesh.append(prop.vertices);
+    }
   }
 
   camera(player, angle, cockpit, pitch = cockpit ? .086 : .256, obstructed, jumpLift = (player.groundY ?? 0)+jumpChassis(player)) {
@@ -727,6 +738,20 @@ class Camera {
 
 }
 
+function canvasLiquid(mission,material,x,z,range,time) {
+  const shore = -liquidDistanceAt(mission,x,z);
+  const close = clamp(1-range/123,0,1);
+  if (material === MATERIAL.water) {
+    const wave = Math.sin(x*.6+z*.9+time*1.87+Math.cos(z*.27-time*.49)*2.5);
+    const shallow = clamp(1-shore/11,0,1);
+    return [.065+.14*shallow,.13+.12*shallow,.165+.074*shallow]
+      .map(channel => channel*(1+wave*.22*close));
+  }
+  const flow = Math.sin(x*.19+z*.26-time*.64+Math.sin(z*.32+x*.11)*1.6);
+  const heat = (1-clamp(Math.abs(flow)*2.35,0,1))*(.34+.66*clamp(shore/2,0,1));
+  return [.09+heat*.65,.044+heat*.24,.034+heat*.046];
+}
+
 class CanvasRenderer extends Camera {
   constructor(canvas) {
     super(canvas);
@@ -738,6 +763,7 @@ class CanvasRenderer extends Camera {
     const terrain = makeTerrain(mission,index);
     this.setTerrain(terrain);
     this.terrain = new TerrainQuadtree(terrain.chunks);
+    this.mission = mission;
     this.fog = mission.fog;
     this.mist = mission.mist;
     this.ambient = mission.ambient;
@@ -798,9 +824,14 @@ class CanvasRenderer extends Camera {
         const unlit = material >= MATERIAL.water && material <= MATERIAL.shadow || material === MATERIAL.beacon;
         const direct = Math.max(0,dot(normal,this.sun))*1.04;
         const indirect = .64+.48*clamp((normal[1]+.44)/1.28,0,1);
+        let fluid;
+        if (material === MATERIAL.water || material === MATERIAL.lava) {
+          const coordinate = j => (vertices[i+j]+vertices[i+VERTEX_SIZE+j]+vertices[i+2*VERTEX_SIZE+j])/3;
+          fluid = canvasLiquid(this.mission,material,coordinate(0),coordinate(2),range,time);
+        }
         const color = fog.map((channel,j) => {
           const light = unlit ? 1 : this.ambient[j]*indirect+this.sunlight[j]*direct;
-          return Math.round(clamp(lerp(vertices[i+3+j]*light,channel,haze),0,1)*255);
+          return Math.round(clamp(lerp((fluid?.[j] ?? vertices[i+3+j])*light,channel,haze),0,1)*255);
         });
         faces.push({points, depth, color});
       }
