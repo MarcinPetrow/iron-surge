@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0e14">
+  <title>Iron Surge — gra czołgowa 3D</title>
+  <meta name="description" content="Trzy misje, jeden czołg. Gra akcji 3D w przeglądarce.">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="world.js"></script>
+  <script defer src="spatial.js"></script>
+  <script defer src="maps.js"></script>
+  <script defer src="particles.js"></script>
+  <script defer src="render.js"></script>
+  <script defer src="audio.js"></script>
+  <script defer src="combat.js"></script>
+  <script defer src="wrecks.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body>
+  <div id="launcher">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Iron Surge — menu główne"><span class="insignia" aria-hidden="true"><i></i><i></i><i></i></span> IRON<span>SURGE</span></a>
+      <div class="sound-options"><button class="quiet music" type="button" aria-pressed="false"><span>MUZYKA WŁ.</span></button>
+      <button class="quiet audio" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 9a4.3 4.3 0 0 1 0 6m2.5-8.5a7.8 7.8 0 0 1 0 11"/></svg><span>DŹWIĘK WŁ.</span></button></div>
+    </header>
+    <main class="shell">
+      <section class="hero" aria-labelledby="title">
+        <div class="hero-copy">
+          <p class="eyebrow"><span></span> KAMPANIA PANCERNA</p>
+          <h1 id="title">IRON <em>SURGE</em></h1>
+          <p class="intro">Przejmij eksperymentalny czołg i zniszcz sieć zbuntowanych maszyn.</p>
+          <button class="primary" id="launch" type="button"><span aria-hidden="true">▶</span> ROZPOCZNIJ MISJĘ</button>
+        </div>
+        <div class="hero-tag"><span></span> POJAZD IS-09</div>
+      </section>
+      <section class="missions" aria-labelledby="missions-title">
+        <div class="section-head"><h2 id="missions-title">WYBIERZ MISJĘ</h2><span id="progress">0 / 3 UKOŃCZONO</span></div>
+        <div id="mission-list" class="mission-list"></div>
+      </section>
+      <section class="controls" aria-labelledby="controls-title">
+        <h2 id="controls-title">STEROWANIE</h2>
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Jazda</span></div>
+        <div><kbd>MYSZ</kbd><span>Kamera i celowanie</span></div>
+        <div><kbd>LPM</kbd><kbd>F</kbd><span>Ogień</span></div>
+        <div><kbd>SPACJA</kbd><span>Skok</span></div>
+        <div><kbd>1–6</kbd><span>Broń</span></div>
+        <div><kbd>Q</kbd><span>Poduszkowiec</span></div>
+        <div><kbd>C</kbd><span>Kamera</span></div>
+        <div><kbd>M</kbd><span>Mapa sektora</span></div>
+        <div><kbd>ESC</kbd><span>Pauza</span></div>
+      </section>
+    </main>
+  </div>
+  <main id="game" hidden>
+    <canvas id="scene" aria-label="Pole walki 3D"></canvas>
+    <div class="hud">
+      <div class="objective instrument"><small id="hud-sector"></small><strong id="hud-mission"></strong><span id="hud-goal"></span><span id="hud-distance"></span></div>
+      <div class="hud-options"><button id="pause" class="quiet instrument" type="button">Ⅱ <span>PAUZA</span></button><button class="quiet audio instrument" type="button" aria-pressed="false"><span>DŹWIĘK WŁ.</span></button><button class="quiet music instrument" type="button" aria-pressed="false"><span>MUZYKA WŁ.</span></button></div>
+      <div id="reticle" aria-hidden="true"></div>
+      <div id="target-label"></div>
+      <div class="status instrument"><div><small>PANCERZ</small><b id="health"></b></div><div class="meter"><i id="health-bar"></i></div><div><small id="mode"></small><span id="speed"></span></div></div>
+      <div class="weapons instrument" aria-label="Uzbrojenie">
+        <div id="weapon-bank"></div>
+        <div class="weapon-charge"><span id="weapon-info"></span><span>Ładunki <b id="ammo"></b></span></div>
+      </div>
+      <canvas class="radar instrument" id="radar" width="320" height="320" aria-label="Radar taktyczny. Kliknij lub naciśnij M, aby przełączyć widok."></canvas>
+      <p id="notice" role="status"></p>
+      <div id="damage"></div>
+      <div id="chill" aria-hidden="true"></div>
+    </div>
+    <div id="touch-controls" aria-label="Sterowanie dotykowe">
+      <div><button data-key="KeyW" aria-label="Przód">▲</button><div><button data-key="KeyA" aria-label="Lewo">◀</button><button data-key="KeyS" aria-label="Cofnij">▼</button><button data-key="KeyD" aria-label="Prawo">▶</button></div></div>
+      <div><button data-key="KeyQ" aria-label="Zmień tryb">Q</button><button data-key="KeyC" aria-label="Zmień kamerę">C</button><button data-key="Space" aria-label="Skocz">⇧</button><button data-key="KeyF" aria-label="Strzelaj">●</button></div>
+    </div>
+    <div id="overlay" class="overlay" hidden>
+      <section class="dialog instrument" aria-labelledby="dialog-title">
+        <p class="eyebrow" id="dialog-kicker"></p><h2 id="dialog-title"></h2><p id="dialog-info"></p>
+        <button id="dialog-action" class="primary" type="button"></button>
+        <button id="menu" class="quiet" type="button">WRÓĆ DO MENU</button>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
