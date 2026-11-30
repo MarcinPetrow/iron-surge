@@ -503,6 +503,9 @@ function makeTerrain(mission,index,catalog) {
     write(x,z,"props",true,mesh => mesh.block(x,foundation+y,z,w,h,d,color,0,taper,material));
   const detailBlock = (x,y,z,w,h,d,color,taper = 1,material = MATERIAL.metal) =>
     write(x,z,"details",true,mesh => mesh.block(x,foundation+y,z,w,h,d,color,0,taper,material));
+  const armor = (x,y,z,w,h,d,color,taper = .93) =>
+    write(x,z,"props",true,mesh => mesh.chamferedBlock(x,foundation+y,z,w,h,d,color,0,
+      Math.min(w,d)*.12,taper,MATERIAL.platedSteel));
   const pipe = (a,b,r,s,color,sides = 12,material = MATERIAL.metal) =>
     write((a[0]+b[0])*.5,(a[2]+b[2])*.5,"props",true,mesh =>
       mesh.cylinder([a[0],a[1]+foundation,a[2]],[b[0],b[1]+foundation,b[2]],r,s,color,material,sides));
@@ -644,77 +647,121 @@ function makeTerrain(mission,index,catalog) {
       for (const side of [-1,1]) {
         const column = x+side*edge;
         const bottom = surface.heightAt(column,z)-foundation;
-        block(column,bottom,z,2.45,.48,3.0,steel,.93);
-        block(column,bottom+.40,z,1.09,h-bottom-.40,1.63,steel,.92);
-        block(column,bottom+.53,z+.84,.81,h-bottom-.61,.18,slab,.94);
+        armor(column,bottom,z,2.45,.48,3.0,steel);
+        armor(column,bottom+.40,z,1.17,h-bottom-.40,1.67,steel,.92);
+        for (const foot of [-1,1]) {
+          block(column,bottom+.24,z+foot*.91,1.82,.31,.57,slab,.91,MATERIAL.platedSteel);
+          block(column,bottom+.53,z+foot*.84,.81,h-bottom-.61,.16,slab,.94,MATERIAL.platedSteel);
+          detailBlock(column,bottom+.61,z+foot*.952,.56,.20,.029,[.58,.32,.113],1,MATERIAL.paint);
+          detailBlock(column,h-1.18,z+foot*.929,.48,.057,.041,colorScale(neon,.61),1,MATERIAL.glow);
+        }
+        armor(column,h-.51,z,1.70,.54,d*.88,slab,.96);
+        pipe([column,h-1.86,z],[column-side*2.01,h+.07,z],.14,.13,slab,8,MATERIAL.platedSteel);
         solid(column,bottom,z,1.24,h-bottom,1.83);
         const lamp = x+side*w*.245;
-        block(lamp,h-.25,z-.93,.95,.24,.60,steel,.93);
-        trim(lamp,h-.26,z-.99,.73,.035,.32,[.61,.78,1]);
+        armor(lamp,h-.26,z-.93,1.17,.30,.74,steel,.91);
+        for (const cell of [-1,0,1]) trim(lamp+cell*.257,h-.273,z-1.02,.20,.038,.34,[.61,.78,1]);
         light(lamp,h-.48,z-.94,[.45,.60,.90],1.2);
         floods.push({point:[lamp,foundation+h-.30,z-.93],strength:1.0});
       }
-      block(x,h,z,w,.34,d,steel,.97);
+      armor(x,h,z,w,.29,d,steel,.97);
       solid(x,h,z,w,1.34,d,false);
-      block(x,h+1.26,z,w*.98,.22,d*1.1,slab);
+      armor(x,h+1.23,z,w*.98,.25,d*1.1,slab,.97);
       for (const side of [-1,1]) {
         const rail = z+side*d*.492;
-        block(x,h+.23,rail,w*.97,.23,.21,slab);
-        block(x,h+1.07,rail,w*.97,.21,.19,steel);
+        block(x,h+.23,rail,w*.97,.23,.21,slab,1,MATERIAL.platedSteel);
+        block(x,h+1.07,rail,w*.97,.21,.19,steel,1,MATERIAL.platedSteel);
         for (let at=-edge+1;at+2.15<edge;at+=2.15) {
           const first = x+at, next = first+2.15;
-          detailBlock(first,h+.34,rail,.15,.79,.16,slab);
-          pipe([first,h+.41,rail],[next,h+1.12,rail],.065,.065,slab,5);
+          detailBlock(first,h+.34,rail,.15,.79,.16,slab,1,MATERIAL.platedSteel);
+          const raised = Math.round((at+edge-1)/2.15)%2===0;
+          pipe([first,h+(raised ? .42 : 1.12),rail],[next,h+(raised ? 1.12 : .42),rail],
+            .080,.080,slab,5,MATERIAL.platedSteel);
+          if (raised) trim((first+next)*.5,h+.163,rail,w*.046,.047,.090,colorScale(neon,.69));
         }
       }
       for (const side of [-1,1]) {
         const tube = z+side*d*.33;
         pipe([x-edge,h-.16,tube],[x+edge,h-.16,tube],.16,.16,steel,8);
-        trim(x,h+.26,z+side*d*.556,w*.92,.067,.086,colorScale(neon,.82));
       }
       finishExhibit();
       continue;
     }
     if (type !== "basalt" && type !== "solar") block(x,-.85,z,w*.98,1.01,d*.98,steel,.99);
     if (type === "container" || type === "wreck") {
-      const cargo = type === "container" ? [ .36,.24,.23 ] : [.31,.28,.30];
-      block(x,.04,z,w,h,d,cargo,.97);
-      block(x,h+.04,z,w*.98,.2,d*.98,steel);
+      const cargo = type === "container" ? [.34,.232,.215] : [.283,.264,.273];
+      const rotated = d>w;
+      const length = rotated ? d:w, width = rotated ? w:d;
+      const place = (draw,u,y,v,l,h,s,...finish) => rotated ? draw(x+v,y,z+u,s,h,l,...finish) :
+        draw(x+u,y,z+v,l,h,s,...finish);
+      armor(x,.045,z,w,h,d,cargo,.95);
+      armor(x,h+.032,z,w*.98,.18,d*.98,steel,.96);
       for (const side of [-1,1]) {
-        for (let p=-w*.45;p<w*.49;p+=1.10) detailBlock(x+p,.35,z+side*d*.49,.12,h*.84,.13,slab);
-        trim(x,.49,z+side*d*.512,w*.72,.11,.09,colorScale(neon,.63));
+        const edge = width*.499*side;
+        place(block,0,h*.15,edge,length*.91,h*.70,.064,cargo,.97,MATERIAL.facade);
+        place(block,0,.127,edge,length*.97,.24,.13,steel,.98,MATERIAL.platedSteel);
+        place(block,0,h*.891,edge,length*.96,.16,.12,slab,.98,MATERIAL.platedSteel);
+        const braces = Math.min(6,Math.round(length/1.4));
+        for (let i=1;i<braces;i++) {
+          place(detailBlock,length*(i/braces-.5),h*.20,edge+side*.043,.113,h*.63,.092,slab,.87,MATERIAL.platedSteel);
+        }
+        place(trim,-length*.28,.404,edge+side*.087,length*.24,.06,.036,colorScale(neon,.58));
       }
       for (const side of [-1,1]) {
-        const doorX = x+side*w*.492;
-        detailBlock(doorX,h*.09,z,.14,h*.73,d*.80,steel,.98);
+        const door = side*length*.49;
+        place(armor,door,h*.09,0,.17,h*.79,width*.85,steel,.97);
         for (const latch of [-1,1]) {
-          const oz = z+latch*d*.24;
-          detailBlock(doorX+side*.09,h*.13,oz,.074,h*.64,.092,slab);
-          detailBlock(doorX+side*.12,h*.42,oz,.082,.077,d*.15,cargo);
+          place(detailBlock,door+side*.091,h*.155,latch*width*.229,.063,h*.64,.072,slab,.91,MATERIAL.platedSteel);
+          place(detailBlock,door+side*.114,h*.388,latch*width*.229,.069,.093,width*.16,cargo,1,MATERIAL.platedSteel);
+          place(detailBlock,door+side*.103,h*.72,latch*width*.31,.043,.081,width*.093,[.68,.37,.14],1,MATERIAL.paint);
         }
       }
       if (type === "wreck") {
-        block(x+w*.13,h,z,w*.4,h*.37,d*.52,steel,.77);
-        pipe([x-w*.3,h,z],[x+w*.41,h+h*.21,z+d*.2],.32,.19,steel);
+        armor(x+w*.13,h,z,w*.4,h*.37,d*.52,steel,.77);
+        pipe([x-w*.3,h,z],[x+w*.41,h+h*.21,z+d*.2],.32,.19,steel,12,MATERIAL.platedSteel);
+        pipe([x-w*.16,h+.08,z-d*.12],[x+w*.19,h+h*.33,z-d*.23],.083,.081,slab,8,MATERIAL.platedSteel);
       }
     } else if (type === "silo") {
       const r = w*.46;
       block(x,0,z,w,.36,d,steel);
-      pipe([x,.32,z],[x,h-1.05,z],r,r,steel,18);
-      pipe([x,h-1.05,z],[x,h,z],r,r*.61,slab,18);
-      for (const y of [h*.23,h*.58,h*.87]) pipe([x,y,z],[x,y+.22,z],r*1.04,r*1.04,slab,18);
+      pipe([x,.32,z],[x,h-1.05,z],r,r,steel,18,MATERIAL.platedSteel);
+      pipe([x,h-1.05,z],[x,h,z],r,r*.61,slab,18,MATERIAL.platedSteel);
+      for (const y of [h*.23,h*.58,h*.87]) pipe([x,y,z],[x,y+.22,z],r*1.04,r*1.04,slab,18,MATERIAL.platedSteel);
       pipe([x,h-.77,z],[x,h-.59,z],r*1.01,r*1.01,neon,18,MATERIAL.glow);
       pipe([x-r*.78,.1,z-r*.62],[x-r*.78,h*.84,z-r*.62],.20,.20,slab);
     } else if (type === "crane") {
-      block(x,0,z,w,1.24,d,steel,.89);
-      block(x,1.24,z,w*.39,h-1.24,d*.36,wall,.93);
-      for (let y=2;y<h-1;y+=3.3) block(x,y,z,w*.46,.24,d*.43,steel);
+      armor(x,0,z,w,1.19,d,steel,.89);
+      const mastW = w*.155, mastD = d*.14;
+      for (const flank of [-1,1]) for (const end of [-1,1]) {
+        const px=x+flank*mastW,pz=z+end*mastD;
+        block(px,.92,pz,.29,h-1.18,.29,slab,.98,MATERIAL.platedSteel);
+        for (let y=1.10;y+2.75<h-.33;y+=2.75) {
+          pipe([px,y,pz],[x-flank*mastW,y+2.75,pz],.074,.074,steel,6,MATERIAL.platedSteel);
+          pipe([px,y,pz],[px,y+2.75,z-end*mastD],.067,.067,steel,6,MATERIAL.platedSteel);
+        }
+      }
+      for (let y=1.1;y<h-1;y+=2.75) {
+        block(x,y,z,mastW*2.28,.108,mastD*2.26,steel,.98,MATERIAL.platedSteel);
+      }
+      armor(x,h-.79,z,w*.55,.62,d*.52,steel,.97);
       const side = x < 0 ? 1 : -1;
       const reach = 13+w*.68;
-      block(x+side*reach*.31,h-.62,z,reach,.88,1.08,slab);
-      trim(x+side*reach*.31,h+.22,z,reach*.93,.19,.68,neon);
-      pipe([x+side*reach*.69,h,z],[x+side*reach*.69,h*.52,z],.063,.063,steel,8);
-      block(x+side*reach*.69,h*.49,z,.7,.67,.76,wall);
+      const center=x+side*reach*.31, trolley=x+side*reach*.69;
+      armor(center,h-.61,z,reach,.22,1.09,steel,.99);
+      armor(center,h+.40,z,reach*.97,.16,.79,slab,.99);
+      for (const flank of [-1,1]) for (let i=0;i<9;i++) {
+        const start=center+reach*(i/9-.48), end=center+reach*((i+1)/9-.48);
+        pipe([start,h-.36,z+flank*.43],[end,h+.425,z+flank*.38],.068,.061,slab,6,MATERIAL.platedSteel);
+      }
+      armor(x-side*reach*.112,h-.83,z,reach*.137,.97,1.92,steel,.95);
+      armor(x+side*1.07,h-.60,z-.59,1.32,1.03,1.14,wall,.89);
+      detailBlock(x+side*1.07,h-.05,z-1.153,.82,.36,.038,[.175,.236,.286],1,MATERIAL.platedSteel);
+      armor(trolley,h-.74,z,.78,.34,1.12,slab,.89);
+      pipe([trolley,h-.65,z],[trolley,h*.52,z],.044,.044,steel,8,MATERIAL.platedSteel);
+      armor(trolley,h*.51,z,.50,.31,.55,steel,.91);
+      pipe([trolley,h*.51,z],[trolley+side*.172,h*.51-.24,z],.094,.086,slab,8,MATERIAL.platedSteel);
+      pipe([trolley+side*.172,h*.51-.24,z],[trolley+side*.322,h*.51-.08,z],.086,.048,slab,8,MATERIAL.platedSteel);
+      trim(x+side*reach*.19,h-.38,z-.56,reach*.31,.053,.045,colorScale(neon,.74));
       solid(x+side*reach*.31,h-.6,z,reach,1.1,1.08,false);
     } else if (type === "antenna" || type === "pylon") {
       block(x,0,z,w,1.15,d,steel,.82);
@@ -759,23 +806,32 @@ function makeTerrain(mission,index,catalog) {
       }
       solid(x,h*.36,z,w,h*.52,d,false);
     } else if (type === "transformer") {
-      block(x,0,z,w,.55,d,steel,.92);
-      block(x,.43,z,w*.79,h*.72,d*.72,wall,.89);
+      armor(x,0,z,w,.55,d,steel,.92);
+      armor(x,.43,z,w*.79,h*.72,d*.72,wall,.89);
+      armor(x,h*.71,z,w*.82,.22,d*.77,slab,.94);
       for (let p=-w*.34;p<w*.39;p+=.76) {
-        block(x+p,.77,z-d*.39,.22,h*.43,.37,slab);
+        block(x+p,.77,z-d*.39,.22,h*.43,.37,slab,1,MATERIAL.platedSteel);
         if (p > -w*.26 && p<w*.29) {
-          pipe([x+p,h*.73,z],[x+p,h,z],.13,.11,slab,8);
-          pipe([x+p,h*.85,z],[x+p,h*.90,z],.22,.22,neon,8,MATERIAL.glow);
+          pipe([x+p,h*.73,z],[x+p,h,z],.13,.11,slab,8,MATERIAL.platedSteel);
+          pipe([x+p,h*.85,z],[x+p,h*.885,z],.193,.193,colorScale(neon,.65),8,MATERIAL.glow);
         }
       }
-      trim(x,.65,z-d*.47,w*.65,.11,.11);
+      for (const side of [-1,1]) {
+        const flank = x+side*w*.388;
+        armor(flank,.63,z,.26,h*.44,d*.70,steel,.91);
+        for (let i=0;i<4;i++) detailBlock(flank+side*.125,.75+i*h*.078,z,.050,.040,d*.54,slab,.94,MATERIAL.platedSteel);
+        const grille = x+side*w*.196;
+        armor(grille,h*.30,z+d*.351,w*.27,h*.31,.15,steel,.92);
+        for (let i=0;i<4;i++) detailBlock(grille,h*(.34+i*.054),z+d*.375,w*.21,.045,.036,slab,.94,MATERIAL.platedSteel);
+        trim(x+side*w*.21,.63,z-d*.47,w*.21,.065,.065,colorScale(neon,.72));
+      }
     } else {
       const tall = type === "bastion" || type === "dam";
-      block(x,0,z,w,.5,d,steel,.99);
+      armor(x,0,z,w,.50,d,steel,.99);
       block(x,.49,z,w,h-.49,d,wall,tall ? .90 : .95,
         type === "hangar" || type === "dam" ? MATERIAL.facade : MATERIAL.metal);
-      block(x,h-.32,z,w*.91,.35,d*.94,steel);
-      for (const side of [-1,1]) {
+      armor(x,h-.32,z,w*.95,.37,d*.96,steel,.96);
+      for (const side of type === "bastion" ? [] : [-1,1]) {
         trim(x,h*.75,z+side*d*.494,w*.83,.12,.17,neon);
         for (let p=-w*.4;p<=w*.41;p+=2.7) {
           detailBlock(x+p,.45,z+side*d*.474,tall ? .47 : .27,h*.5,.29,steel);
@@ -800,26 +856,83 @@ function makeTerrain(mission,index,catalog) {
         }
         for (const side of [-1,1]) {
           const ox = x+side*w*.433;
-          block(ox,h+.05,z,.44,.60,d*.78,steel,.91);
-          pipe([ox,h+.48,z-d*.36],[ox,h+.48,z+d*.35],.14,.14,slab,8);
-          block(ox,h+.27,z-d*.281,.73,.50,1.16,slab,.91);
+          armor(ox,h+.05,z,.44,.43,d*.78,steel,.91);
+          pipe([ox,h+.42,z-d*.36],[ox,h+.42,z+d*.35],.12,.12,slab,8,MATERIAL.platedSteel);
+          armor(ox,h+.21,z-d*.281,.73,.53,1.16,slab,.91);
+          const service = x+side*w*.243;
+          armor(service,h+.04,z-d*.14,w*.221,.38,d*.449,steel,.92);
+          const vent = z-d*.288;
+          block(service,h+.391,vent,w*.165,.059,d*.15,glass,.89,MATERIAL.platedSteel);
+          for (let i=0;i<5;i++) detailBlock(service,h+.426,vent+d*(i-2)*.024,w*.14,.046,.042,
+            slab,1,MATERIAL.platedSteel);
+          for (const position of [-.31,.29]) {
+            const u=x+side*w*.477,v=z+d*position;
+            armor(u,.43,v,.32,h*.704,.72,steel,.86);
+            armor(u,h*.74,v,.39,.18,.82,slab,.93);
+          }
         }
-        const door = z-d*.50-.065, doorWidth = w*.59, doorHeight = h*.57;
-        block(x,.46,door,doorWidth,doorHeight,.48,steel,.98);
-        detailBlock(x,.61,door-.245,doorWidth*.94,doorHeight*.92,.07,colorScale(wall,.56));
-        for (let row=1;row<=6;row++) {
-          detailBlock(x,.63+row*doorHeight*.125,door-.285,doorWidth*.89,.067,.062,slab);
-        }
+        const door = z-d*.50-.07, doorWidth = w*.62, doorHeight = h*.56;
+        armor(x,.40,door,doorWidth+.42,doorHeight+.56,.52,slab,.95);
+        block(x,.51,door-.261,doorWidth*.93,doorHeight*.94,.11,colorScale(wall,.46),.99,MATERIAL.facade);
         for (const side of [-1,1]) {
-          detailBlock(x+side*doorWidth*.50,.50,door-.03,.24,doorHeight,.56,slab);
-          detailBlock(x+side*doorWidth*.47,doorHeight*.84,door-.30,.13,.29,.11,
+          const leaf = x+side*doorWidth*.234;
+          armor(leaf,.63,door-.311,doorWidth*.45,doorHeight*.833,.14,steel,.97);
+          for (let row=1;row<=6;row++) {
+            detailBlock(leaf,.66+row*doorHeight*.113,door-.386,doorWidth*.406,.061,.040,
+              slab,.99,MATERIAL.platedSteel);
+          }
+          armor(x+side*doorWidth*.50,.50,door-.03,.24,doorHeight,.53,slab,.95);
+          detailBlock(x+side*doorWidth*.47,doorHeight*.84,door-.30,.13,.27,.081,
             colorScale(neon,.78),1,MATERIAL.glow);
+          const rear = z+d*.496, ux=x+side*w*.229;
+          armor(ux,.39,rear,w*.198,h*.49,.40,steel,.93);
+          block(ux,.48,rear+.197,w*.141,h*.405,.050,colorScale(wall,.48),1,MATERIAL.facade);
+          trim(ux,h*.491,rear+.225,w*.113,.066,.037,[.38,.51,.69]);
+          for (let rung=0;rung<4;rung++) detailBlock(ux,h*(.27+rung*.043),rear+.225,w*.132,.045,.038,
+            slab,1,MATERIAL.platedSteel);
         }
       }
       if (type === "dam") {
+        const face=z-d*.501, cap=z-d*.386;
+        armor(x,h*.78,face,w*.91,.42,.66,steel,.96);
+        for (const position of [-.36,-.12,.12,.36]) {
+          const u=x+position*w;
+          armor(u,.38,face,w*.186,h*.574,.49,steel,.93);
+          block(u,.44,face-.23,w*.148,h*.512,.089,colorScale(wall,.53),1,MATERIAL.facade);
+          armor(u,h*.64,face,.52,h*.120,.53,slab,.91);
+          trim(u,h*.674,face-.279,.304,.073,.046,colorScale(neon,.60));
+          for (let i=1;i<=4;i++) detailBlock(u,h*(i*.087+.087),face-.281,w*.144,.049,.044,
+            slab,.96,MATERIAL.platedSteel);
+        }
+        for (const position of [-.47,-.24,0,.24,.47]) {
+          const u=x+position*w;
+          armor(u,.39,face+.039,w*.047,h*.737,.63,slab,.77);
+          block(u,h+.032,cap,.10,.48,.113,steel,.98,MATERIAL.platedSteel);
+        }
+        block(x,h+.443,cap,w*.94,.09,.109,steel,1,MATERIAL.platedSteel);
         for (const side of [-1,1]) {
-          pipe([x+side*w*.32,.53,z-d*.54],[x+side*w*.32,h*.68,z-d*.54],.62,.60,slab);
-          pipe([x+side*w*.32,h*.68,z-d*.54],[x+side*w*.32,h*.68,z-d*.32],.60,.58,steel);
+          const u=x+side*w*.418;
+          pipe([u,.53,z-d*.554],[u,h*.68,z-d*.554],.39,.37,slab,12,MATERIAL.platedSteel);
+          pipe([u,h*.68,z-d*.554],[u,h*.68,z-d*.32],.37,.34,steel,12,MATERIAL.platedSteel);
+          for (const level of [.145,.41,.645]) {
+            pipe([u,h*level-.066,z-d*.554],[u,h*level+.066,z-d*.554],.425,.425,steel,12,MATERIAL.platedSteel);
+          }
+        }
+      }
+      if (type === "bastion") {
+        const rotated=d>w, long=rotated ? d:w, deep=rotated ? w:d;
+        for (const side of [-1,1]) {
+          const over=side*deep*.475;
+          const pos=rotated ? [x+over,z] : [x,z+over];
+          armor(pos[0],h*.18,pos[1],rotated ? .63 : long*.88,h*.62,rotated ? long*.88 : .63,steel,.87);
+          const inset=side*(deep*.475+.344);
+          const front=rotated ? [x+inset,z] : [x,z+inset];
+          block(front[0],h*.548,front[1],rotated ? .09 : long*.61,.109,rotated ? long*.61 : .09,
+            colorScale(wall,.53),1,MATERIAL.checkerPlate);
+          for (const end of [-1,1]) {
+            const run=end*long*.27, u=rotated ? front[0]+side*.049 : x+run, v=rotated ? z+run : front[1]+side*.049;
+            trim(u,h*.535,v,rotated ? .088 : long*.079,.060,rotated ? long*.079 : .088,colorScale(neon,.66));
+          }
         }
       }
     }

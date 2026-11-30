@@ -269,8 +269,9 @@ const LIGHTING_FRAGMENT = `
     bool beacon = kind > 10.5 && kind < 11.5;
     bool paint = kind > 11.5 && kind < 12.5;
     bool crate = kind > 12.5 && kind < 13.5;
-    bool checkerPlate = kind > 15.5;
-    bool plated = (kind > 13.5 && kind < 14.5) || checkerPlate;
+    bool checkerPlate = kind > 15.5 && kind < 16.5;
+    bool fracture = kind > 16.5;
+    bool plated = (kind > 13.5 && kind < 14.5) || checkerPlate || fracture;
     bool facade = kind > 14.5 && kind < 15.5;
     if (reflectionPass > 0.5 && (p.y < mirrorHeight + .012 || (kind > 3.5 && kind < 5.5))) discard;
     if (kind < 3.5 || pavement || armor || solar || paint || crate || plated || facade) {
@@ -300,7 +301,13 @@ const LIGHTING_FRAGMENT = `
         color = mix(color,vec3(.48,.49,.50),chippedPaint);
         roughness = .20+grainSteel.b*.35+striations.g*.16+grime*.14;
         n = normalize(n+vec3(striations.g-.5,0.0,grainSteel.g-.5)*.095*micro);
-        if (checkerPlate) {
+        if (fracture) {
+          float torn = smoothstep(.36,.79,striations.g);
+          float scale = smoothstep(.40,.76,grainSteel.r);
+          color *= .75 + .32*scale + .22*torn*micro;
+          color += vec3(.076,.058,.045)*pitting*micro;
+          roughness = mix(.54,.84,grime);
+        } else if (checkerPlate) {
           vec2 weave = fract(vec2(uv.x+uv.y,uv.x-uv.y)*29.0);
           vec2 ridge = 1.0-smoothstep(vec2(.07),vec2(.31),abs(weave-.5));
           float diamond = ridge.x*ridge.y;

@@ -148,7 +148,8 @@ function poseWreck(part, verticalOffset) {
     pose[i+1] += verticalOffset;
     pose[i+2] += part.z;
     const emissive = vertices[i+9] === MATERIAL.glow;
-    const shade = 1-scorching*(emissive ? .81 : .25);
+    const exposed = vertices[i+9] === MATERIAL.fracture;
+    const shade = 1-scorching*(emissive ? .81 : exposed ? .32 : .25);
     for (let c=3;c<6;c++) pose[i+c] = vertices[i+c]*shade;
     pose[i+9] = emissive && scorching >= .9 ? MATERIAL.metal : vertices[i+9];
   }
@@ -193,15 +194,19 @@ function clipWreck(mesh,vertices,surface,scratch) {
 // Each cut crosses one convex piece of armor. Close both openings with the fracture surface.
 function fractureArmor(vertices,center,normal) {
   const halves = [new Mesh(),new Mesh()], seam = [];
+  let above = false, below = false;
   const position = vertex => vertex.subarray(0,3);
   for (let i=0;i<vertices.length;i+=WRECK_TRIANGLE) {
     const points = [0,1,2].map(j => vertices.subarray(i+j*VERTEX_SIZE,i+(j+1)*VERTEX_SIZE));
     const distances = points.map(point => dot(sub(position(point),center),normal));
+    if (!above) above = distances.some(value => value>1e-8);
+    if (!below) below = distances.some(value => value< -1e-8);
     const sides = [[],[]];
     for (let j=0;j<3;j++) {
       const next = (j+1)%3;
       if (distances[j] >= 0) sides[1].push(points[j]);
       if (distances[j] <= 0) sides[0].push(points[j]);
+      if (Math.abs(distances[j]) < 1e-8) seam.push(position(points[j]));
       if (distances[j]*distances[next] >= 0) continue;
       const t = distances[j]/(distances[j]-distances[next]);
       const point = points[j].map((value,k) => lerp(value,points[next][k],t));
@@ -215,23 +220,27 @@ function fractureArmor(vertices,center,normal) {
       }
     });
   }
+  if (!above || !below) return [vertices];
   const ring = [];
   for (const point of seam) {
     if (!ring.some(other => Math.hypot(...sub(point,other)) < .0002)) ring.push(point);
   }
   if (ring.length < 3) return [vertices];
   const middle = [0,1,2].map(i => ring.reduce((sum,point) => sum+point[i],0)/ring.length);
-  const u = normalized(cross(normal,[0,1,0])), v = cross(normal,u);
+  const u = normalized(cross(normal,Math.abs(normal[1])>.92 ? [1,0,0] : [0,1,0])), v = cross(normal,u);
   const bearing = point => {
     const offset = sub(point,middle);
     return Math.atan2(dot(offset,v),dot(offset,u));
   };
   ring.sort((a,b) => bearing(a)-bearing(b));
-  const exposed = [.43,.32,.27];
+  const exposed = [.28,.25,.236], edge = [.47,.446,.413];
+  const inset = ring.map(p => p.map((value,i) => lerp(value,middle[i],.083)));
   for (let i=0;i<ring.length;i++) {
-    const a = ring[i], b = ring[(i+1)%ring.length];
-    halves[0].triangle(middle,a,b,exposed,MATERIAL.metal);
-    halves[1].triangle(middle,b,a,exposed,MATERIAL.metal);
+    const j = (i+1)%ring.length;
+    halves[0].triangle(middle,inset[i],inset[j],exposed,MATERIAL.fracture);
+    halves[1].triangle(middle,inset[j],inset[i],exposed,MATERIAL.fracture);
+    halves[0].quad(inset[i],ring[i],ring[j],inset[j],edge,MATERIAL.fracture);
+    halves[1].quad(inset[j],ring[j],ring[i],inset[i],edge,MATERIAL.fracture);
   }
   return halves.map(mesh => mesh.vertices);
 }

@@ -53,23 +53,46 @@ function galleryEntries() {
     {name:"Uzbrojenie i odłamki", entries:[
       ...WEAPONS.map(weapon => ({name:weapon.name,draw:mesh => {
         if (weapon.effect === "rail") {
-          drawBeam(mesh,[0,.45,-1.2],[0,.45,1.2],weapon.color,.24);
-          drawBeam(mesh,[0,.45,-1.2],[0,.45,1.2],[1,.86,1],.091);
+          drawRailEffect(mesh,[0,.45,-1.2],[0,.45,1.2],weapon.color,1,0);
         } else {
           drawProjectile(mesh,{x:0,y:.48,z:0,bearing:[0,0,1],color:weapon.color,weapon},0);
         }
       }})),
-      {name:"Odłamek pancerza", draw:mesh => {
-        const wreck = new Wreckage(randomFrom(54));
-        wreck.burst({...tank,profile:ENEMY_TYPES.raider},0,0);
-        const part = wreck.parts.reduce((largest,part) => part.radius > largest.radius ? part : largest);
-        part.age = 1;
-        const {min} = chunkBounds([part.vertices]);
-        poseWreck(part,-min[1]);
-        mesh.append(part.pose);
-      }}
+      {name:"Odłamek pancerza", draw:mesh => drawGalleryFragment(mesh,tank,MATERIAL.fracture)},
+      {name:"Oderwana gąsienica", draw:mesh => drawGalleryFragment(mesh,tank,MATERIAL.rubber)}
     ]}
   ];
+}
+
+function drawGalleryFragment(mesh,tank,material) {
+  const wreck = new Wreckage(randomFrom(54)), profile = ENEMY_TYPES.raider;
+  const vehicle = enemyVehicleSpec("raider","katalog:odłamki",profile);
+  wreck.burst({...tank,profile,vehicle},0,0);
+  let chosen, best = -1;
+  for (const part of wreck.parts) {
+    let matches = 0;
+    for (let i=9;i<part.vertices.length;i+=VERTEX_SIZE) {
+      if (part.vertices[i]===material) matches++;
+    }
+    if (matches>best || (matches===best && material===MATERIAL.rubber && part.x>chosen.x)) {
+      chosen=part;
+      best=matches;
+    }
+  }
+  chosen.age = .82;
+  if (material===MATERIAL.fracture) {
+    for (let i=9;i<chosen.vertices.length;i+=VERTEX_SIZE) {
+      if (chosen.vertices[i]!==material) continue;
+      const bearing = Math.atan2(chosen.vertices[i-3],chosen.vertices[i-1]);
+      const turn = (.66-bearing)*.5;
+      chosen.axes=bodyAxes([0,Math.sin(turn),0,Math.cos(turn)]);
+      break;
+    }
+  }
+  poseWreck(chosen,0);
+  const {min} = chunkBounds([chosen.pose]);
+  poseWreck(chosen,-min[1]);
+  mesh.append(chosen.pose);
 }
 
 function galleryAsset(entry) {

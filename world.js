@@ -2,7 +2,7 @@
 
 const WORLD = 220;
 const VERTEX_SIZE = 13;
-const MATERIAL = Object.freeze({stone: 0, earth: 1, metal: 2, rubber: 3, water: 4, lava: 5, glow: 6, shadow: 7, pavement: 8, armor: 9, solar: 10, beacon: 11, paint: 12, crate: 13, platedSteel: 14, facade: 15, checkerPlate: 16});
+const MATERIAL = Object.freeze({stone: 0, earth: 1, metal: 2, rubber: 3, water: 4, lava: 5, glow: 6, shadow: 7, pavement: 8, armor: 9, solar: 10, beacon: 11, paint: 12, crate: 13, platedSteel: 14, facade: 15, checkerPlate: 16, fracture: 17});
 const FRIENDLY_LIGHT = [.40, .87, 1];
 const HOSTILE_LIGHT = [1, .085, .14];
 const TAU = Math.PI * 2;
@@ -1067,72 +1067,100 @@ function drawTank(mesh, tank, time, player = false, lod = 0, sections) {
 
 function drawTarget(mesh, target, time, lod = 0) {
   const {x,z,hp,maxHp,core,type = 0,groundY = 0} = target;
-  const m = MATERIAL.metal;
-  const gray = [.34, .35, .34], steel = [.21, .24, .24], dark = [.12, .16, .16];
-  const orange = [.96, .44 + .095 * Math.sin(time * 5), .12];
-  const block = (ox, y, oz, w, h, d, color, taper = 1, material = m) =>
-    mesh.block(x+ox,groundY+y,z+oz,w,h,d,color,0,taper,material);
-  const pipe = (a, b, start, end, color, sides = 10) =>
-    mesh.cylinder([x+a[0],groundY+a[1],z+a[2]],[x+b[0],groundY+b[1],z+b[2]],start,end,color,m,lod === 0 ? sides : Math.max(5,Math.round(sides*(lod === 1 ? .73 : .48))));
+  const start = mesh.length;
+  const {platedSteel,checkerPlate,glow,paint,stone} = MATERIAL;
+  const shell = [.294,.322,.353], steel = [.218,.250,.283], dark = [.094,.111,.131];
+  const warning = [.69,.32,.084], amber = [.94,.41+.09*Math.sin(time*5),.10];
+  const point = (u,y,v) => [x+u,groundY+y,z+v];
+  const block = (u,y,v,w,h,d,color,taper = 1,material = platedSteel) =>
+    mesh.block(...point(u,y,v),w,h,d,color,0,taper,material);
+  const frame = (u,y,v,w,h,d,color,taper = .91) =>
+    mesh.chamferedBlock(...point(u,y,v),w,h,d,color,0,Math.min(w,d)*.16,taper,platedSteel);
+  const pipe = (a,b,r,s,color,sides = 10,material = platedSteel) =>
+    mesh.cylinder(point(...a),point(...b),r,s,color,material,
+      lod===0 ? sides : Math.max(5,Math.round(sides*(lod===1 ? .73 : .48))));
+  const panel = (points,thickness,color,material = platedSteel) =>
+    mesh.beveledPlate(points.map(p => point(...p)),thickness,color,material);
 
-  block(0, 0, 0, 4.5, .27, 4.5, gray, .94, MATERIAL.stone);
-  if (hp <= 0) {
-    block(-.4, .28, .6, 2.67, .37, 1.62, [.13, .127, .12], .7);
-    pipe([-.5,.28,0], [.73,.36,-.94], .48, .23, [.15,.142,.13]);
+  block(0,0,0,4.5,.14,4.5,[.24,.25,.26],.98,stone);
+  frame(0,.127,0,4.48,.143,4.48,steel,.94);
+  for (const side of [-1,1]) {
+    block(0,.260,1.91*side,3.43,.028,.29,dark,1,checkerPlate);
+    for (const end of [-1,1]) {
+      block(side*1.87,.265,end*1.51,.16,.032,.42,warning,1,paint);
+    }
+  }
+
+  if (hp<=0) {
+    frame(-.34,.266,.30,2.24,.31,1.62,dark,.81);
+    panel([[-1.31,.31,.66],[.44,.283,.48],[.26,.62,-.11],[-1.04,.73,-.08]],.16,colorScale(shell,.56));
+    pipe([.11,.31,-.09],[1.34,.42,-.91],.41,.23,colorScale(steel,.68),12);
+    pipe([-.81,.32,-.42],[-1.41,.53,-.63],.092,.081,dark,8);
+    mesh.localSurface(start,[x,groundY,z],[1,0,0],[0,1,0],[0,0,1]);
     return;
   }
-  const height = core ? 5.55 : type === 0 ? 4.0 : 3.3;
 
-  if (type === 0) {
-    block(0, .27, -.12, 2.04, 1.2, 1.65, steel, .96);
-    block(0, .27, .72, 1.25, .88, .46, gray);
-    block(0, .95, .998, .88, .061, .042, orange, 1, MATERIAL.glow);
+  if (type===0) {
+    frame(0,.27,-.12,2.09,1.03,1.69,steel);
+    frame(0,.39,.73,1.49,.65,.43,shell,.84);
+    block(0,.62,.948,.99,.23,.041,dark,.97);
     for (const side of [-1,1]) {
-      pipe([1.04*side,.48,0], [.23*side,3.68,0], .104, .052, dark, 7);
-      if (lod < 2) pipe([.87*side,1.06,0], [-.41*side,2.66,0], .062, .05, gray, 7);
+      block(side*.33,.723,.975,.214,.045,.025,amber,1,glow);
+      pipe([side*.89,.58,-.44],[side*.20,3.66,-.16],.123,.078,shell,8);
+      if (lod<2) pipe([side*.86,1.16,-.34],[-side*.32,2.62,-.14],.060,.048,steel,7);
     }
-    pipe([0,1.2,0], [0,4.53,0], .17, .075, steel, 9);
-    pipe([0,3.70,0], [.05,4.20,.25], .22, .76, gray, 16);
-    if (lod === 0) {
+    frame(0,1.21,-.11,.64,2.24,.58,dark,.76);
+    pipe([0,3.42,-.10],[0,3.78,.02],.263,.204,steel,12);
+    panel([[-.74,3.52,.25],[.74,3.52,.25],[.69,4.27,.431],[-.69,4.27,.431]],.162,steel);
+    panel([[-.614,3.624,.298],[.614,3.624,.298],[.570,4.153,.445],[-.570,4.153,.445]],.035,dark,checkerPlate);
+    pipe([0,4.17,-.02],[0,4.53,-.02],.080,.045,steel,8);
+    block(0,4.394,-.02,.098,.060,.087,amber,1,glow);
+    if (lod===0) {
       for (const side of [-1,1]) {
-        block(side*.91,.45,-.42,.32,.78,.61,gray,.86);
-        for (let i=0;i<4;i++) block(side*.91,.58+i*.14,-.745,.24,.035,.04,dark);
+        frame(side*.87,.45,-.42,.34,.73,.61,shell);
+        for (let i=0;i<4;i++) block(side*.88,.55+i*.12,-.748,.235,.037,.043,dark);
+        block(side*.42,3.68,.409,.24,.033,.023,amber,.92,glow);
       }
     }
-    pipe([.05,4.20,.25], [.067,4.48,.39], .073, .043, dark, 8);
   } else {
-    const heightBody = core ? 4.53 : 2.89;
-    const radius = core ? 1.46 : .84;
-    pipe([0,.28,0], [0,.60,0], radius + .16, radius + .09, steel, 16);
-    pipe([0,.58,0], [0,heightBody,0], radius, radius*.91, gray, 16);
-    pipe([0,heightBody,0], [0,heightBody+.52,0], radius*.91, radius*.64, steel, 16);
-    for (const side of [-1,1]) {
-      const offset = side*(radius + .22);
-      pipe([offset,.35,0], [offset,heightBody*.84,0], .17, .17, steel);
-      pipe([offset,heightBody*.84,0], [side*radius*.65,heightBody*.84,0], .17, .17, steel);
-      block(offset,.26,.77,.32,.76,.48,dark,.92);
+    const height = core ? 4.53 : 2.81, radius = core ? 1.34 : .79;
+    frame(0,.268,0,(radius+.23)*2,.29,(radius+.23)*2,dark,.97);
+    pipe([0,.43,0],[0,.64,0],radius+.18,radius+.10,steel,16);
+    pipe([0,.61,0],[0,height,0],radius*.95,radius*.89,shell,16);
+    pipe([0,height,0],[0,height+.43,0],radius*.90,radius*.60,steel,16);
+    for (const y of [.81,height-.25]) {
+      pipe([0,y,0],[0,y+.091,0],radius*1.03,radius*1.03,steel,16);
     }
-    if (lod === 0) {
-      for (const y of [1.0,heightBody-.36]) {
-        pipe([0,y,0],[0,y+.072,0],radius*(1.057-.09*y/heightBody),radius*(1.057-.09*y/heightBody),steel,16);
-      }
-      for (const side of [-1,1]) {
-        block(side*radius*.54,.5,radius*.82,.17,heightBody*.74,.13,steel,.89);
-        for (const y of [heightBody*.44,heightBody*.76]) {
-          pipe([side*(radius+.22),y-.058,0],[side*(radius+.22),y+.058,0],.226,.226,gray,10);
+    for (const side of [-1,1]) {
+      const flank = side*(radius+.14);
+      const upper = height*.86;
+      pipe([flank,.55,-.14],[flank,upper,-.14],.123,.111,dark,9);
+      pipe([flank,upper,-.14],[side*radius*.63,upper,-.14],.111,.111,steel,9);
+      frame(flank,.27,.46,.26,.56,.39,steel);
+      block(side*radius*.44,.65,radius*.89,.119,height*.67,.133,steel,.91);
+      if (lod<2) {
+        for (const y of [height*.37,height*.71]) {
+          pipe([flank,y-.05,-.14],[flank,y+.05,-.14],.167,.167,shell,9);
         }
       }
-      const lid = heightBody+.52;
-      pipe([0,lid,0],[0,lid+.07,0],radius*.44,radius*.43,gray,14);
-      block(0,lid+.065,0,radius*.57,.063,radius*.18,dark,.8);
     }
-    for (let i = 0; i < 4; i++) {
-      block(0,.72+i*.32,radius*.94,core ? 1.10 : .74,.075,.12,orange,1,MATERIAL.glow);
+    frame(0,.56,radius*.888,radius*1.00,height*.54,.17,dark,.96);
+    for (let i=0;i<(core ? 5 : 3);i++) {
+      const y = .79+i*(core ? .37 : .30);
+      block(0,y,radius*.89+.102,radius*(i%2 ? .66 : .76),.058,.024,amber,.96,glow);
     }
-    block(0,.30,-radius*.91,core ? 1.54 : 1.05,.81,.69,steel,.9);
+    if (lod===0) {
+      const lid = height+.432;
+      pipe([0,lid,0],[0,lid+.058,0],radius*.47,radius*.44,dark,12);
+      block(0,lid+.06,0,radius*.53,.044,radius*.15,shell,.86);
+      for (const side of [-1,1]) for (let row=0;row<4;row++) {
+        block(side*radius*.36,.78+row*.161,-radius*.91,.23,.035,.078,dark);
+      }
+    }
   }
-  const marker = height + .99 + Math.sin(time * 3.4) * .12;
-  mesh.crystal(x,groundY+marker,z, .33 + (hp / maxHp)*.12, .91, [1,.73,.27], time*1.16,MATERIAL.beacon);
+  mesh.localSurface(start,[x,groundY,z],[1,0,0],[0,1,0],[0,0,1]);
+  const marker = (core ? 5.55 : type===0 ? 4.0 : 3.3)+.99+Math.sin(time*3.4)*.12;
+  mesh.crystal(x,groundY+marker,z,.33+(hp/maxHp)*.12,.91,[1,.73,.27],time*1.16,MATERIAL.beacon);
 }
 
 function drawSupplyCrate(mesh, pack, time, detail) {
@@ -1143,7 +1171,7 @@ function drawSupplyCrate(mesh, pack, time, detail) {
   const cos = Math.cos(angle), sin = Math.sin(angle);
   const wood = [.43,.34,.22], lid = [.52,.42,.28], steel = [.21,.28,.245], olive = [.36,.44,.31];
   const dark = [.096,.112,.098], green = [.31,.94,.51];
-  const box = (u,y,v,w,h,d,color,material = MATERIAL.metal) =>
+  const box = (u,y,v,w,h,d,color,material = MATERIAL.platedSteel) =>
     mesh.block(x+cos*u+sin*v,groundY+y,z-sin*u+cos*v,w,h,d,color,angle,1,material);
 
   box(0,.07,0,1.26,.63,1.03,wood,MATERIAL.crate);
@@ -1184,14 +1212,32 @@ function drawSupplyCrate(mesh, pack, time, detail) {
 
 function drawExit(mesh, exit, time) {
   const {x,z,groundY = 0} = exit;
-  mesh.block(x,groundY,z, 9, .22, 9, [.14, .29, .25]);
-  const green = [.39, .97, .61];
-  for (const dx of [-4.3, 4.3]) {
-    mesh.block(x + dx, groundY+.23, z, .24, .08, 8.8, green, 0, 1, MATERIAL.glow);
-    for (const dz of [-4.3, 4.3]) mesh.block(x + dx, groundY+.25, z + dz, .55, 1.3, .55, green);
+  const start = mesh.length;
+  const green = [.35,.88,.54], steel = [.24,.28,.307], dark = [.112,.148,.16];
+  const point = (u,y,v) => [x+u,groundY+y,z+v];
+  const block = (u,y,v,w,h,d,color,material = MATERIAL.platedSteel) =>
+    mesh.block(...point(u,y,v),w,h,d,color,0,1,material);
+  mesh.chamferedBlock(...point(0,0,0),9,.195,9,steel,0,.48,.97,MATERIAL.platedSteel);
+  block(0,.182,0,7.62,.044,7.62,dark,MATERIAL.checkerPlate);
+  for (const side of [-1,1]) {
+    for (const offset of [-2.52,0,2.52]) {
+      block(side*4.16,.186,offset,.31,.057,2.10,steel);
+      block(side*4.17,.241,offset,.092,.018,1.91,green,MATERIAL.glow);
+      block(offset,.186,side*4.16,2.10,.057,.31,steel);
+      block(offset,.241,side*4.17,1.91,.018,.092,green,MATERIAL.glow);
+    }
+    for (const end of [-1,1]) {
+      const u=side*4.08,v=end*4.08;
+      mesh.chamferedBlock(...point(u,.173,v),.60,.68,.60,steel,0,.09,.82,MATERIAL.platedSteel);
+      block(u,.666,v,.398,.149,.396,dark);
+      block(u,.687,v-end*.207,.285,.066,.028,green,MATERIAL.glow);
+      block(u,.836,v,.35,.038,.35,green,MATERIAL.glow);
+      block(side*1.23,.226,end*.89,.16,.009,1.31,[.47,.60,.52],MATERIAL.paint);
+    }
+    block(0,.227,side*.325,2.62,.009,.15,[.47,.60,.52],MATERIAL.paint);
   }
-  for (const dz of [-4.3, 4.3]) mesh.block(x, groundY+.23, z + dz, 8.8, .08, .24, green, 0, 1, MATERIAL.glow);
-  mesh.crystal(x,groundY+3.6 + Math.sin(time * 4) * .3, z, .75, 1.8, green,time*2,MATERIAL.beacon);
+  mesh.localSurface(start,[x,groundY,z],[1,0,0],[0,1,0],[0,0,1]);
+  mesh.crystal(x,groundY+3.6+Math.sin(time*4)*.3,z,.75,1.8,green,time*2,MATERIAL.beacon);
 }
 
 function dot(a, b) {

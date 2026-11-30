@@ -837,8 +837,7 @@ function renderScene() {
   for (const shot of shots) drawProjectile(effects,shot,time);
   for (const beam of session.beams) {
     const fade = clamp((beam.expires-time)/.24,0,1);
-    drawBeam(effects,beam.start,beam.end,colorScale(beam.color,fade),.24*fade);
-    drawBeam(effects,beam.start,beam.end,colorScale([1,.86,1],fade),.091*fade);
+    drawRailEffect(effects,beam.start,beam.end,beam.color,fade,time);
   }
   for (const unit of enemies) {
     if (!unit.warning || unit.hp <= 0) continue;

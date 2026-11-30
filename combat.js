@@ -49,30 +49,96 @@ function aimElevation(vertical,horizontal,weapon,muzzleLength = GUN_LENGTH) {
 function drawProjectile(mesh, shot, time) {
   const {x,y,z,bearing,color,weapon} = shot;
   const tip = [x,y,z];
-  const tail = length => tip.map((v,i) => v-bearing[i]*length);
-  const glow = MATERIAL.glow;
+  const right = normalized(cross(Math.abs(bearing[1])>.91 ? [1,0,0] : [0,1,0],bearing));
+  const up = cross(bearing,right);
+  const point = (u,v,depth) => tip.map((value,i) => value+right[i]*u+up[i]*v-bearing[i]*depth);
+  const {glow,platedSteel,paint} = MATERIAL;
+  const body = (back,front,r0,r1,tint,material = glow,sides = 8,caps = true) =>
+    mesh.cylinder(point(0,0,back),point(0,0,front),r0,r1,tint,material,sides,caps);
+  const bright = color.map(c => lerp(c,1,.43));
   if (weapon.effect === "plasma") {
-    mesh.crystal(x,y-.36,z,.43,.77,color,time*9,glow);
-    mesh.cylinder(tail(2.2),tip,.025,.25,color,glow,8);
+    const pale = color.map(c => lerp(c,1,.48));
+    body(1.88,.59,.012,.182,colorScale(color,.72),glow,6,false);
+    const sections = [[.79,.035],[.66,.244],[.51,.326],[.37,.363],[.23,.329],[.103,.240],[.022,.111],[0,.020]];
+    for (let i=1;i<sections.length;i++) {
+      const [back,r0] = sections[i-1], [front,r1] = sections[i];
+      const shade = i<4 ? colorScale(color,.81+i*.026) : bright.map(c => c*(.5+i*.039));
+      body(back,front,r0,r1,shade,glow,14,i===sections.length-1);
+    }
+    for (let i=0;i<4;i++) {
+      const spin = time*7.5+i*TAU/4;
+      const at = (r,a,d) => point(r*Math.cos(spin+a),r*Math.sin(spin+a),d);
+      mesh.quad(at(.282,-.24,.67),at(.393,-.08,.38),at(.387,.15,.30),at(.280,.16,.58),pale,glow);
+    }
   } else if (weapon.effect === "cryo") {
-    mesh.cylinder(tail(1),tip,.04,.125,color,glow,5);
-    mesh.crystal(x,y-.14,z,.19,.32,[.77,.91,1],time*8,glow);
+    const frost = [.74,.90,1];
+    body(1.10,.52,.012,.084,color,glow,5,false);
+    for (let i=0;i<5;i++) {
+      const phase = time*5.8+i*TAU/5;
+      const a = point(.18*Math.cos(phase),.18*Math.sin(phase),.24);
+      const b = point(.18*Math.cos(phase+TAU/5),.18*Math.sin(phase+TAU/5),.24);
+      mesh.triangle(a,b,tip,i%2 ? frost : color,glow);
+      mesh.triangle(b,a,point(0,0,.62),colorScale(color,i%2 ? .85 : .68),glow);
+    }
+    for (let i=0;i<3;i++) {
+      const angle = time*4.8+i*TAU/3;
+      const chip = (d,r,a) => point(r*Math.cos(angle+a),r*Math.sin(angle+a),d);
+      mesh.triangle(chip(.42+.05*i,.18,0),chip(.81,.13,-.24),chip(.67,.245,.21),frost,glow);
+    }
   } else if (weapon.effect === "pulse") {
-    mesh.cylinder(tail(1.85),tip,.055,.19,color,glow,8);
-    mesh.crystal(x,y-.17,z,.18,.35,[.69,1,1],time*9,glow);
+    body(1.52,.49,.012,.102,color,glow,6,false);
+    body(.57,.38,.102,.22,color,glow,8,false);
+    body(.38,.14,.22,.173,bright,glow,8,false);
+    body(.14,0,.173,.016,[.82,1,1],glow,8);
+    for (let i=0;i<3;i++) {
+      const angle = time*8+i*TAU/3;
+      const fin = (d,r,a) => point(r*Math.cos(angle+a),r*Math.sin(angle+a),d);
+      mesh.triangle(fin(.17,.173,0),fin(.448,.258,.15),fin(.54,.125,-.16),color,glow);
+    }
   } else if (weapon.effect === "grenade") {
-    const steel = [.26,.30,.25], olive = [.38,.43,.30];
-    mesh.cylinder(tail(.50),tail(.12),.175,.173,olive,MATERIAL.metal,10);
-    mesh.cylinder(tail(.12),tip,.173,.083,steel,MATERIAL.metal,10);
-    mesh.cylinder(tail(.44),tail(.365),.19,.19,colorScale(color,.68),MATERIAL.paint,10);
-    mesh.cylinder(tail(.57),tail(.50),.122,.16,steel,MATERIAL.metal,8);
-    mesh.cylinder(tail(.593),tail(.57),.076,.076,colorScale(color,.65),glow,7);
+    const steel = [.26,.30,.31], olive = [.34,.39,.29], dark = [.105,.131,.143];
+    body(.748,.685,.113,.164,dark,platedSteel,10);
+    body(.685,.56,.164,.193,steel,platedSteel,10);
+    body(.56,.22,.192,.183,olive,platedSteel,12);
+    body(.225,.064,.183,.129,steel,platedSteel,12);
+    body(.064,0,.129,.074,dark,platedSteel,12);
+    body(.54,.483,.206,.204,colorScale(color,.63),paint,12,false);
+    body(.263,.23,.195,.191,colorScale(color,.49),paint,12,false);
+    body(.754,.741,.067,.075,colorScale(color,.67),glow,8);
+    for (let i=0;i<4;i++) {
+      const a = i*TAU/4;
+      const rib = (d,r) => point(r*Math.cos(a),r*Math.sin(a),d);
+      mesh.cylinder(rib(.635,.191),rib(.563,.202),.012,.012,dark,platedSteel,5);
+    }
   } else {
-    mesh.cylinder(tail(1.22),tip,.023,.065,color,glow,5);
+    body(1.32,.27,.009,.046,color,glow,5,false);
+    body(.42,.31,.064,.080,[.185,.205,.231],platedSteel,8);
+    body(.31,.104,.082,.071,[.52,.40,.27],platedSteel,8);
+    body(.104,0,.071,.017,bright,glow,8);
   }
 }
 
 function drawBeam(mesh, start, end, color, width) {
   if (width <= 0 || Math.hypot(...sub(start,end)) < .015) return;
   mesh.cylinder(start,end,width*.7,width,color,MATERIAL.glow,6,false);
+}
+
+function drawRailEffect(mesh,start,end,color,fade,time) {
+  const span = sub(end,start), length = Math.hypot(...span);
+  if (fade<=0 || length<.015) return;
+  const axis = span.map(v => v/length);
+  const right = normalized(cross(Math.abs(axis[1])>.91 ? [1,0,0] : [0,1,0],axis));
+  const up = cross(axis,right);
+  const envelope = colorScale(color,fade);
+  const core = colorScale(color.map(v => lerp(v,1,.72)),fade);
+  drawBeam(mesh,start,end,core,.071*fade);
+  const pieces = clamp(Math.ceil(length/.78),12,28);
+  for (const side of [-1,1]) {
+    const at = i => {
+      const t = i/pieces, angle = t*Math.min(length*2.46,17)+side*Math.PI*.5-time*29;
+      const radius = (.043+.082*Math.sin(t*Math.PI))*fade;
+      return start.map((v,j) => v+span[j]*t+radius*(right[j]*Math.cos(angle)+up[j]*Math.sin(angle)));
+    };
+    for (let i=0;i<pieces;i++) drawBeam(mesh,at(i),at(i+1),envelope,.022*fade);
+  }
 }
