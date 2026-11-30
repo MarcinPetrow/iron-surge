@@ -30,6 +30,36 @@ button:disabled { opacity: .5; cursor: default; }
 .audio { display: inline-flex; align-items: center; gap: 8px; }
 .audio svg { width: 16px; height: 16px; }
 .shell { width: min(89.2%, 1320px); margin: 28px auto; }
+.launcher-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--edge); margin-bottom: 14px; }
+.launcher-tabs button { color: var(--muted); border: 0; border-bottom: 2px solid transparent; background: transparent; padding: 10px 17px; font: 700 12px var(--mono); }
+.launcher-tabs button:hover { color: var(--text); }
+.launcher-tabs [aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); background: #21151e; }
+.gallery-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 300px); gap: 12px; }
+.gallery-stage { position: relative; min-width: 0; height: clamp(380px, 52vw, 680px); border: 1px solid var(--edge); background: #171a23; }
+.preview-canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.preview-canvas:active { cursor: grabbing; }
+.preview-canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.preview-status { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: 20px; background: #0f131ce8; text-align: center; pointer-events: none; }
+.gallery-tools { position: absolute; left: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+.gallery-tools button { min-width: 39px; }
+.gallery-controls { display: flex; flex-direction: column; align-self: start; gap: 16px; padding: 17px; border: 1px solid var(--edge); background: #141821; }
+.gallery-controls label { display: grid; gap: 6px; font: 700 12px var(--mono); color: var(--muted); }
+.gallery-controls :is(select,input) { width: 100%; min-height: 42px; padding: 7px 9px; color: var(--text); border: 1px solid var(--edge); background: #0f131c; font: inherit; }
+.gallery-controls :is(select,input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gallery-step { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.preview-help { margin: 0; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.generator-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.generator-actions .primary { flex: 1; min-height: 42px; padding: 9px 13px; }
+#generator-result { color: var(--text); border-left: 2px solid var(--accent); padding-left: 9px; font: 700 12px/1.5 var(--mono); }
+@media (max-width: 720px) {
+  .gallery-layout { grid-template-columns: minmax(0, 1fr); }
+  .gallery-stage { height: clamp(280px, 74vw, 450px); }
+  .gallery-controls { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+  .preview-help, #generator-result { grid-column: 1 / -1; }
+}
+@media (max-width: 430px) {
+  .gallery-controls { grid-template-columns: minmax(0,1fr); }
+}
 .hero { position: relative; min-height: clamp(365px, 37vw, 540px); display: flex; align-items: center; overflow: hidden; isolation: isolate; border: 1px solid #45424e; background: #161822; }
 .hero::before, .hero::after { content: ""; position: absolute; inset: 0; z-index: -1; }
 .hero::before { background: url("hero-neon.webp") 62% 55% / cover; }
@@ -93,6 +123,8 @@ kbd { display: inline-grid; place-items: center; color: #d6ddec; background: #1c
 #reticle { position: absolute; left: 50%; top: 50%; width: 25px; height: 25px; transform: translate(-50%, -50%); border: 1px solid #a9ecffde; border-radius: 50%; filter: drop-shadow(0 1px 2px #000); }
 #reticle::before, #reticle::after { position: absolute; content: ""; background: #d2f4ff; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 7px; height: 1px; }
 #reticle::after { width: 1px; height: 7px; }
+#reticle.limited { border-color: #ffd281; border-style: dashed; }
+#reticle.limited::before, #reticle.limited::after { background: #ffd281; }
 #target-label { position: absolute; left: 50%; top: 27%; transform: translateX(-50%); border: 1px solid #fabc5e90; background: #17150cba; color: #ffe5ab; padding: 4px 7px; white-space: nowrap; }
 #target-label:empty, #notice:empty { display: none; }
 #notice { position: absolute; bottom: 112px; left: 50%; transform: translateX(-50%); text-align: center; width: max-content; max-width: 75vw; background: #101622ea; border: 1px solid #4e5e74; padding: 8px 13px; color: #e4edff; }

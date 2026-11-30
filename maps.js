@@ -22,6 +22,7 @@ const missions = [
     works:[
       ["container",-21,-154,9,4,4],["container",-32,-154,8,7,4],["container",22,-148,4,4,11],
       ["container",31,-154,4,6,12],["crane",-46,-139,7,18,6],["hangar",36,-181,25,12,16],
+      ["gantry",0,-158,34,9,2.3],["gantry",0,-84,30,11,2.3],
       ["wreck",-100,-138,13,3,6],["wreck",-135,-127,10,4,7],["wreck",-147,-95,9,4,5],
       ["container",-89,-89,10,5,5],["hangar",-108,-80,18,9,13],["container",-157,-107,11,4,4],
       ["silo",100,-61,9,15,9],["silo",124,-68,11,19,11],["silo",153,-62,10,14,10],
@@ -129,7 +130,7 @@ function industrialBelt() {
   const crossings = [[-510,17.5,23,185],[510,17.5,24,185]];
   const islands = [[64,17,112,94],[-317,-15,56,49]];
   const enemies = [], supplies = [[4,-1100],[11,-1034],[522,-96],[-505,-93],[-493,133],[515,139],[50,1090]];
-  const works = [];
+  const works = [["gantry",0,-1075,35,11,2.8],["gantry",0,-996,36,10,2.8]];
   const types = ["scout","gunner","raider","guard","ion","sniper","mortar","skimmer","frost","sentry"];
   const layout = [
     ["hangar",-40,36,22,10,14],["container",24,-42,9,4,5],["container",39,-39,8,4,5],
@@ -251,7 +252,7 @@ function gradeTerrain(mission,index) {
     }
     return level;
   };
-  const pads = mission.works.filter(([type]) => type !== "basalt").map(([,x,z,w,,d]) => ({
+  const pads = mission.works.filter(([type]) => type !== "basalt" && type !== "gantry").map(([,x,z,w,,d]) => ({
     x,z,w,d,height:graded(x,z)
   }));
   const [ex,ez] = mission.exit;
@@ -454,13 +455,21 @@ const BREAKABLES = {
   solar:["Kolektor",52], bastion:["Barykada",143], crate:["Skrzynia techniczna",38]
 };
 
-function makeTerrain(mission,index) {
+// The catalog pass captures scenery meshes without building terrain LODs.
+function makeTerrain(mission,index,catalog) {
   const random = randomFrom(914 + index*97);
   const world = missionRadius(mission), chunkSize = mission.chunkSize ?? CHUNK;
-  const pieces = new Map(), lights = [], solids = [], markers = [], destructibles = [];
+  const pieces = new Map(), lights = [], floods = [], solids = [], markers = [], destructibles = [];
   const surface = new GroundGrid(mission,index);
-  const terrain = {chunks:[],lights,ballisticSolids:solids,markers,surface,destructibles};
-  let foundation = 0, active = null;
+  const terrain = {chunks:[],lights,floods,ballisticSolids:solids,markers,surface,destructibles};
+  let foundation = 0, active = null, exhibit = null;
+  const beginExhibit = (key,y) => {
+    if (catalog && !catalog.has(key)) exhibit = {key,y,mesh:new Mesh(1024)};
+  };
+  const finishExhibit = () => {
+    if (exhibit?.mesh.length) catalog.set(exhibit.key,exhibit);
+    exhibit = null;
+  };
   const startScenery = (type,x,z,height) => {
     const record = BREAKABLES[type];
     if (!record) return;
@@ -488,6 +497,7 @@ function makeTerrain(mission,index) {
     const start = mesh.length;
     draw(mesh);
     if (active) active.parts.push({start,end:mesh.length,closed});
+    if (exhibit) exhibit.mesh.append(mesh.vertices.subarray(start));
   };
   const block = (x,y,z,w,h,d,color,taper = 1,material = MATERIAL.metal) =>
     write(x,z,"props",true,mesh => mesh.block(x,foundation+y,z,w,h,d,color,0,taper,material));
@@ -507,11 +517,13 @@ function makeTerrain(mission,index) {
   const trim = (x,y,z,w,h,d,color = neon) => block(x,y,z,w,h,d,color,1,MATERIAL.glow);
 
   const xLines = surface.x, zLines = surface.z;
-  const normals = zLines.map(z => xLines.map(x => surface.normalAt(x,z,3.5)));
-  const cells = Array.from(zLines, () => []);
+  const normals = catalog ? [] : zLines.map(z => xLines.map(x => surface.normalAt(x,z,3.5)));
+  const cells = catalog ? [] : Array.from(zLines, () => []);
   const levelNormals = [[0,1,0],[0,1,0],[0,1,0],[0,1,0]];
   for (let i=1;i<xLines.length;i++) {
     for (let j=1;j<zLines.length;j++) {
+      const jitter = random();
+      if (catalog) continue;
       const [x0,x1,z0,z1] = [xLines[i-1],xLines[i],zLines[j-1],zLines[j]];
       const x = (x0+x1)*.5, z = (z0+z1)*.5;
       const ridge = Math.max(Math.abs(x),Math.abs(z)) > world;
@@ -522,7 +534,7 @@ function makeTerrain(mission,index) {
       const color = kind === "water" ? [.115,.27,.322] : kind === "lava" ? [.82,.31,.11] :
         ridge ? rock : kind === "pavement" ? colorScale(wall,.77) :
         ground.map((v,c) => lerp(v,rock[c]*(index === 2 ? .83 : 1.08),exposure));
-      const shade = (ridge ? .95 : .984)+random()*(ridge ? .089 : .035);
+      const shade = (ridge ? .95 : .984)+jitter*(ridge ? .089 : .035);
       const vertex = (xi,zi) => [xLines[xi],water ? -.10 : surface.vertex(xi,zi),zLines[zi]];
       const shaded = colorScale(color,shade);
       cells[j-1][i-1] = {color:shaded,material:MATERIAL[kind],flat:water};
@@ -544,11 +556,15 @@ function makeTerrain(mission,index) {
         const x = cx+(vertical ? side*(w*.39) : along), z = cz+(vertical ? along : side*(d*.39));
         if (hazardAt(mission,x,z)) continue;
         foundation = surface.heightAt(x,z);
+        beginExhibit("road-strip",foundation);
         trim(x,.015,z,vertical ? .14 : 2.9,.02,vertical ? 2.9 : .14,colorScale(neon,.63));
+        finishExhibit();
         if (side === 1 && Math.round(along+length*.5-4)%33 === 0) {
+          beginExhibit("road-lamp",foundation);
           block(x,.02,z,.46,.24,.52,steel,.83);
           trim(x,.22,z,.33,.09,.38);
           light(x,.6,z,neon,.55);
+          finishExhibit();
         }
       }
     }
@@ -594,6 +610,7 @@ function makeTerrain(mission,index) {
 
   foundation = 0;
   for (const [x,z,w,d] of mission.crossings ?? []) {
+    beginExhibit("crossing",foundation);
     for (const side of [-1,1]) {
       const edge = x+side*(w*.5-.63);
       for (let p=-d*.5+4;p<d*.5-2;p+=5.2) {
@@ -606,18 +623,58 @@ function makeTerrain(mission,index) {
       light(edge,1.35,z-d*.25,neon,1.1);
       light(edge,1.35,z+d*.25,neon,1.1);
     }
+    finishExhibit();
   }
 
   for (const [x,z,w,d] of mission.islands ?? []) {
+    beginExhibit("island",foundation);
     for (const side of [-1,1]) {
       trim(x+side*(w*.5-.52),.05,z,.24,.08,d*.89,colorScale(neon,.73));
       trim(x,.05,z+side*(d*.5-.52),w*.89,.08,.24,colorScale(neon,.73));
     }
+    finishExhibit();
   }
 
   for (const [type,x,z,w,h,d] of mission.works) {
     foundation = surface.heightAt(x,z);
+    beginExhibit(type,foundation);
     startScenery(type,x,z,h);
+    if (type === "gantry") {
+      const edge = w*.5-1.75;
+      for (const side of [-1,1]) {
+        const column = x+side*edge;
+        const bottom = surface.heightAt(column,z)-foundation;
+        block(column,bottom,z,2.45,.48,3.0,steel,.93);
+        block(column,bottom+.40,z,1.09,h-bottom-.40,1.63,steel,.92);
+        block(column,bottom+.53,z+.84,.81,h-bottom-.61,.18,slab,.94);
+        solid(column,bottom,z,1.24,h-bottom,1.83);
+        const lamp = x+side*w*.245;
+        block(lamp,h-.25,z-.93,.95,.24,.60,steel,.93);
+        trim(lamp,h-.26,z-.99,.73,.035,.32,[.61,.78,1]);
+        light(lamp,h-.48,z-.94,[.45,.60,.90],1.2);
+        floods.push({point:[lamp,foundation+h-.30,z-.93],strength:1.0});
+      }
+      block(x,h,z,w,.34,d,steel,.97);
+      solid(x,h,z,w,1.34,d,false);
+      block(x,h+1.26,z,w*.98,.22,d*1.1,slab);
+      for (const side of [-1,1]) {
+        const rail = z+side*d*.492;
+        block(x,h+.23,rail,w*.97,.23,.21,slab);
+        block(x,h+1.07,rail,w*.97,.21,.19,steel);
+        for (let at=-edge+1;at+2.15<edge;at+=2.15) {
+          const first = x+at, next = first+2.15;
+          detailBlock(first,h+.34,rail,.15,.79,.16,slab);
+          pipe([first,h+.41,rail],[next,h+1.12,rail],.065,.065,slab,5);
+        }
+      }
+      for (const side of [-1,1]) {
+        const tube = z+side*d*.33;
+        pipe([x-edge,h-.16,tube],[x+edge,h-.16,tube],.16,.16,steel,8);
+        trim(x,h+.26,z+side*d*.556,w*.92,.067,.086,colorScale(neon,.82));
+      }
+      finishExhibit();
+      continue;
+    }
     if (type !== "basalt" && type !== "solar") block(x,-.85,z,w*.98,1.01,d*.98,steel,.99);
     if (type === "container" || type === "wreck") {
       const cargo = type === "container" ? [ .36,.24,.23 ] : [.31,.28,.30];
@@ -671,26 +728,27 @@ function makeTerrain(mission,index) {
         pipe([x,h+2.9,z-2],[x,h+3.4,z-2.9],.38,.17,steel);
       }
     } else if (type === "basalt") {
-      const mesh = piece(x,z);
-      for (const [u,v,rx,rz,height] of [[0,0,.36,.37,1],[-.25,-.12,.23,.28,.77],[.22,.19,.25,.26,.60],[-.18,.27,.17,.19,.48],[.23,-.25,.18,.18,.71]]) {
-        const ox = x+u*w, oz = z+v*d, phase = random()*.43;
-        const base = surface.heightAt(ox,oz);
-        const lower = [], lip = [], upper = [];
-        for (let i=0;i<7;i++) {
-          const angle = phase+i*TAU/7;
-          const a = Math.cos(angle)*w*rx*(.86+.28*random());
-          const b = Math.sin(angle)*d*rz*(.86+.28*random());
-          lower.push([ox+a*1.13,base-2.8,oz+b*1.12]);
-          lip.push([ox+a,base+.97+random()*1.7,oz+b]);
-          upper.push([ox+a*.68+.16,base+h*height*(.76+random()*.23),oz+b*.73-.15]);
+      write(x,z,"props",false,mesh => {
+        for (const [u,v,rx,rz,height] of [[0,0,.36,.37,1],[-.25,-.12,.23,.28,.77],[.22,.19,.25,.26,.60],[-.18,.27,.17,.19,.48],[.23,-.25,.18,.18,.71]]) {
+          const ox = x+u*w, oz = z+v*d, phase = random()*.43;
+          const base = surface.heightAt(ox,oz);
+          const lower = [], lip = [], upper = [];
+          for (let i=0;i<7;i++) {
+            const angle = phase+i*TAU/7;
+            const a = Math.cos(angle)*w*rx*(.86+.28*random());
+            const b = Math.sin(angle)*d*rz*(.86+.28*random());
+            lower.push([ox+a*1.13,base-2.8,oz+b*1.12]);
+            lip.push([ox+a,base+.97+random()*1.7,oz+b]);
+            upper.push([ox+a*.68+.16,base+h*height*(.76+random()*.23),oz+b*.73-.15]);
+          }
+          for (let i=0;i<7;i++) {
+            const j = (i+1)%7;
+            mesh.quad(lower[j],lower[i],lip[i],lip[j],colorScale(rock,.78+random()*.35));
+            mesh.quad(lip[j],lip[i],upper[i],upper[j],colorScale(rock,.82+random()*.32));
+            mesh.triangle(upper[j],upper[i],[ox,base+h*height*.97,oz],colorScale(rock,1.05));
+          }
         }
-        for (let i=0;i<7;i++) {
-          const j = (i+1)%7;
-          mesh.quad(lower[j],lower[i],lip[i],lip[j],colorScale(rock,.78+random()*.35));
-          mesh.quad(lip[j],lip[i],upper[i],upper[j],colorScale(rock,.82+random()*.32));
-          mesh.triangle(upper[j],upper[i],[ox,base+h*height*.97,oz],colorScale(rock,1.05));
-        }
-      }
+      });
     } else if (type === "solar") {
       for (const side of [-1,1]) block(x+side*w*.3,0,z,1.1,h*.4,1.6,steel);
       for (let i=0;i<4;i++) {
@@ -714,7 +772,8 @@ function makeTerrain(mission,index) {
     } else {
       const tall = type === "bastion" || type === "dam";
       block(x,0,z,w,.5,d,steel,.99);
-      block(x,.49,z,w,h-.49,d,wall,tall ? .90 : .95);
+      block(x,.49,z,w,h-.49,d,wall,tall ? .90 : .95,
+        type === "hangar" || type === "dam" ? MATERIAL.facade : MATERIAL.metal);
       block(x,h-.32,z,w*.91,.35,d*.94,steel);
       for (const side of [-1,1]) {
         trim(x,h*.75,z+side*d*.494,w*.83,.12,.17,neon);
@@ -724,6 +783,27 @@ function makeTerrain(mission,index) {
         }
       }
       if (type === "hangar") {
+        const glass = [.17,.22,.27], cold = [.24,.39,.54];
+        for (const face of [-1,1]) {
+          const rail = z+face*d*.484;
+          block(x,h*.73,rail,w*.89,.61,.26,steel,.97);
+          for (let bay=-w*.389;bay<=w*.40;bay+=2.80) {
+            detailBlock(x+bay,h*.808,rail,.15,.68,.24,slab,.94);
+            const span = Math.min(1.55,w*.437-bay);
+            if (span <= .25) continue;
+            detailBlock(x+bay+span*.5,h*.813,rail+face*.037,span,.39,.22,glass,.96);
+            if (Math.round(bay/2.8)%3 !== 0) {
+              detailBlock(x+bay+span*.5,h*.93,rail+face*.154,span*.92,.11,.024,
+                colorScale(cold,.78),1,MATERIAL.glow);
+            }
+          }
+        }
+        for (const side of [-1,1]) {
+          const ox = x+side*w*.433;
+          block(ox,h+.05,z,.44,.60,d*.78,steel,.91);
+          pipe([ox,h+.48,z-d*.36],[ox,h+.48,z+d*.35],.14,.14,slab,8);
+          block(ox,h+.27,z-d*.281,.73,.50,1.16,slab,.91);
+        }
         const door = z-d*.50-.065, doorWidth = w*.59, doorHeight = h*.57;
         block(x,.46,door,doorWidth,doorHeight,.48,steel,.98);
         detailBlock(x,.61,door-.245,doorWidth*.94,doorHeight*.92,.07,colorScale(wall,.56));
@@ -748,11 +828,13 @@ function makeTerrain(mission,index) {
     solid(x,-1.4,z,width,(type === "solar" ? h*.89 : height)+1.4,d);
     if (type !== "basalt" && type !== "wreck") light(x,h*.56,z-d*.58,neon,type === "hangar" || type === "dam" ? 1.65 : .85);
     finishScenery();
+    finishExhibit();
   }
 
   if (index === 0) {
     for (const trackX of [-16.8,16.8]) {
       foundation = 0;
+      beginExhibit("railway",surface.heightAt(trackX,-147));
       for (let z=-178;z<-116;z+=3.4) {
         for (const rail of [-.85,.85]) {
           const x = trackX+rail;
@@ -767,19 +849,24 @@ function makeTerrain(mission,index) {
       block(trackX,.03,-111,3.6,1.05,.86,steel,.90);
       trim(trackX,.78,-111.44,3.39,.18,.07,neon);
       solid(trackX,0,-111,3.65,1.05,.9);
+      finishExhibit();
     }
   }
   if (mission.lava) {
     foundation = Math.max(surface.heightAt(65,77),surface.heightAt(107,77))-.5;
+    beginExhibit("pipes",foundation+13.16);
     for (const z of [74.7,77,79.3]) {
       pipe([65,14,z],[107,14,z],.84,.84,slab,14);
       solid(86,13.16,z,42,1.68,1.68,false);
       for (let x=72;x<=102;x+=6) pipe([x-.18,14,z],[x+.18,14,z],.91,.91,neon,14,MATERIAL.glow);
     }
+    finishExhibit();
     foundation = surface.heightAt(8.5,146.5);
+    beginExhibit("overpass",foundation+15.55);
     block(8.5,15.55,146.5,61,2.5,3.4,steel,.91);
     trim(8.5,16.2,144.75,54,.18,.16);
     solid(8.5,15.55,146.5,58,2.5,3.4,false);
+    finishExhibit();
   }
 
   const clearOf = [...mission.targets,mission.start,mission.exit,...mission.supplies,...mission.enemies];
@@ -798,12 +885,14 @@ function makeTerrain(mission,index) {
       const wide = .9+random()*1.1, deep = .85+random()*.7;
       const height = i<2 ? .92+random()*.47 : .51+random()*.34;
       foundation = surface.heightAt(px,pz);
+      beginExhibit("crate",foundation);
       startScenery("crate",px,pz,height);
       block(px,0,pz,wide,height,deep,i<2 ? colorScale(wall,.84) : steel,.88);
       block(px,height,pz,wide*.81,.095,deep*.78,slab,.97);
       trim(px,height*.72,pz-deep*.473,wide*.65,.063,.07,colorScale(neon,.71));
       solid(px,0,pz,wide,height,deep);
       finishScenery();
+      finishExhibit();
       pockets.push([px,pz,wide+2.7,deep+2.7]);
     }
   }
@@ -815,10 +904,12 @@ function makeTerrain(mission,index) {
       const z = i%2 ? along : side*(world+8+random()*17);
       const w = 8+random()*11, d = 8+random()*16, h = 17+random()*28;
       foundation = surface.heightAt(x,z)-1.3;
+      beginExhibit("tower",foundation+1.3);
       block(x,0,z,w,h,d,colorScale(wall,.75),.87);
       trim(x,h,z,w*.91,.27,d*.91,colorScale(neon,.79));
       trim(x,6,z-d*.49,.16,h*.69,.33,colorScale(neon,.73));
       solid(x,0,z,w,h,d,false);
+      finishExhibit();
     }
   }
 
@@ -827,7 +918,9 @@ function makeTerrain(mission,index) {
     if (Math.abs(x)>world-1 || Math.abs(z)>world-1 || mapMaterial(mission,x,z) !== "earth" ||
       clearOf.some(([px,pz]) => Math.hypot(x-px,z-pz) < 3)) return;
     const color = rock.map((v,i) => lerp(v,ground[i],.23+debrisRandom()*.31));
-    drawBoulder(piece(x,z,"details"),surface,x,z,size,color,debrisRandom);
+    beginExhibit("loose-rock",surface.heightAt(x,z));
+    write(x,z,"details",false,mesh => drawBoulder(mesh,surface,x,z,size,color,debrisRandom));
+    finishExhibit();
   };
   for (let i=0;i<(mission.worldRadius ? 1100 : index === 2 ? 470 : 340);i++) {
     const span = (world-8)*2;
@@ -844,6 +937,7 @@ function makeTerrain(mission,index) {
     }
   }
 
+  if (catalog) return terrain;
   const empty = new Float32Array();
   for (const tile of pieces.values()) {
     const high = tile.ground?.vertices ?? empty;

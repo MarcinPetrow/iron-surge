@@ -2,7 +2,7 @@
 
 const WORLD = 220;
 const VERTEX_SIZE = 13;
-const MATERIAL = Object.freeze({stone: 0, earth: 1, metal: 2, rubber: 3, water: 4, lava: 5, glow: 6, shadow: 7, pavement: 8, armor: 9, solar: 10, beacon: 11, paint: 12, crate: 13});
+const MATERIAL = Object.freeze({stone: 0, earth: 1, metal: 2, rubber: 3, water: 4, lava: 5, glow: 6, shadow: 7, pavement: 8, armor: 9, solar: 10, beacon: 11, paint: 12, crate: 13, platedSteel: 14, facade: 15, checkerPlate: 16});
 const FRIENDLY_LIGHT = [.40, .87, 1];
 const HOSTILE_LIGHT = [1, .085, .14];
 const TAU = Math.PI * 2;
@@ -151,6 +151,22 @@ class Mesh {
     }
   }
 
+  beveledPlate(corners, thickness, color, material = MATERIAL.platedSteel) {
+    const [a,b,c] = corners;
+    const normal = normalized(cross(sub(b,a),sub(c,a)));
+    const middle = [0,1,2].map(i => corners.reduce((sum,point) => sum+point[i],0)*.25);
+    const back = corners.map(point => point.map((value,i) => value-normal[i]*thickness));
+    const front = corners.map(point => point.map((value,i) => lerp(value,middle[i],.075)+normal[i]*thickness*.10));
+    const edge = colorScale(color,1.27), shadow = colorScale(color,.61);
+    for (let i=0;i<4;i++) {
+      const j = (i+1)%4;
+      this.quad(back[i],back[j],corners[j],corners[i],shadow,material);
+      this.quad(corners[i],corners[j],front[j],front[i],edge,material);
+    }
+    this.quad(...front,color,material);
+    this.quad(...back.reverse(),shadow,material);
+  }
+
   localSurface(start,origin,axisX,axisY,axisZ) {
     for (let i=start;i<this.length;i+=VERTEX_SIZE) {
       const x = this.data[i]-origin[0], y = this.data[i+1]-origin[1], z = this.data[i+2]-origin[2];
@@ -176,6 +192,18 @@ class Mesh {
         this.triangle(a, r, p, color, material);
         this.triangle(b, q, s, color, material);
       }
+    }
+  }
+
+  ring(center,right,up,major,minor,color,material) {
+    const axis = normalized(cross(right,up));
+    const point = (a,b) => {
+      const radius = major+Math.cos(b)*minor;
+      return center.map((v,i) => v+radius*(right[i]*Math.cos(a)+up[i]*Math.sin(a))+axis[i]*minor*Math.sin(b));
+    };
+    for (let i=0;i<10;i++) for (let j=0;j<5;j++) {
+      const a = i*TAU/10, b = j*TAU/5;
+      this.quad(point(a,b),point(a+TAU/10,b),point(a+TAU/10,b+TAU/5),point(a,b+TAU/5),color,material);
     }
   }
 
@@ -209,6 +237,14 @@ function drawShadow(mesh,x,z,rx,rz,angle,color,surface) {
 }
 
 const GUN_LENGTH = 2.31;
+const PLAYER_GUN_LENGTH = 7.41;
+const IS09_BARREL_LENGTH = 4.90;
+const IS09_HULL_SCALE = [1.146,1.43,2.22];
+const IS09_TURRET_SCALE = [1.03,.93,1.78];
+const IS09_TURRET_CENTER_HEIGHT = 1.42;
+const IS09_GUN_HEIGHT = 2.055;
+const IS09_TURRET_OFFSET = -.36;
+const IS09_BARREL_OFFSET = .385;
 
 const JUMP_PREPARE = .19;
 const JUMP_LAND = .32;
@@ -262,9 +298,19 @@ function tankBasis(tank) {
     [sy*cp+cy*sp*sr,-sp*cr,cy*cp-sy*sp*sr]];
 }
 
-function gunPivot(tank,time) {
-  const up = tankBasis(tank)[1];
-  return [tank.x+up[0]*.87,tankRideHeight(tank,time)+.55+up[1]*.87,tank.z+up[2]*.87];
+function gunPivot(tank,time,player = !tank.profile) {
+  const [,up,forward] = tankBasis(tank);
+  const height = (player ? IS09_GUN_HEIGHT : 1.42)-.55;
+  const offset = player ? IS09_TURRET_OFFSET : 0;
+  return [tank.x,tankRideHeight(tank,time)+.55,tank.z].map((v,i) => v+up[i]*height+forward[i]*offset);
+}
+
+function gunRight(tank) {
+  return [Math.cos(tank.aim),0,-Math.sin(tank.aim)];
+}
+
+function is09GunBase(tank,time,side,right = is09GunRight(tank,gunDirection(tank))) {
+  return gunPivot(tank,time,true).map((value,i) => value+side*IS09_BARREL_OFFSET*right[i]);
 }
 
 function followSlope(mesh,start,tank,height) {
@@ -284,10 +330,84 @@ function followSlope(mesh,start,tank,height) {
   }
 }
 
+function scaleTankSection(mesh,start,origin,cos,sin,[width,height,length]) {
+  const {data} = mesh;
+  for (let i=start;i<mesh.length;i+=VERTEX_SIZE) {
+    const x = data[i]-origin[0], z = data[i+2]-origin[2];
+    const across = (x*cos-z*sin)*width, along = (x*sin+z*cos)*length;
+    data[i] = origin[0]+across*cos+along*sin;
+    data[i+1] = origin[1]+(data[i+1]-origin[1])*height;
+    data[i+2] = origin[2]-across*sin+along*cos;
+
+    const nx = data[i+6], nz = data[i+8];
+    const crossNormal = (nx*cos-nz*sin)/width, alongNormal = (nx*sin+nz*cos)/length;
+    const ny = data[i+7]/height;
+    const norm = Math.hypot(crossNormal,ny,alongNormal) || 1;
+    data[i+6] = (crossNormal*cos+alongNormal*sin)/norm;
+    data[i+7] = ny/norm;
+    data[i+8] = (-crossNormal*sin+alongNormal*cos)/norm;
+  }
+}
+
 function gunDirection(tank) {
   const elevation = tank.elevation ?? 0;
   const [x,z] = forward(tank.aim);
   return [x*Math.cos(elevation),Math.sin(elevation),z*Math.cos(elevation)];
+}
+
+function is09GunRight(tank,bearing,chassisUp = tankBasis(tank)[1]) {
+  const right = cross(chassisUp,bearing);
+  return dot(right,right) > 1e-8 ? normalized(right) : gunRight(tank);
+}
+
+// Hull-space bounds for the rear deck, shoulders, glacis, and the nose.
+const IS09_DECK_ZONES = [
+  [-1.94,-1.18,1.075],[-1.18,1.32,1.09],[1.32,1.60,1.008],[1.60,1.80,.970],[1.80,1.98,.885]
+];
+const IS09_GUN_ENVELOPES = [
+  [.72,PLAYER_GUN_LENGTH-IS09_BARREL_LENGTH,.80,.25],
+  [1.83,3.13,.65,.22],[2.89,PLAYER_GUN_LENGTH,.60,.17]
+];
+
+function clampIS09Depression(tank,requested) {
+  const basis = tankBasis(tank), chassisUp = basis[1];
+  const [width,height,length] = IS09_HULL_SCALE;
+  const [ax,az] = forward(tank.aim);
+  const clearsDeck = elevation => {
+    const cos = Math.cos(elevation);
+    const bearing = [ax*cos,Math.sin(elevation),az*cos];
+    const across = is09GunRight(tank,bearing,chassisUp), up = cross(bearing,across);
+    const [dx,dy,dz] = basis.map(axis => dot(bearing,axis));
+    const [rx,ry,rz] = basis.map(axis => Math.abs(dot(across,axis)));
+    const [ux,uy,uz] = basis.map(axis => Math.abs(dot(up,axis)));
+    for (const [start,end,halfWidth,halfHeight] of IS09_GUN_ENVELOPES) {
+      const xExtent = 1.715*width+halfWidth*rx+halfHeight*ux;
+      const to = Math.min(end,Math.abs(dx)>1e-7 ? xExtent/Math.abs(dx) : Infinity);
+      const zExtent = halfWidth*rz+halfHeight*uz;
+      const bottom = IS09_GUN_HEIGHT-halfWidth*ry-halfHeight*uy-.045;
+      for (const [lowZ,highZ,top] of IS09_DECK_ZONES) {
+        const low = lowZ*length-IS09_TURRET_OFFSET-zExtent;
+        const high = highZ*length-IS09_TURRET_OFFSET+zExtent;
+        let enter = start, leave = to;
+        if (Math.abs(dz)>1e-7) {
+          const a = low/dz, b = high/dz;
+          enter = Math.max(enter,Math.min(a,b));
+          leave = Math.min(leave,Math.max(a,b));
+        } else if (low>0 || high<0) continue;
+        if (enter<=leave && bottom+Math.min(enter*dy,leave*dy)<top*height) return false;
+      }
+    }
+    return true;
+  };
+  if (clearsDeck(requested)) return requested;
+  let lower = requested;
+  let upper = Math.atan2(-(ax*chassisUp[0]+az*chassisUp[2]),chassisUp[1]);
+  for (let i=0;i<12;i++) {
+    const middle = (lower+upper)*.5;
+    if (clearsDeck(middle)) upper = middle;
+    else lower = middle;
+  }
+  return upper;
 }
 
 function rotateTrackVertices(mesh, start, x, y, z, pitch, yaw = 0, pivot = 0) {
@@ -311,21 +431,22 @@ const TRACK_AXLE = .53;
 const TRACK_RADIUS = .261;
 const TRACK_HEIGHT = .31;
 const TRACK_STRAIGHT = TRACK_AXLE*2;
-const TRACK_ARC = Math.PI*TRACK_RADIUS;
-const TRACK_PATH = 2*(TRACK_STRAIGHT+TRACK_ARC);
+const TRACK_PATH = 2*TRACK_STRAIGHT+TAU*TRACK_RADIUS;
 
-function beltLink(distance) {
-  let step = ((distance%TRACK_PATH)+TRACK_PATH)%TRACK_PATH;
-  if (step < TRACK_STRAIGHT) return [TRACK_HEIGHT+TRACK_RADIUS,step-TRACK_AXLE,0];
-  step -= TRACK_STRAIGHT;
-  if (step < TRACK_ARC) {
-    const a = step/TRACK_RADIUS;
-    return [TRACK_HEIGHT+TRACK_RADIUS*Math.cos(a),TRACK_AXLE+TRACK_RADIUS*Math.sin(a),a];
+function beltLink(distance,axle = TRACK_AXLE,radius = TRACK_RADIUS,height = TRACK_HEIGHT) {
+  const straight = axle*2, arc = Math.PI*radius;
+  const path = 2*(straight+arc);
+  let step = ((distance%path)+path)%path;
+  if (step < straight) return [height+radius,step-axle,0];
+  step -= straight;
+  if (step < arc) {
+    const a = step/radius;
+    return [height+radius*Math.cos(a),axle+radius*Math.sin(a),a];
   }
-  step -= TRACK_ARC;
-  if (step < TRACK_STRAIGHT) return [TRACK_HEIGHT-TRACK_RADIUS,TRACK_AXLE-step,Math.PI];
-  const a = (step-TRACK_STRAIGHT)/TRACK_RADIUS;
-  return [TRACK_HEIGHT-TRACK_RADIUS*Math.cos(a),-TRACK_AXLE-TRACK_RADIUS*Math.sin(a),Math.PI+a];
+  step -= arc;
+  if (step < straight) return [height-radius,axle-step,Math.PI];
+  const a = (step-straight)/radius;
+  return [height-radius*Math.cos(a),-axle-radius*Math.sin(a),Math.PI+a];
 }
 
 function drawTrackSection(mesh,tank,origin,side,end,detail,armor,steel,dark,tint) {
@@ -371,7 +492,383 @@ function drawTrackSection(mesh,tank,origin,side,end,detail,armor,steel,dark,tint
   rotateTrackVertices(mesh,start,origin[0],origin[1]+correction,origin[2],pitch,tank.angle,TRACK_HEIGHT);
 }
 
+const IS09_TRACK_GEOMETRY = {
+  wheels:[-3.65,...Array.from({length:7},(_,i) => (i-3)*.89),3.65], radius:.57, height:.615,
+  sprocketRadius:.525, roadRadius:.415, roadHeight:.442, innerHeight:.21, innerThickness:.64,
+  innerLength:2.93*IS09_HULL_SCALE[2], shoes:62, segments:[64,40,28]
+};
+
+function drawIS09Track(mesh,tank,origin,side,lod,geometry = IS09_TRACK_GEOMETRY) {
+  const start = mesh.length;
+  const detail = lod === 0;
+  const [widthScale] = IS09_HULL_SCALE;
+  const width = .83;
+  const {wheels,radius,height} = geometry;
+  const axle = wheels.at(-1), belt = 4*axle+TAU*radius;
+  const track = MATERIAL.platedSteel;
+  const dark = [.070,.077,.086], steel = [.186,.205,.229], edge = [.256,.278,.307];
+  const rim = [.170,.192,.216], hub = [.107,.127,.150];
+  const travel = (tank.track ?? 0)-side*(tank.trackTurn ?? 0);
+  const deflection = clamp(trackPitch(tank),-.23,.33)*.42;
+  const shift = z => -deflection*(z/axle)**2;
+  const lowest = height-radius-.058+Math.min(0,shift(axle+radius));
+  const lift = Math.max(0,(tank.groundY ?? 0)-origin[1]-lowest);
+  const block = (x,y,z,w,h,d,color,material = track) => mesh.block(x,y,z,w,h,d,color,0,1,material);
+
+  block(0,geometry.innerHeight,0,.52,geometry.innerThickness,geometry.innerLength,dark,MATERIAL.rubber);
+  for (const [i,z] of wheels.entries()) {
+    const sprocket = i===0 || i===wheels.length-1;
+    const wheelRadius = sprocket ? geometry.sprocketRadius : geometry.roadRadius;
+    const y = (sprocket ? height : geometry.roadHeight)+shift(z);
+    const outer = width*.5;
+    mesh.cylinder([-.32,y,z],[.32,y,z],wheelRadius,wheelRadius,dark,MATERIAL.rubber,detail ? 14 : 8);
+    if (lod === 2) continue;
+    const facets = detail ? 16 : 9;
+    mesh.cylinder([side*.307,y,z],[side*.382,y,z],wheelRadius*.94,wheelRadius*.94,rim,track,facets,false);
+    mesh.cylinder([side*.382,y,z],[side*.394,y,z],wheelRadius*.94,wheelRadius*.84,edge,track,facets,false);
+    mesh.cylinder([side*.394,y,z],[side*.351,y,z],wheelRadius*.84,wheelRadius*.60,hub,track,facets,false);
+    mesh.cylinder([side*.339,y,z],[side*.351,y,z],wheelRadius*.60,wheelRadius*.60,hub,track,facets);
+    mesh.cylinder([side*.351,y,z],[side*(outer+.002),y,z],wheelRadius*.34,wheelRadius*.24,rim,track,detail ? 9 : 6);
+    if (!detail) continue;
+    const bolts = sprocket ? 8 : 5;
+    for (let j=0;j<bolts;j++) {
+      const angle = travel/wheelRadius+j*TAU/bolts;
+      const r = wheelRadius*(sprocket ? .70 : .46);
+      const vy = y+Math.cos(angle)*r, vz = z+Math.sin(angle)*r;
+      mesh.cylinder([side*.355,vy,vz],[side*.384,vy,vz],.022,.018,rim,track,5);
+    }
+  }
+
+  if (detail) {
+    const count = geometry.shoes, pitch = belt/count;
+    for (let i=0;i<count;i++) {
+      const [linkHeight,z,a] = beltLink(i*pitch+travel,axle,radius,height);
+      const link = mesh.length;
+      block(0,-.027,0,width,.053,pitch*.885,i%4 === 0 ? edge : steel);
+      for (const half of [-1,1]) {
+        block(half*.213,.014,-pitch*.08,.357,.030,pitch*.49,i%3 === 0 ? edge : steel);
+      }
+      block(0,.005,-pitch*.07,.062,.016,pitch*.40,dark);
+      mesh.cylinder([side*.392,-.027,pitch*.28],[side*.448,-.027,pitch*.28],.032,.024,rim,track,6);
+      rotateTrackVertices(mesh,link,0,linkHeight+shift(z),z,a+Math.atan(2*deflection*z/(axle*axle)));
+    }
+  }
+  // The articulated shoes ride over a continuous, recessed chain.
+  const count = geometry.segments[lod];
+  const inset = detail ? .026 : 0;
+  const ring = (i,depth,sign) => {
+    const [y,z,a] = beltLink(i*belt/count,axle,radius,height);
+    return [sign*(width*.5-inset*.85-depth*.14),y+shift(z)-depth*Math.cos(a),z-depth*Math.sin(a)];
+  };
+  for (let i=0;i<count;i++) {
+    const a = ring(i,inset,-1), b = ring(i,inset,1), c = ring(i+1,inset,1), d = ring(i+1,inset,-1);
+    const e = ring(i,inset+.068,-1), f = ring(i,inset+.068,1);
+    const g = ring(i+1,inset+.068,1), h = ring(i+1,inset+.068,-1);
+    mesh.quad(a,d,c,b,detail ? dark : steel,track);
+    mesh.quad(b,c,g,f,dark,track);
+    mesh.quad(d,a,e,h,dark,track);
+  }
+  scaleTankSection(mesh,start,[0,0,0],1,0,[widthScale,1,1]);
+  rotateTrackVertices(mesh,start,origin[0],origin[1]+lift,origin[2],0,tank.angle);
+}
+
+function armorPanel(mesh,pose,points,outward,depth,color,bolted = false,material = MATERIAL.platedSteel) {
+  const [a,b,c] = points;
+  const ordered = dot(cross(sub(b,a),sub(c,a)),outward) > 0 ? points : [...points].reverse();
+  const surface = ordered.map(point => pose(...point));
+  mesh.beveledPlate(surface,depth,color,material);
+  if (bolted) {
+    const [a,b,c,d] = surface;
+    const normal = normalized(cross(sub(b,a),sub(c,a)));
+    const screw = colorScale(color,1.35);
+    for (const [u,v] of [[.15,.20],[.82,.20],[.82,.79]]) {
+      const center = a.map((value,i) => lerp(lerp(value,b[i],u),lerp(d[i],c[i],u),v)+normal[i]*depth*.095);
+      const tip = center.map((value,i) => value+normal[i]*.020);
+      mesh.cylinder(center,tip,.029,.023,screw,MATERIAL.platedSteel,6);
+    }
+  }
+}
+
+function drawIS09Hull(mesh,point,block,detail,splitTracks = false) {
+  const plate = [.25,.29,.34], front = [.32,.36,.41], graphite = [.102,.125,.154];
+  const stripe = [.65,.075,.052], light = [.57,.81,1];
+  block(0,.34,.76,2.15,.24,1.64,graphite,.85,MATERIAL.platedSteel);
+  block(0,-.84,.79,2.90,.16,1.95,plate,.93,MATERIAL.platedSteel);
+  block(0,-1.54,.94,1.84,.035,.71,graphite,.98,MATERIAL.platedSteel);
+  block(0,-1.846,.38,1.96,.48,.14,plate,.94,MATERIAL.platedSteel);
+  for (const side of [-1,1]) {
+    const mirror = ([x,y,z]) => [x*side,y,z];
+    const panel = (points,outward,depth,color,bolts = detail,material = MATERIAL.platedSteel) =>
+      armorPanel(mesh,point,points.map(mirror),mirror(outward),depth,color,bolts,material);
+    panel([[.017,.348,1.795],[.873,.361,1.733],[.969,.638,1.884],[.016,.642,1.957]],
+      [0,0,1],.135,colorScale(plate,.82));
+    panel([[.016,.642,1.960],[.969,.638,1.889],[.895,.778,1.606],[.016,.780,1.656]],
+      [0,1,1],.109,colorScale(front,.94));
+    panel([[.018,.790,1.635],[.882,.788,1.590],[.809,1.052,.824],[.017,1.062,.867]],
+      [0,1,1],.146,front);
+    panel([[.019,1.055,.855],[.799,1.050,.818],[.738,1.026,.335],[.018,1.029,.349]],
+      [0,1,0],.116,colorScale(plate,.89));
+
+    // The nose transitions into an armored shoulder above the front sprocket.
+    panel([[1.004,.620,1.840],[1.577,.602,1.776],[1.621,.836,1.570],[1.050,.838,1.640]],
+      [0,1,1],.126,colorScale(plate,1.11),detail,MATERIAL.checkerPlate);
+    panel([[1.047,.849,1.613],[1.621,.841,1.551],[1.590,.973,1.269],[1.024,.991,1.328]],
+      [0,1,1],.105,colorScale(front,1.04));
+    panel([[1.023,.997,1.314],[1.588,.980,1.255],[1.491,1.034,.767],[1.011,1.073,.802]],
+      [0,1,0],.092,plate);
+    panel([[1.571,.600,1.773],[1.660,.468,1.520],[1.643,.818,1.358],[1.621,.837,1.566]],
+      [1,0,1],.119,colorScale(plate,.86));
+    mesh.cylinder(point(side*1.589,.612,1.785),point(side*1.638,.845,1.565),.010,.010,
+      colorScale(stripe,1.12),MATERIAL.glow,5,false);
+    const runs = splitTracks ? [[-1.76,1.58,detail ? 3 : 2],[.18,1.28,detail ? 3 : 2]] : [[-1.76,3.22,detail ? 7 : 3]];
+    for (const [runStart,length,sections] of runs) {
+      const step = length/sections;
+      for (let i=0;i<sections;i++) {
+        const z = runStart+i*step;
+        const rear = runStart < 0 && i===0;
+        const innerRear = splitTracks && runStart < 0 && i===sections-1;
+        const innerFront = splitTracks && runStart > 0 && i===0;
+        const width = rear ? 1.62 : 1.68;
+        const start = z+.018, end = z+step-.018;
+        const foot = rear ? .463 : .383;
+        const skirt = colorScale(plate,i%2 ? 1.00 : .87);
+        panel([[width,foot+(innerFront ? .075 : 0),start+(innerFront ? .10 : .041)],
+          [width,foot+(innerRear ? .10 : .025),end-(innerRear ? .10 : 0)],
+          [width-.035,.797,end],[width-.035,.797,start]], [1,0,0],.080,skirt);
+        panel([[width-.035,.797,start],[width-.035,.797,end],[width-.163,.932,end-.019],[width-.163,.932,start+.012]],
+          [1,1,0],.053,colorScale(skirt,1.18),false);
+        if (detail) {
+          block(side*(width-.090),z+step*.44,.882,.069,.033,step*.29,graphite,.78);
+        }
+        if (detail && i%2===0 && !innerRear && !innerFront) {
+          block(side*(width-.027),z+step*.48,foot-.016,.056,.053,.29,graphite,.78);
+          block(side*(width+.004),z+step*.48,foot-.029,.022,.015,.20,colorScale(stripe,.83),1,MATERIAL.glow);
+        }
+      }
+    }
+    panel([[.812,.790,1.640],[1.024,.803,1.626],[1.048,.945,1.517],[.822,.942,1.531]],
+      [0,0,1],.097,colorScale(plate,.79),false);
+    block(side*.929,1.674,.842,.194,.115,.136,graphite,.91,MATERIAL.platedSteel);
+    if (detail) {
+      for (const row of [0,1]) for (const column of [-1,0,1]) {
+        block(side*(.929+column*.051),1.747-row*.012,.867+row*.033,.037,.022,.015,light,1,MATERIAL.glow);
+      }
+    } else {
+      block(side*.929,1.743,.867,.137,.054,.019,light,1,MATERIAL.glow);
+    }
+    block(side*1.095,-1.773,.78,.345,.118,.106,graphite,.86);
+    block(side*1.095,-1.834,.819,.251,.026,.027,stripe,1,MATERIAL.glow);
+    const vent = side*.445;
+    for (const edge of [-1,1]) {
+      block(vent+edge*.373,-1.54,1.006,.058,.037,.666,plate,.95,MATERIAL.platedSteel);
+      block(vent,-1.54+edge*.319,1.006,.78,.037,.033,plate,.95,MATERIAL.platedSteel);
+    }
+    const slats = detail ? 10 : 5;
+    for (let i=0;i<slats;i++) {
+      block(vent,-1.824+(i+.5)*.57/slats,.990,.684,.023,.34/slats,colorScale(plate,1.17),.91,MATERIAL.platedSteel);
+    }
+    block(vent,-1.54,1.016,.041,.015,.61,graphite,1,MATERIAL.platedSteel);
+    block(side*.933,-1.54,.966,.027,.023,.615,colorScale(stripe,.83),1,MATERIAL.glow);
+    block(side*1.25,-1.518,.900,.51,.13,.52,plate,.91,MATERIAL.platedSteel);
+    block(side*1.25,-1.515,1.020,.45,.037,.46,colorScale(plate,1.08),.91,MATERIAL.platedSteel);
+    if (detail) {
+      for (const z of [-1.46,-.64,.19,.89]) {
+        block(side*1.49,z,.862,.086,.038,.064,colorScale(plate,1.28),.68);
+      }
+      block(side*.955,-1.662,.629,.24,.216,.19,graphite,.78);
+      block(side*.955,-1.775,.701,.154,.082,.043,colorScale(plate,1.22),.91);
+      const across = normalized(sub(point(1,0,0),point(0,0,0)));
+      block(side*.66,1.811,.484,.221,.166,.117,graphite,.87);
+      for (const lug of [-1,1]) block(side*.66+lug*.074,1.880,.499,.050,.138,.112,plate,.86);
+      mesh.ring(point(side*.66,.450,1.934),across,[0,1,0],.090,.021,front,MATERIAL.platedSteel);
+      panel([[.369,.656,1.965],[.500,.653,1.951],[.491,.811,1.633],[.364,.812,1.643]],
+        [0,1,1],.080,colorScale(plate,.73),false);
+      panel([[.391,.700,1.883],[.467,.699,1.876],[.465,.775,1.727],[.389,.778,1.732]],
+        [0,1,1],.051,graphite,false);
+      block(side*.58,-1.849,.61,.18,.151,.071,graphite,.78);
+      mesh.ring(point(side*.58,.65,-1.90),across,[0,1,0],.069,.017,plate,MATERIAL.platedSteel);
+    }
+  }
+}
+
+function drawIS09Turret(mesh,turret,top,angle,detail) {
+  const plate = [.293,.328,.367], rim = [.234,.263,.298], graphite = [.105,.122,.143];
+  const red = [.84,.068,.048], optical = [.63,.82,1];
+  const line = (a,b,thickness,color) => mesh.cylinder(turret(...a),turret(...b),thickness,thickness,
+    color,MATERIAL.glow,5,false);
+  for (const side of [-1,1]) {
+    const mirror = ([x,y,z]) => [x*side,y,z];
+    const panel = (points,outward,color,depth,bolts = detail) =>
+      armorPanel(mesh,turret,points.map(mirror),mirror(outward),depth,color,bolts);
+
+    // The glacis of the turret overhangs its darker lower row of armor.
+    panel([[.21,1.185,1.112],[1.125,1.174,.898],[1.156,1.346,1.044],[.175,1.343,1.286]],
+      [0,0,1],rim,.147,false);
+    panel([[.173,1.345,1.293],[.626,1.363,1.243],[.612,1.720,.897],[.198,1.703,.925]],
+      [0,1,1],plate,.159);
+    panel([[.663,1.363,1.228],[1.151,1.340,1.053],[1.083,1.739,.701],[.648,1.730,.880]],
+      [0,1,1],colorScale(plate,1.075),.163);
+    panel([[1.175,1.342,1.028],[1.379,1.286,.667],[1.303,1.669,.414],[1.101,1.727,.690]],
+      [1,0,1],colorScale(plate,.92),.123);
+    panel([[1.137,1.182,.899],[1.337,1.164,.629],[1.375,1.284,.675],[1.170,1.338,1.029]],
+      [1,0,1],colorScale(rim,.78),.097,false);
+    panel([[1.353,1.20,.60],[1.353,1.19,.11],[1.291,1.57,.09],[1.290,1.63,.37]],
+      [1,0,0],rim,.092);
+    panel([[1.353,1.20,.067],[1.318,1.19,-.48],[1.265,1.57,-.45],[1.291,1.58,.041]],
+      [1,0,0],plate,.091);
+    panel([[1.320,1.17,-.52],[1.251,1.17,-.92],[1.209,1.55,-.89],[1.263,1.58,-.48]],
+      [1,0,0],rim,.099);
+    panel([[1.251,1.17,-.94],[1.089,1.19,-1.213],[1.051,1.49,-1.165],[1.208,1.55,-.903]],
+      [1,0,-1],colorScale(plate,.89),.089);
+    panel([[1.288,1.503,-.45],[1.221,1.493,-.89],[1.093,1.603,-.91],[1.166,1.64,-.45]],
+      [1,1,0],colorScale(plate,.94),.063);
+    const cornerStrip = mirror([1.193,1.253,1.051]);
+    line(mirror([.333,1.260,1.212]),cornerStrip,.011,colorScale(red,.88));
+    line(cornerStrip,mirror([1.389,1.556,.676]),.011,colorScale(red,.88));
+    line(mirror([1.36,1.61,.33]),mirror([1.331,1.58,-.35]),.011,colorScale(red,.67));
+    line(mirror([1.334,1.283,-.53]),mirror([1.265,1.283,-.926]),.010,colorScale(red,.65));
+
+    if (detail) {
+      panel([[.286,1.703,.870],[.610,1.727,.858],[.605,1.775,.802],[.300,1.755,.805]],
+        [0,1,1],colorScale(rim,.80),.039,false);
+      line(mirror([.309,1.756,.829]),mirror([.583,1.771,.815]),.009,colorScale(red,.83));
+      top(side*.891,1.636,-.54,.44,.115,.57,graphite,.82);
+      top(side*.907,1.755,-.57,.251,.066,.31,colorScale(plate,1.09),.82);
+      top(side*.92,1.682,.025,.29,.054,.44,rim,.92);
+      top(side*.881,1.537,-1.19,.34,.122,.214,rim,.90);
+      for (const z of [-.77,-.55,-.31]) {
+        const a = turret(side*1.25,1.315,z), b = turret(side*1.30,1.315,z);
+        mesh.cylinder(a,b,.029,.024,graphite,MATERIAL.platedSteel,6);
+      }
+    }
+  }
+
+  top(0,1.21,-1.098,1.99,.22,.39,graphite,.87);
+  top(0,1.441,-1.187,1.75,.157,.22,plate,.81);
+  mesh.block(...turret(0,1.472,-1.307),.42,.027,.018,[.46,.80,.94],angle,1,MATERIAL.glow);
+  for (const side of [-1,1]) {
+    mesh.block(...turret(side*.515,1.479,-1.302),.34,.022,.016,red,angle,1,MATERIAL.glow);
+  }
+
+  // Separate housings for the daylight, thermal and ranging optics.
+  const optic = (x,y,z,w,h,d,color,taper) => top(x+.27,y,z,w,h,d,color,taper);
+  optic(-.325,1.677,.068,.87,.151,.57,graphite,.88);
+  optic(-.326,1.808,.051,.67,.255,.48,plate,.89);
+  optic(-.485,1.817,.254,.348,.181,.273,rim,.88);
+  optic(-.205,1.847,.238,.248,.238,.266,plate,.89);
+  optic(-.201,2.039,.115,.314,.083,.361,rim,.88);
+  optic(-.072,1.835,.241,.163,.171,.188,graphite,.90);
+  const sight = [[-.551,1.901,.042,.398],[-.202,1.947,.064,.377],[-.069,1.914,.037,.347]];
+  for (const [x,y,radius,z] of sight) {
+    mesh.cylinder(turret(x+.27,y,z-.023),turret(x+.27,y,z+.023),radius*1.29,radius*1.10,graphite,MATERIAL.platedSteel,10,false);
+    mesh.cylinder(turret(x+.27,y,z+.008),turret(x+.27,y,z+.016),radius*.76,radius*.72,optical,MATERIAL.glow,9);
+  }
+  mesh.block(...turret(-.186,1.881,.397),.058,.035,.020,optical,angle,.87,MATERIAL.glow);
+  mesh.cylinder(turret(.01,1.650,-.634),turret(.01,1.716,-.634),.352,.348,graphite,MATERIAL.platedSteel,detail ? 18 : 10);
+  mesh.cylinder(turret(.01,1.710,-.634),turret(.01,1.761,-.634),.326,.306,rim,MATERIAL.platedSteel,detail ? 18 : 10);
+
+  if (detail) {
+    for (let i=-4;i<=4;i++) top(i*.158,1.31,-1.292,.087,.041,.065,rim,.9);
+    mesh.cylinder(turret(.51,1.654,-.57),turret(.51,1.751,-.57),.21,.193,rim,MATERIAL.platedSteel,12);
+    top(.48,1.738,-.57,.22,.051,.058,graphite,.78);
+    for (const side of [-1,1]) {
+      top(side*.535,1.668,-.19,.34,.124,.39,plate,.88);
+      top(side*.278,1.753,-.633,.133,.047,.104,plate,.84);
+    }
+    top(.015,1.754,-.634,.216,.025,.052,plate,.88);
+    for (const [x,z,height] of [[.87,-.94,2.258],[1.09,-.79,2.198]]) {
+      mesh.cylinder(turret(x,1.68,z),turret(x,1.80,z),.046,.037,rim,MATERIAL.platedSteel,8);
+      mesh.cylinder(turret(x,1.79,z),turret(x*.97,height,z-.053),.015,.006,graphite,MATERIAL.metal,6);
+    }
+  }
+}
+
+function drawIS09Guns(mesh,tank,time,detail) {
+  const bearing = gunDirection(tank), right = is09GunRight(tank,bearing), up = cross(bearing,right);
+  const material = MATERIAL.platedSteel;
+  const gunmetal = [.231,.256,.288], casing = [.299,.327,.361], joint = [.093,.103,.120];
+  const mount = gunPivot(tank,time,true);
+  const project = (base,kick) => (x,y,z) => base.map((value,i) =>
+    value+x*right[i]+y*up[i]+(z-kick)*bearing[i]);
+  const ring = (point,z,w,h,corner) => [
+    [-w+corner,-h],[w-corner,-h],[w,-h+corner],[w,h-corner],
+    [w-corner,h],[-w+corner,h],[-w,h-corner],[-w,-h+corner]
+  ].map(([x,y]) => point(x,y,z));
+  const sleeve = (point,from,to,color,accentSide = 0) => {
+    const back = ring(point,...from), front = ring(point,...to);
+    for (let i=0;i<8;i++) {
+      const next = (i+1)%8;
+      const shade = i===0 ? .65 : i%2 ? 1.12 : .95;
+      const finish = colorScale(color,shade);
+      if ((accentSide > 0 && i===2) || (accentSide < 0 && i===6)) {
+        const y = -.038, half = .011;
+        const a = point(accentSide*from[1],y-accentSide*half,from[0]);
+        const b = point(accentSide*from[1],y+accentSide*half,from[0]);
+        const c = point(accentSide*to[1],y+accentSide*half,to[0]);
+        const d = point(accentSide*to[1],y-accentSide*half,to[0]);
+        mesh.quad(back[i],a,d,front[i],finish,material);
+        mesh.quad(a,b,c,d,[.64,.068,.048],MATERIAL.glow);
+        mesh.quad(b,back[next],front[next],c,finish,material);
+      } else {
+        mesh.quad(back[i],back[next],front[next],front[i],finish,material);
+      }
+    }
+    return front;
+  };
+
+  const start = mesh.length, root = project(mount,0);
+  const barrelStart = PLAYER_GUN_LENGTH-IS09_BARREL_LENGTH;
+  sleeve(root,[.72,.790,.249,.128],[1.92,.716,.223,.093],casing);
+  sleeve(root,[1.92,.716,.223,.093],[2.31,.687,.218,.089],gunmetal);
+  sleeve(root,[2.31,.687,.218,.089],[barrelStart,.617,.174,.071],joint);
+
+  for (const side of [-1,1]) {
+    const fired = side === tank.lastBarrel ? (tank.lastShot ?? -Infinity) : -Infinity;
+    const kick = Math.max(0,1-(time-fired)*10.5)*.24;
+    const point = project(is09GunBase(tank,time,side,right),kick);
+    const section = (from,to,color) => sleeve(point,from,to,color);
+    const stripedSection = (from,to,start,end) => {
+      if (!detail) return section(from,to,gunmetal);
+      const slice = z => from.map((value,i) => lerp(value,to[i],(z-from[0])/(to[0]-from[0])));
+      const first = slice(start), last = slice(end);
+      section(from,first,gunmetal);
+      sleeve(point,first,last,gunmetal,side);
+      section(last,to,gunmetal);
+    };
+    section([2.07,.258,.218,.075],[2.91,.221,.194,.076],casing);
+    section([2.91,.221,.194,.076],[3.13,.176,.145,.053],joint);
+    stripedSection([3.13,.176,.145,.053],[4.77,.153,.123,.048],3.42,4.56);
+    section([4.77,.153,.123,.048],[4.93,.198,.159,.058],casing);
+    section([4.93,.198,.159,.058],[5.26,.178,.149,.052],casing);
+    section([5.26,.178,.149,.052],[5.43,.147,.122,.042],joint);
+    stripedSection([5.43,.147,.122,.042],[6.86,.130,.106,.034],5.56,6.75);
+    section([6.86,.130,.106,.034],[7.00,.194,.153,.049],casing);
+    section([7.00,.194,.153,.049],[7.25,.186,.150,.048],casing);
+    const face = section([7.25,.186,.150,.048],[PLAYER_GUN_LENGTH,.171,.144,.048],casing);
+    const opening = ring(point,PLAYER_GUN_LENGTH,.132,.112,.044);
+    const inset = ring(point,PLAYER_GUN_LENGTH-.26,.104,.090,.039);
+    const boreEnd = point(0,0,PLAYER_GUN_LENGTH-.26);
+    for (let i=0;i<8;i++) {
+      const j = (i+1)%8;
+      mesh.quad(face[i],face[j],opening[j],opening[i],colorScale(casing,.87),material);
+      mesh.quad(opening[i],opening[j],inset[j],inset[i],joint,material);
+      mesh.triangle(boreEnd,inset[i],inset[j],[.021,.023,.029],MATERIAL.rubber);
+    }
+    if (detail) {
+      for (const [z,x] of [[7.07,.192],[7.24,.186]]) {
+        const a = point(side*(x-.009),.029,z), b = point(side*(x+.007),.029,z);
+        mesh.cylinder(a,b,.041,.039,joint,material,6);
+      }
+    }
+  }
+  mesh.localSurface(start,mount,right,up,bearing);
+}
+
 function drawTank(mesh, tank, time, player = false, lod = 0, sections) {
+  if (!player && tank.vehicle) {
+    drawGeneratedEnemy(mesh,tank,time,lod,sections);
+    return;
+  }
   const detail = lod === 0;
   const sides = [16,10,6][lod];
   const start = mesh.length;
@@ -383,8 +880,8 @@ function drawTank(mesh, tank, time, player = false, lod = 0, sections) {
     }
   };
   const {angle,aim,profile,hover} = tank;
-  const hull = player ? [.28,.326,.39] : profile?.paint ?? [.33,.257,.29];
-  const armor = player ? [.42,.47,.54] : colorScale(hull,1.28);
+  const hull = player ? [.174,.201,.239] : profile?.paint ?? [.33,.257,.29];
+  const armor = player ? [.295,.337,.392] : colorScale(hull,1.28);
   const steel = [.17,.207,.25], dark = [.093,.113,.145];
   const tint = player ? FRIENDLY_LIGHT : profile && profile.weapon !== 0 ? WEAPONS[profile.weapon].color : HOSTILE_LIGHT;
   const y = tankRideHeight(tank,time);
@@ -396,6 +893,13 @@ function drawTank(mesh, tank, time, player = false, lod = 0, sections) {
     mesh.block(...point(u, h, v), w, ht, l, color, angle, taper, material);
   };
 
+  if (player && !hover) {
+    for (const side of [-1,1]) {
+      drawIS09Track(mesh,tank,point(side*1.235*IS09_HULL_SCALE[0],0,0),side,lod);
+      finishSection();
+    }
+  }
+  const hullStart = mesh.length;
   for (const side of [-1, 1]) {
     const x = 1.17 * side;
     if (hover) {
@@ -410,11 +914,11 @@ function drawTank(mesh, tank, time, player = false, lod = 0, sections) {
       part(x, 0, .67, .76, .19, 3.58, armor, .97);
       part(1.54 * side, -.34, .49, .10, .30, 2.52, hull, .84);
       part(1.545 * side, -.41, .735, .041, .039, 1.76, colorScale(tint,.88), 1, MATERIAL.glow);
-    } else if (lod === 2) {
+    } else if (!player && lod === 2) {
       part(x,0,.04,.78,.55,3.57,dark,.93,MATERIAL.rubber);
       part(x,0,.57,.83,.16,3.61,armor,.91);
       part(side*1.54,0,.68,.06,.043,1.8,tint,1,MATERIAL.glow);
-    } else {
+    } else if (!player) {
       for (const end of [-1,1]) {
         drawTrackSection(mesh,tank,point(side*1.21,0,end*.99),side,end,detail,armor,steel,dark,tint);
         finishSection(end < 0 ? .80 : .69);
@@ -425,19 +929,22 @@ function drawTank(mesh, tank, time, player = false, lod = 0, sections) {
       }
     }
     part(1.20 * side, -1.773, .771, .52, .045, .059, tint, 1, MATERIAL.glow);
-    part(.91 * side, 1.60, .86, .31, .14, .19, steel);
-    part(.91 * side, 1.695, .897, .20, .063, .035, tint, 1, MATERIAL.glow);
-    part(.99 * side, -1.725, .68, .28, .15, .17, dark);
-    part(.99 * side, -1.82, .724, .19, .062, .042, tint, 1, MATERIAL.glow);
+    if (!player) {
+      part(.91*side,1.60,.86,.31,.14,.19,steel);
+      part(.91*side,1.695,.897,.20,.063,.035,tint,1,MATERIAL.glow);
+      part(.99*side,-1.725,.68,.28,.15,.17,dark);
+      part(.99*side,-1.82,.724,.19,.062,.042,tint,1,MATERIAL.glow);
+    }
     finishSection();
   }
-  if (lod < 2) mesh.chamferedBlock(...point(0,.245,0),2.53,.64,3.57,hull,angle,.33,.81);
+  if (player) mesh.chamferedBlock(...point(0,.229,0),2.57,.601,3.69,hull,angle,.39,.81,MATERIAL.platedSteel);
+  else if (lod < 2) mesh.chamferedBlock(...point(0,.245,0),2.53,.64,3.57,hull,angle,.33,.81);
   else part(0,0,.245,2.53,.64,3.57,hull,.81);
   finishSection(1,true);
-  part(0, .85, .83, 1.95, .10, 1.38, armor, .92);
+  if (!player) part(0, .85, .83, 1.95, .10, 1.38, armor, .92);
   finishSection(.83);
-  part(0, -1.26, .83, 1.53, .15, .92, steel, .92);
-  if (detail) {
+  if (!player) part(0, -1.26, .83, 1.53, .15, .92, steel, .92);
+  if (detail && !player) {
     part(0,-1.20,.969,1.39,.018,.74,dark);
     for (let i=0;i<7;i++) part(0,-1.51+i*.102,.985,1.29,.037,.032,steel);
     part(0,-.81,.974,1.43,.042,.063,armor);
@@ -459,33 +966,49 @@ function drawTank(mesh, tank, time, player = false, lod = 0, sections) {
     }
     mesh.cylinder(point(.80, .91, -1.02), point(.86, 2.47, -1.14), .033, .014, steel, MATERIAL.metal, 6);
   }
+  if (player) {
+    drawIS09Hull(mesh,point,part,detail);
+    scaleTankSection(mesh,hullStart,origin,cs,sn,IS09_HULL_SCALE);
+  }
   mesh.localSurface(start,origin,[cs,0,-sn],vertical,[sn,0,cs]);
   finishSection();
   const turretStart = mesh.length;
   const cos = Math.cos(aim), sin = Math.sin(aim);
-  const turret = (x, h, z) => [tank.x + x*cos + z*sin,y+h,tank.z-x*sin+z*cos];
+  const turretOffset = player ? IS09_TURRET_OFFSET : 0;
+  const turretHeight = player ? IS09_GUN_HEIGHT-IS09_TURRET_CENTER_HEIGHT : 0;
+  const turret = (x, h, z) => [tank.x+sn*turretOffset+x*cos+z*sin,y+h+turretHeight,tank.z+cs*turretOffset-x*sin+z*cos];
   const top = (x, h, z, w, ht, l, color, taper = 1) =>
     mesh.block(...turret(x, h, z), w, ht, l, color, aim, taper, MATERIAL.armor);
-  mesh.cylinder(turret(0, .91, 0), turret(0, 1.04, 0), .77, .72, steel,MATERIAL.armor,sides);
+  if (player) {
+    mesh.cylinder(turret(0,.65,0),turret(0,.90,0),.78,.87,dark,MATERIAL.platedSteel,sides);
+    mesh.cylinder(turret(0,.90,0),turret(0,1.06,0),.87,.79,steel,MATERIAL.platedSteel,sides);
+  } else {
+    mesh.cylinder(turret(0,.91,0),turret(0,1.04,0),.77,.72,steel,MATERIAL.armor,sides);
+  }
   finishSection();
-  if (lod < 2) mesh.chamferedBlock(...turret(0,1.01,.03),1.77,.59,1.69,armor,aim,.28,.76);
-  else top(0,1.01,.03,1.77,.59,1.69,armor,.76);
-  finishSection(1,true);
-  top(0, 1.19, .79, .82, .36, .32, hull, .86);
-  top(.42, 1.35, -.59, .45, .28, .51, hull, .8);
-  mesh.block(...turret(0, 1.33, -.836), .76, .035, .056, tint, aim, 1, MATERIAL.glow);
-  mesh.cylinder(turret(-.25, 1.58, -.34), turret(-.25, 1.665, -.34), .32, .29, steel,MATERIAL.armor,sides);
-  finishSection(.73);
-  if (detail) {
-    top(.35,1.58,-.08,.29,.16,.39,steel,.86);
-    mesh.block(...turret(.35,1.63,.111),.16,.055,.030,colorScale(tint,.71),aim,1,MATERIAL.glow);
-    for (const side of [-1,1]) {
-      for (let i=0;i<3;i++) top(side*.76,1.27,.42-i*.29,.20,.15,.21,hull,.72);
-      top(side*.47,1.54,.40,.23,.086,.16,steel,.82);
+  if (player) {
+    mesh.chamferedBlock(...turret(0,1.02,-.05),2.40,.67,2.14,armor,aim,.36,.81,MATERIAL.platedSteel);
+    drawIS09Turret(mesh,turret,top,aim,detail);
+  } else {
+    if (lod < 2) mesh.chamferedBlock(...turret(0,1.01,.03),1.77,.59,1.69,armor,aim,.28,.76);
+    else top(0,1.01,.03,1.77,.59,1.69,armor,.76);
+    finishSection(1,true);
+    top(0,1.19,.79,.82,.36,.32,hull,.86);
+    top(.42,1.35,-.59,.45,.28,.51,hull,.8);
+    mesh.block(...turret(0,1.33,-.836),.76,.035,.056,tint,aim,1,MATERIAL.glow);
+    mesh.cylinder(turret(-.25,1.58,-.34),turret(-.25,1.665,-.34),.32,.29,steel,MATERIAL.armor,sides);
+    finishSection(.73);
+    if (detail) {
+      top(.35,1.58,-.08,.29,.16,.39,steel,.86);
+      mesh.block(...turret(.35,1.63,.111),.16,.055,.030,colorScale(tint,.71),aim,1,MATERIAL.glow);
+      for (const side of [-1,1]) {
+        for (let i=0;i<3;i++) top(side*.76,1.27,.42-i*.29,.20,.15,.21,hull,.72);
+        top(side*.47,1.54,.40,.23,.086,.16,steel,.82);
+      }
+      mesh.cylinder(turret(-.25,1.665,-.34),turret(-.25,1.691,-.34),.251,.226,armor,MATERIAL.armor,12);
+      top(-.27,1.683,-.36,.23,.041,.074,dark,.83);
+      top(0,1.41,-.839,.70,.06,.036,steel,.78);
     }
-    mesh.cylinder(turret(-.25,1.665,-.34),turret(-.25,1.691,-.34),.251,.226,armor,MATERIAL.armor,12);
-    top(-.27,1.683,-.36,.23,.041,.074,dark,.83);
-    top(0,1.41,-.839,.70,.06,.036,steel,.78);
   }
   if (profile) {
     const module = profile.model;
@@ -512,24 +1035,31 @@ function drawTank(mesh, tank, time, player = false, lod = 0, sections) {
       }
     }
   }
+  if (player) {
+    scaleTankSection(mesh,turretStart,turret(0,IS09_TURRET_CENTER_HEIGHT,0),cos,sin,IS09_TURRET_SCALE);
+  }
   mesh.localSurface(turretStart,origin,[cos,0,-sin],vertical,[sin,0,cos]);
   followSlope(mesh,start,tank,y+.55);
   finishSection();
-  const base = gunPivot(tank,time);
-  const dir = gunDirection(tank);
-  const kick = Math.max(0, 1 - (time - (tank.lastShot ?? -1)) * 12) * .19;
-  const barrel = length => base.map((v,i) => v + dir[i]*(length-kick));
-  const gunStart = mesh.length;
-  const metal = MATERIAL.armor;
-  mesh.cylinder(barrel(.58),barrel(2.13),.152,.112,armor,metal,sides);
+  if (player) {
+    drawIS09Guns(mesh,tank,time,detail);
+    finishSection();
+    return;
+  }
+  const base = gunPivot(tank,time,false), dir = gunDirection(tank);
+  const kick = Math.max(0,1-(time-(tank.lastShot ?? -1))*12)*.19;
+  const barrel = length => base.map((value,i) => value+dir[i]*(length-kick));
+  const gunStart = mesh.length, metal = MATERIAL.armor;
+  const end = GUN_LENGTH-.17;
+  mesh.cylinder(barrel(.58),barrel(end),.152,.112,armor,metal,sides);
   finishSection(.74);
   if (lod < 2) {
     mesh.cylinder(barrel(1.24),barrel(1.67),.181,.157,steel,metal,sides);
     mesh.cylinder(barrel(1.22),barrel(1.27),.188,.188,armor,metal,sides,false);
   }
-  mesh.cylinder(barrel(2.07),barrel(GUN_LENGTH-.064),.16,.176,steel,metal,sides);
-  mesh.cylinder(barrel(GUN_LENGTH-.067),barrel(GUN_LENGTH),.179,.162,armor,metal,sides,false);
-  mesh.cylinder(barrel(GUN_LENGTH+.002),barrel(GUN_LENGTH+.003),.104,.104,dark,MATERIAL.rubber,sides);
+  mesh.cylinder(barrel(end),barrel(GUN_LENGTH-.065),.165,.179,steel,metal,sides);
+  mesh.cylinder(barrel(GUN_LENGTH-.066),barrel(GUN_LENGTH),.179,.162,armor,metal,sides,false);
+  mesh.cylinder(barrel(GUN_LENGTH+.002),barrel(GUN_LENGTH+.003),.107,.107,dark,MATERIAL.rubber,sides);
   const gunRight = [cos,0,-sin];
   mesh.localSurface(gunStart,barrel(0),gunRight,cross(dir,gunRight),dir);
   finishSection();
@@ -676,6 +1206,9 @@ function paintSky(canvas, mission) {
     linear-gradient(180deg, ${mission.sky[0]}, ${horizon} 59%, ${horizon})`;
 }
 
+const CAMERA_ZOOM = 1.54;
+const CHASE_RETICLE_Y = .44;
+
 class Camera {
   constructor(canvas) {
     this.canvas = canvas;
@@ -703,27 +1236,35 @@ class Camera {
     const {canvas} = this;
     const [x, z] = forward(angle);
     const height = (player.hover ? .54 : 0) + jumpLift;
+    const sight = [x*Math.cos(pitch),-Math.sin(pitch),z*Math.cos(pitch)];
+    this.reticleY = cockpit ? .5 : CHASE_RETICLE_Y;
+    const viewPitch = pitch+Math.atan((1-2*this.reticleY)/CAMERA_ZOOM);
     this.right = [z, 0, -x];
-    this.up = [x * Math.sin(pitch), Math.cos(pitch), z * Math.sin(pitch)];
-    this.front = [x * Math.cos(pitch), -Math.sin(pitch), z * Math.cos(pitch)];
+    this.up = [x*Math.sin(viewPitch),Math.cos(viewPitch),z*Math.sin(viewPitch)];
+    this.front = [x*Math.cos(viewPitch),-Math.sin(viewPitch),z*Math.cos(viewPitch)];
     if (cockpit) {
       this.eye = [player.x + x * .34, 2.17 + height, player.z + z * .34];
     } else {
-      const pivot = [player.x, 2.17 + height, player.z];
-      let boom = this.front[1] > 0 ? Math.min(8.6,(pivot[1]-.52)/this.front[1]) : 8.6;
+      const pivot = [player.x,4.15+height,player.z];
+      let boom = sight[1] > 0 ? Math.min(12.5,(pivot[1]-.52)/sight[1]) : 12.5;
       if (obstructed) {
         for (let length = 1.5; length <= boom; length += .4) {
-          const point = pivot.map((v,i) => v-this.front[i]*length);
+          const point = pivot.map((v,i) => v-sight[i]*length);
           if ((this.surface && point[1] < this.surface.heightAt(point[0],point[2])+.45) || obstructed(...point)) {
             boom = Math.max(1.2, length - .59);
             break;
           }
         }
       }
-      this.eye = pivot.map((v,i) => v - this.front[i] * boom);
+      this.eye = pivot.map((v,i) => v-sight[i]*boom);
     }
     const aspect = canvas.clientWidth / (canvas.clientHeight || 1);
-    this.zoom = [1.54 / Math.max(aspect, .65), 1.54];
+    this.zoom = [CAMERA_ZOOM / Math.max(aspect,.65),CAMERA_ZOOM];
+  }
+
+  aimRay() {
+    const offset = (1-2*this.reticleY)/this.zoom[1];
+    return normalized(this.front.map((value,i) => value+offset*this.up[i]));
   }
 
   project(point) {
@@ -759,8 +1300,7 @@ class CanvasRenderer extends Camera {
     if (!this.ctx) throw new Error("Przeglądarka nie udostępnia płótna Canvas.");
   }
 
-  prepare(mission, index) {
-    const terrain = makeTerrain(mission,index);
+  prepare(mission, index, terrain = makeTerrain(mission,index)) {
     this.setTerrain(terrain);
     this.terrain = new TerrainQuadtree(terrain.chunks);
     this.mission = mission;

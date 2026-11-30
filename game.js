@@ -137,8 +137,9 @@ function startMission(index) {
     }),
     enemies: mission.enemies.map(([x,z,type],i) => {
       const profile = ENEMY_TYPES[type];
+      const vehicle = enemyVehicleSpec(type,`${index}:${type}:${x}:${z}:${i}`,profile);
       return {x,z,profile,weapon:profile.weapon,hover:profile.hover,angle:Math.PI,aim:Math.PI,
-        hp:profile.hp*4,cooldown:.9+(i%5)*.31,weave:i%2 ? 1 : -1};
+        hp:profile.hp*4,cooldown:.9+(i%5)*.31,weave:i%2 ? 1 : -1,vehicle};
     }),
     supplies: mission.supplies.map(([x,z]) => ({x, z, used: false})),
     exit: {x: mission.exit[0], z: mission.exit[1]},
@@ -248,6 +249,25 @@ function blocked(x,z,pad = 0,y = 1) {
     z > min[2]-pad && z < max[2]+pad && y > min[1]-.08 && y < max[1]);
 }
 
+function playerHullBlocked(x,y,z,angle) {
+  const [sin,cos] = forward(angle);
+  const [width,,length] = IS09_HULL_SCALE;
+  const halfWidth = 1.61*width, halfLength = 1.82*length;
+  const cx = Math.abs(cos), sz = Math.abs(sin);
+  const extentX = cx*halfWidth+sz*halfLength;
+  const extentZ = sz*halfWidth+cx*halfLength;
+  const solids = solidsOnPath(renderer.solidIndex,[x-extentX,y,z-extentZ],[2*extentX,0,2*extentZ],1);
+  for (const {min,max} of solids) {
+    if (y < min[1]-.08 || y >= max[1]) continue;
+    const a = (max[0]-min[0])*.5, b = (max[2]-min[2])*.5;
+    const dx = min[0]+a-x, dz = min[2]+b-z;
+    if (Math.abs(dx) < extentX+a && Math.abs(dz) < extentZ+b &&
+        Math.abs(dx*cos-dz*sin) < halfWidth+a*cx+b*sz &&
+        Math.abs(dx*sin+dz*cos) < halfLength+a*sz+b*cx) return true;
+  }
+  return false;
+}
+
 function move(unit, dx, dz, isPlayer) {
   const edge = missionRadius(session.mission)-3;
   const collide = (x, z) => {
@@ -255,7 +275,8 @@ function move(unit, dx, dz, isPlayer) {
     const floor = renderer.surface.heightAt(x,z);
     const air = isPlayer && unit.jump.stage === "air";
     const altitude = air ? unit.jump.altitude : floor;
-    if ((air && floor > altitude+.25) || blocked(x,z,1.24,altitude+.08)) return true;
+    if (air && floor > altitude+.25) return true;
+    if (isPlayer ? playerHullBlocked(x,altitude+.08,z,unit.angle) : blocked(x,z,1.24,altitude+.08)) return true;
     if (!isPlayer && !unit.hover && inHazard(x,z) && !inHazard(unit.x,unit.z)) return true;
     const targets = session.targets.some(target => target.hp > 0 && near({x, z}, target, 2.63));
     if (targets) return true;
@@ -276,15 +297,22 @@ function shoot(unit, enemy = false) {
     return;
   }
   if (!enemy) unit.ammo -= weapon.cost;
-  const base = gunPivot(unit,session.time);
+  const side = unit.nextBarrel ?? -1;
   const direction = gunDirection(unit);
-  const muzzle = base.map((v,i) => v+direction[i]*GUN_LENGTH);
+  const firing = enemy ? enemyFiringPose(unit,session.time) : null;
+  const base = firing?.base ?? is09GunBase(unit,session.time,side);
+  const gunLength = firing?.length ?? PLAYER_GUN_LENGTH;
+  const muzzle = firing?.muzzle ?? base.map((v,i) => v+direction[i]*gunLength);
   const {profile} = unit;
   const color = enemy && unit.weapon === 0 ? [1,.29,.16] : weapon.color;
   const velocity = enemy && unit.weapon === 0 ? 34 : weapon.speed;
   const range = enemy ? Math.min(weapon.range,profile.range+(weapon.pierce ? 0 : 16)) : weapon.range;
   const power = enemy ? profile.damage : weapon.damage;
   unit.lastShot = session.time;
+  if (!enemy) {
+    unit.lastBarrel = side;
+    unit.nextBarrel = -side;
+  }
   unit.cooldown = enemy ? profile.reload : weapon.reload;
   const energized = weapon.effect !== "shot" && weapon.effect !== "grenade";
   session.particles.muzzle(muzzle,direction,color,energized,enemy);
@@ -296,7 +324,7 @@ function shoot(unit, enemy = false) {
   const [x,y,z] = muzzle;
   const shot = {x,y,z,bearing:direction,velocity,enemy,weapon,color,power,life:range/velocity,nextTrail:0};
   if (weapon.gravity) shot.motion = direction.map(value => value*velocity);
-  const close = traceShot(base,direction,GUN_LENGTH,enemy);
+  const close = traceShot(base,direction,gunLength,enemy);
   if (close) impact(shot,close);
   else session.shots.push(shot);
 }
@@ -349,6 +377,7 @@ function damageUnit(unit, amount, isTarget, impactPoint) {
     hint(remaining ? `Cel zniszczony. Pozostało: ${remaining}.` : "Wszystkie cele zniszczone. Jedź do zielonej strefy ewakuacji.", 5);
   } else {
     session.wrecks.burst(unit,session.time,entityLod(unit,renderer.eye,23,65),impactPoint);
+    delete unit.vehicleMeshes;
     session.kills++;
     if (session.kills % 2 === 0) session.supplies.push({x:unit.x,z:unit.z,groundY:unit.groundY,used:false});
   }
@@ -423,8 +452,33 @@ function traceShot(start, ray, range, enemy = false, excluded) {
     local[1] += .55;
     const direction = basis.map(axis => dot(ray,axis));
     const toWorld = ([x,y,z]) => basis[0].map((v,i) => v*x+basis[1][i]*y+basis[2][i]*z);
-    box(local,direction,[-1.61,0,-1.83],[1.61,.95,1.83],unit,false,toWorld);
-    box(local,direction,[-.83,.9,-.85],[.83,1.66,.85],unit,false,toWorld);
+    if (enemy) {
+      const [width,height,length] = IS09_HULL_SCALE;
+      box(local,direction,[-1.65*width,0,-1.89*length],[1.65*width,.87*height,1.89*length],unit,false,toWorld);
+      box(local,direction,[-1.18*width,.60*height,-1.5*length],[1.18*width,1.01*height,1.43*length],unit,false,toWorld);
+
+      const yaw = unit.aim-unit.angle;
+      const cos = Math.cos(yaw), sin = Math.sin(yaw);
+      const turretLocal = ([x,y,z]) => [x*cos-z*sin,y,x*sin+z*cos];
+      const turretWorld = ([x,y,z]) => toWorld([x*cos+z*sin,y,-x*sin+z*cos]);
+      const [turretWidth,turretHeight,turretLength] = IS09_TURRET_SCALE;
+      const deck = IS09_TURRET_CENTER_HEIGHT;
+      box(turretLocal([local[0],local[1],local[2]-IS09_TURRET_OFFSET]),turretLocal(direction),
+        [-1.28*turretWidth,IS09_GUN_HEIGHT+(1.01-deck)*turretHeight,-1.18*turretLength],
+        [1.28*turretWidth,IS09_GUN_HEIGHT+(1.68-deck)*turretHeight,1.02*turretLength],unit,false,turretWorld);
+    } else if (unit.vehicle) {
+      const [w,h,l] = unit.vehicle.scale;
+      box(local,direction,[-1.94*w,unit.hover ? .13*h : 0,-4.24*l],[1.94*w,1.43*h,4.25*l],unit,false,toWorld);
+      const yaw = unit.aim-unit.angle, cos = Math.cos(yaw), sin = Math.sin(yaw);
+      const turn = ([x,y,z]) => [x*cos-z*sin,y,x*sin+z*cos];
+      const turnBack = ([x,y,z]) => toWorld([x*cos+z*sin,y,-x*sin+z*cos]);
+      const crown = unit.vehicle.profile === "cerberus" ? 2.92 : 2.47;
+      box(turn([local[0],local[1],local[2]-IS09_TURRET_OFFSET*l]),turn(direction),
+        [-1.27*w,1.40*h,-2.02*l],[1.27*w,crown*h,1.89*l],unit,false,turnBack);
+    } else {
+      box(local,direction,[-1.61,0,-1.83],[1.61,.95,1.83],unit,false,toWorld);
+      box(local,direction,[-.83,.9,-.85],[.83,1.66,.85],unit,false,toWorld);
+    }
   }
   return contact;
 }
@@ -541,13 +595,15 @@ function updateRide(unit,dt) {
   const surface = renderer.surface;
   const {x,z,angle,hover,jump} = unit;
   const [fx,fz] = forward(angle);
+  const longitudinal = unit===session.player ? 2.65 : 1.45;
+  const transverse = unit===session.player ? 1.40 : 1.09;
   unit.groundY = surface.heightAt(x,z);
-  const fore = surface.heightAt(x+fx*1.45,z+fz*1.45)-surface.heightAt(x-fx*1.45,z-fz*1.45);
-  const side = surface.heightAt(x+fz*1.09,z-fx*1.09)-surface.heightAt(x-fz*1.09,z+fx*1.09);
+  const fore = surface.heightAt(x+fx*longitudinal,z+fz*longitudinal)-surface.heightAt(x-fx*longitudinal,z-fz*longitudinal);
+  const side = surface.heightAt(x+fz*transverse,z-fx*transverse)-surface.heightAt(x-fz*transverse,z+fx*transverse);
   const grip = jump?.stage === "air" ? 0 : hover ? .52 : 1;
   const rate = Math.min(1,dt*(hover ? 7 : 15));
-  unit.groundPitch = lerp(unit.groundPitch ?? 0,-Math.atan(fore/2.9)*grip,rate);
-  unit.groundRoll = lerp(unit.groundRoll ?? 0,Math.atan(side/2.18)*grip,rate);
+  unit.groundPitch = lerp(unit.groundPitch ?? 0,-Math.atan(fore/(2*longitudinal))*grip,rate);
+  unit.groundRoll = lerp(unit.groundRoll ?? 0,Math.atan(side/(2*transverse))*grip,rate);
 }
 
 function touchDown(player) {
@@ -597,7 +653,10 @@ function updatePlayer(dt) {
   const airborne = jump.stage === "air";
   const flooded = !airborne && inHazard(player.x,player.z) && !player.hover;
   const mobility = chilled(player) ? .56 : 1;
-  player.angle += turn*dt*mobility*(player.hover ? 1.66 : airborne ? .95 : 2.12);
+  let yaw = turn*dt*mobility*(player.hover ? 1.66 : airborne ? .95 : 2.12);
+  const ride = airborne ? jump.altitude : player.groundY;
+  if (yaw && playerHullBlocked(player.x,ride+.08,player.z,player.angle+yaw)) yaw = 0;
+  player.angle += yaw;
   const [fx,fz] = forward(player.angle);
   let vx = jump.vx, vz = jump.vz;
   if (!airborne) {
@@ -613,6 +672,7 @@ function updatePlayer(dt) {
   touchDown(player);
   if (jump.stage !== "air") {
     player.track = (player.track ?? 0) + traveled*Math.sign(player.speed);
+    if (!player.hover) player.trackTurn = (player.trackTurn ?? 0)+yaw*1.235*IS09_HULL_SCALE[0];
     session.particles.wake(player,traveled,player.speed,session.time);
     if (!player.hover && inHazard(player.x,player.z) && session.mission.lava) hurtPlayer(11*dt);
   }
@@ -636,21 +696,25 @@ function updateCamera(dt) {
   const lift = session.player.groundY+jumpChassis(session.player);
   session.cameraLift = lerp(session.cameraLift,lift,Math.min(1,dt*13));
   renderer.camera(session.player, session.cameraAngle, session.cockpit, session.cameraPitch - (session.cockpit ? .155 : 0),
-    (x,y,z) => blocked(x,z,.28,y), session.cockpit ? lift : session.cameraLift);
+    (x,y,z) => blocked(x,z,.28,y), session.cockpit ? lift+.66 : session.cameraLift);
   sound.listener(renderer.eye,renderer.front,renderer.up);
 }
 
 function updateAim() {
   const {player} = session;
-  const ray = renderer.front;
+  const ray = renderer.aimRay();
   const origin = renderer.eye;
   const hit = traceShot(origin,ray,145);
   session.focus = hit?.unit ?? hit?.prop ?? null;
   const target = hit?.point ?? origin.map((value,i) => value + ray[i]*145);
   const delta = sub(target,gunPivot(player,session.time));
   const direction = dot(delta,ray) > .25 ? delta : ray;
+  const horizontal = Math.hypot(direction[0],direction[2]);
   player.aim = Math.atan2(direction[0],direction[2]);
-  player.elevation = aimElevation(direction[1],Math.hypot(direction[0],direction[2]),WEAPONS[player.weapon]);
+  const desired = aimElevation(direction[1],horizontal,WEAPONS[player.weapon],PLAYER_GUN_LENGTH);
+  player.elevation = clampIS09Depression(player,desired);
+  session.aimLimited = player.elevation>desired+1e-5;
+  if (session.aimLimited) session.focus = null;
 }
 
 function updateEnemies(dt) {
@@ -687,11 +751,12 @@ function updateEnemies(dt) {
       }
       continue;
     }
-    const base = gunPivot(unit,time);
+    const firing = enemyFiringPose(unit,time);
+    const base = firing.base;
     const dx = player.x-base[0], dz = player.z-base[2];
     const bearing = Math.atan2(dx,dz);
     unit.aim += angleDelta(bearing,unit.aim)*Math.min(1,dt*6*mobility);
-    unit.elevation = aimElevation(tankRideHeight(player,time)+.83-base[1],Math.max(1,Math.hypot(dx,dz)),WEAPONS[unit.weapon]);
+    unit.elevation = aimElevation(tankRideHeight(player,time)+.83-base[1],Math.max(1,Math.hypot(dx,dz)),WEAPONS[unit.weapon],firing.length);
     if (range >= profile.range || unit.cooldown > 0 || Math.abs(angleDelta(bearing,unit.aim)) >= .16 ||
       !visibleTo(unit,player)) continue;
     if (profile.windup) unit.warning = {firesAt:time+profile.windup};
@@ -744,21 +809,20 @@ function renderScene() {
       const {mission} = session;
       const base = mapMaterial(mission,unit.x,unit.z) === "pavement" ? colorScale(mission.wall,.77) : mission.ground;
       const color = base.map((value,i) => value*(mission.ambient[i]+mission.sunlight[i]*renderer.sun[1]));
-      drawShadow(effects,unit.x-renderer.sun[0]*1.15,unit.z-renderer.sun[2]*1.15,2.2,2.5,
+      const [w,,l] = unit.vehicle?.scale ?? [1,1,unit===player ? 1 : .57];
+      drawShadow(effects,unit.x-renderer.sun[0]*1.15,unit.z-renderer.sun[2]*1.15,2.2*w,4.45*l,
         unit.angle,color,renderer.surface);
     };
     shadow(player);
     for (const enemy of enemies) if (enemy.hp > 0 && near(enemy,player,90)) shadow(enemy);
   }
   if (!cockpit || renderer.hasShadows) drawTank(mesh,player,time,true,cockpit ? 1 : 0);
-  else {
-    const base = gunPivot(player,time);
-    const dir = gunDirection(player);
-    mesh.cylinder(base.map((v,i) => v + dir[i]*.85),base.map((v,i) => v + dir[i]*GUN_LENGTH),
-      .153,.119,[.35,.40,.46]);
-  }
+  else drawIS09Guns(mesh,player,time,false);
   for (const enemy of enemies) {
-    if (enemy.hp > 0 && near(enemy,player,150)) drawTank(mesh,enemy,time,false,entityLod(enemy,renderer.eye,23,65));
+    if (enemy.hp > 0 && near(enemy,player,150)) {
+      const lod = entityLod(enemy,renderer.eye,23,65);
+      drawTank(mesh,enemy,time,false,renderer instanceof CanvasRenderer ? Math.max(1,lod) : lod);
+    }
   }
   for (const target of targets) {
     if (near(target,player,220)) drawTarget(mesh,target,time,entityLod(target,renderer.eye,30,88));
@@ -778,8 +842,7 @@ function renderScene() {
   }
   for (const unit of enemies) {
     if (!unit.warning || unit.hp <= 0) continue;
-    const base = gunPivot(unit,time), bearing = gunDirection(unit);
-    const muzzle = base.map((v,i) => v+bearing[i]*GUN_LENGTH);
+    const {base,muzzle} = enemyFiringPose(unit,time), bearing = gunDirection(unit);
     const hit = traceShot(base,bearing,unit.profile.range,true);
     const end = hit?.point ?? base.map((v,i) => v+bearing[i]*unit.profile.range);
     if (dot(sub(end,muzzle),bearing) > 0) {
@@ -927,6 +990,8 @@ function updateHud() {
   get("damage").style.opacity = damage;
   get("chill").style.opacity = chilled(player) ? .8 : 0;
   const reticle = get("reticle");
+  reticle.style.top = `${renderer.reticleY*100}%`;
+  reticle.classList.toggle("limited",session.aimLimited);
   reticle.style.borderColor = focus ? "#ff6246" : "";
   get("target-label").textContent = focus ?
     `${focus.profile?.name ?? focus.name ?? "Cel"} · ${Math.round(distance(player,focus))} m` : "";

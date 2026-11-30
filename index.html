@@ -14,8 +14,11 @@
   <script defer src="render.js"></script>
   <script defer src="audio.js"></script>
   <script defer src="combat.js"></script>
+  <script defer src="vehicle-model.js"></script>
   <script defer src="wrecks.js"></script>
   <script defer src="game.js"></script>
+  <script defer src="gallery.js"></script>
+  <script defer src="generator.js"></script>
 </head>
 <body>
   <div id="launcher">
@@ -25,6 +28,12 @@
       <button class="quiet audio" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 9a4.3 4.3 0 0 1 0 6m2.5-8.5a7.8 7.8 0 0 1 0 11"/></svg><span>DŹWIĘK WŁ.</span></button></div>
     </header>
     <main class="shell">
+      <nav class="launcher-tabs" role="tablist" aria-label="Menu główne">
+        <button id="campaign-tab" role="tab" aria-selected="true" aria-controls="campaign-panel" type="button">Kampania</button>
+        <button id="gallery-tab" role="tab" aria-selected="false" aria-controls="gallery-panel" type="button" tabindex="-1">Modele 3D</button>
+        <button id="generator-tab" role="tab" aria-selected="false" aria-controls="generator-panel" type="button" tabindex="-1">Generator pojazdów</button>
+      </nav>
+      <div id="campaign-panel" role="tabpanel" aria-labelledby="campaign-tab">
       <section class="hero" aria-labelledby="title">
         <div class="hero-copy">
           <p class="eyebrow"><span></span> KAMPANIA PANCERNA</p>
@@ -49,6 +58,61 @@
         <div><kbd>C</kbd><span>Kamera</span></div>
         <div><kbd>M</kbd><span>Mapa sektora</span></div>
         <div><kbd>ESC</kbd><span>Pauza</span></div>
+      </section>
+      </div>
+      <section id="gallery-panel" role="tabpanel" aria-labelledby="gallery-tab" hidden>
+        <div class="gallery-layout">
+          <div class="gallery-stage">
+            <canvas id="gallery-canvas" class="preview-canvas" tabindex="0" aria-label="Podgląd modelu 3D" aria-describedby="gallery-help"></canvas>
+            <p id="gallery-status" class="preview-status" role="status" hidden></p>
+            <div class="gallery-tools" aria-label="Sterowanie kamerą">
+              <button id="gallery-out" class="quiet" type="button" aria-label="Oddal">−</button>
+              <button id="gallery-in" class="quiet" type="button" aria-label="Przybliż">+</button>
+              <button id="gallery-reset" class="quiet" type="button">Przywróć widok</button>
+            </div>
+          </div>
+          <div class="gallery-controls">
+            <label>Kategoria<select id="gallery-category"></select></label>
+            <label>Model<select id="gallery-model"></select></label>
+            <div class="gallery-step">
+              <button id="gallery-prev" class="quiet" type="button">← Poprzedni</button>
+              <button id="gallery-next" class="quiet" type="button">Następny →</button>
+            </div>
+            <label>Oświetlenie misji<select id="gallery-light"></select></label>
+            <p id="gallery-help" class="preview-help">Przeciągnij model myszą lub palcem, aby go obrócić. Kółko i przyciski +/− zmieniają zbliżenie. Po wybraniu podglądu działają też strzałki.</p>
+          </div>
+        </div>
+      </section>
+      <section id="generator-panel" role="tabpanel" aria-labelledby="generator-tab" hidden>
+        <div class="gallery-layout">
+          <div class="gallery-stage">
+            <canvas id="generator-canvas" class="preview-canvas" tabindex="0" aria-label="Podgląd wygenerowanego pojazdu" aria-describedby="generator-help"></canvas>
+            <p id="generator-status" class="preview-status" role="status" hidden></p>
+            <div class="gallery-tools" aria-label="Sterowanie kamerą">
+              <button id="generator-out" class="quiet" type="button" aria-label="Oddal">−</button>
+              <button id="generator-in" class="quiet" type="button" aria-label="Przybliż">+</button>
+              <button id="generator-reset" class="quiet" type="button">Przywróć widok</button>
+            </div>
+          </div>
+          <form id="generator-form" class="gallery-controls">
+            <label>Seed<input id="generator-seed" type="text" value="IS-09" maxlength="80" required autocomplete="off" spellcheck="false"></label>
+            <label>Sylwetka<select id="generator-profile"></select></label>
+            <label>Układ gąsienic<select id="generator-tracks">
+              <option value="auto">Według seeda</option><option value="single">Pojedyncze</option><option value="tandem">Podwójne · tandem</option>
+            </select></label>
+            <label>Wyposażenie<select id="generator-equipment">
+              <option value="auto">Automatyczne</option><option value="assault">Szturmowe</option><option value="scout">Rozpoznawcze</option>
+              <option value="support">Impulsowe</option><option value="engineer">Inżynieryjne</option>
+            </select></label>
+            <div class="generator-actions">
+              <button class="primary" type="submit">Generuj</button>
+              <button id="generator-random" class="quiet" type="button">Losuj seed</button>
+            </div>
+            <output id="generator-result" for="generator-seed generator-profile generator-tracks generator-equipment"></output>
+            <label>Oświetlenie misji<select id="generator-light"></select></label>
+            <p id="generator-help" class="preview-help">Przeciągnij, aby obrócić model. Kółko i przyciski +/− zmieniają zbliżenie.</p>
+          </form>
+        </div>
       </section>
     </main>
   </div>

@@ -56,11 +56,35 @@ const ATMOSPHERIC_FOG = `
   }
 `;
 
+const INDUSTRIAL_LIGHT = `
+  uniform vec4 flood[3];
+  vec3 floodFog(vec3 origin, vec3 ray, float limit) {
+    float scatter = 0.0;
+    for (int i=0;i<3;i++) {
+      if (flood[i].w <= 0.0) continue;
+      vec3 lamp = flood[i].xyz;
+      float t = dot(lamp.xz-origin.xz,ray.xz)/max(.025,dot(ray.xz,ray.xz));
+      if (t <= 0.0 || t >= limit) continue;
+      vec3 point = origin+ray*t;
+      float drop = lamp.y-point.y;
+      if (drop <= 0.0 || drop >= 17.0) continue;
+      float width = .28+drop*.24;
+      vec2 gap = (lamp.xz-point.xz)/width;
+      float cone = 1.0-smoothstep(.18,1.0,dot(gap,gap));
+      float distanceFade = 1.0/(1.0+t*.048);
+      scatter += flood[i].w*cone*distanceFade*smoothstep(.22,1.5,drop)*(1.0-smoothstep(8.0,16.5,drop));
+    }
+    return vec3(.245,.336,.465)*scatter;
+  }
+`;
+
 const LIGHTING_FRAGMENT = `
   precision highp float;
   ${LIGHT_PROJECTION}
   ${ATMOSPHERIC_FOG}
-  uniform vec3 eye, fog, sunlight, ambient;
+  ${INDUSTRIAL_LIGHT}
+  uniform vec3 eye, right, up, front, fog, sunlight, ambient;
+  uniform vec2 zoom;
   uniform vec4 flashPosition, flashColor;
   uniform vec3 fixture[4], glowColor[4];
   uniform vec3 headlamp, lampDir;
@@ -216,6 +240,23 @@ const LIGHTING_FRAGMENT = `
     return crust+glow+vec3(.30,.104,.016)*hotSpots*molten;
   }
 
+  float specularLobe(vec3 n, vec3 view, vec3 light, float roughness) {
+    vec3 halfway = normalize(view+light);
+    float facing = max(0.0,dot(n,light));
+    float alignment = max(0.0,dot(n,halfway));
+    float width = mix(.035,.37,roughness*roughness);
+    float peak = (alignment*alignment)*(width-1.0)+1.0;
+    return min(2.6,width/(3.14159*peak*peak))*facing;
+  }
+
+  vec2 reflectedSurfaceUV(vec3 p) {
+    vec3 delta = p-eye;
+    delta.y += 2.0*(mirrorHeight-p.y);
+    float depth = dot(delta,front);
+    if (depth < .2) return gl_FragCoord.xy/viewportSize;
+    return .5 + .5*zoom*vec2(dot(delta,right),dot(delta,up))/depth;
+  }
+
   void main() {
     vec3 p = worldPoint;
     vec3 geometryNormal = normalize(surfaceNormal);
@@ -227,9 +268,12 @@ const LIGHTING_FRAGMENT = `
     bool solar = kind > 9.5 && kind < 10.5;
     bool beacon = kind > 10.5 && kind < 11.5;
     bool paint = kind > 11.5 && kind < 12.5;
-    bool crate = kind > 12.5;
+    bool crate = kind > 12.5 && kind < 13.5;
+    bool checkerPlate = kind > 15.5;
+    bool plated = (kind > 13.5 && kind < 14.5) || checkerPlate;
+    bool facade = kind > 14.5 && kind < 15.5;
     if (reflectionPass > 0.5 && (p.y < mirrorHeight + .012 || (kind > 3.5 && kind < 5.5))) discard;
-    if (kind < 3.5 || pavement || armor || solar || paint || crate) {
+    if (kind < 3.5 || pavement || armor || solar || paint || crate || plated || facade) {
       vec3 weights = abs(n);
       weights *= weights;
       weights *= weights;
@@ -238,8 +282,43 @@ const LIGHTING_FRAGMENT = `
       float coarse = noiseAt(t.xz * 0.053);
       float fine = noiseAt(t.xz * 0.51 + vec2(0.2));
       float roughness = 0.58;
+      float wetMask = 0.0;
       float micro = 1.0-smoothstep(23.0,104.0,depth);
-      if (crate) {
+      if (plated) {
+        vec2 uv = abs(n.y)>.63 ? t.xz : vec2(t.x+t.z,t.y);
+        vec3 grainSteel = texture2D(grain,uv*vec2(1.31,.68)).rgb;
+        vec3 striations = texture2D(grain,uv*vec2(.45,4.6)+.21).rgb;
+        float pitting = smoothstep(.58,.82,grainSteel.g)*smoothstep(.32,.57,1.0-grainSteel.r);
+        vec2 score = texture2D(grain,vec2(uv.x+uv.y*.24,uv.y)*vec2(.84,7.3)).gb;
+        float scrape = smoothstep(.62,.83,score.g)*smoothstep(.41,.68,grainSteel.r);
+        float grime = smoothstep(.52,.76,noiseAt(uv*vec2(.24,1.08)+.47));
+        color *= 1.0-grime*.19*micro;
+        color += vec3(.067,.070,.071)*scrape*micro;
+        float chips = smoothstep(.62,.81,striations.b*.53+grainSteel.r*.56);
+        float chippedPaint = max(chips*.44,scrape*.37)*micro;
+        color *= .77+grainSteel.r*.45-pitting*.29*micro;
+        color = mix(color,vec3(.48,.49,.50),chippedPaint);
+        roughness = .20+grainSteel.b*.35+striations.g*.16+grime*.14;
+        n = normalize(n+vec3(striations.g-.5,0.0,grainSteel.g-.5)*.095*micro);
+        if (checkerPlate) {
+          vec2 weave = fract(vec2(uv.x+uv.y,uv.x-uv.y)*29.0);
+          vec2 ridge = 1.0-smoothstep(vec2(.07),vec2(.31),abs(weave-.5));
+          float diamond = ridge.x*ridge.y;
+          float fade = 1.0-smoothstep(12.0,25.0,depth);
+          color *= mix(1.0,.78+diamond*.66,fade);
+          roughness = mix(roughness,.55,fade*.64);
+        }
+      } else if (facade) {
+        vec2 face = abs(n.x) > abs(n.z) ? t.zy : t.xy;
+        float plate = smoothstep(.42,.493,abs(fract(face.x*.24+.37)-.5));
+        float rib = .5+.5*cos(face.x*13.3);
+        vec3 runoff = texture2D(grain,face*vec2(1.7,.063)).rgb;
+        float damp = smoothstep(.44,.70,runoff.r*.76+coarse*.24);
+        float texture = (.76+fine*.29)*mix(.86,1.04,rib*micro)+(runoff.g-.5)*.14*micro;
+        color *= texture*(1.0-.37*plate-.23*damp);
+        color = mix(color,color*vec3(1.18,.84,.66),smoothstep(.63,.88,runoff.b)*.47);
+        roughness = .49+damp*.24;
+      } else if (crate) {
         vec2 board = abs(n.y) > .70 ? t.xz : vec2(t.x+t.z,t.y);
         vec3 fibers = texture2D(grain,board*vec2(.52,3.7)).rgb;
         float bend = noiseAt(board*vec2(.77,1.39));
@@ -266,7 +345,11 @@ const LIGHTING_FRAGMENT = `
         color *= (.74+fine*.30+(aggregate.g-.5)*.19*micro-grime*.15)
           * (1.0-seam*.33+chip*.17-rubberMark*.105-hairline*.085);
         n = normalize(n + vec3(coarse-.51,0.0,aggregate.g-.5)*.082*micro);
-        roughness = .36 + grime*.24;
+        float patch = noiseAt(p.xz*.097 + vec2(.19,.44))*.76 + aggregate.r*.24;
+        wetMask = smoothstep(.43,.63,patch);
+        float grooves = smoothstep(.42,.72,coarse);
+        color *= 1.0-wetMask*(.19+grooves*.11);
+        roughness = mix(.49+grime*.18,.13,wetMask*.91);
       } else if (armor) {
         vec2 face = vec2(t.x+t.z,t.y);
         vec2 plate = texture2D(grain,t.xz*vec2(.30,1.20)).gb;
@@ -323,29 +406,58 @@ const LIGHTING_FRAGMENT = `
       vec3 towardFlash = flashPosition.xyz - p;
       float flashRange = max(dot(towardFlash,towardFlash),.20);
       float flash = max(0.0,dot(n,towardFlash*inversesqrt(flashRange))) / (1.0+flashRange*.31);
-      vec3 localLight = flashColor.rgb * flash * flashPosition.w;
-      for (int i=0; i<4; i++) {
-        vec3 delta = fixture[i] - p;
+      vec3 localLight = flashColor.rgb*flash*flashPosition.w;
+      vec3 localReflection = vec3(0.0);
+      float sheen = plated ? .40 : wetMask*.62;
+      for (int i=0;i<4;i++) {
+        vec3 delta = fixture[i]-p;
         float d2 = max(dot(delta,delta),.1);
-        float incidence = max(0.0,dot(n,delta*inversesqrt(d2)));
-        localLight += glowColor[i] * (0.14+0.86*incidence) / (1.0+d2*.16);
+        vec3 incident = delta*inversesqrt(d2);
+        float incidence = max(0.0,dot(n,incident));
+        vec3 value = glowColor[i]/(1.0+d2*.16);
+        localLight += value*(.14+.86*incidence);
+        if (sheen > .025) localReflection += value*specularLobe(n,view,incident,roughness)*sheen;
       }
-      vec3 fromLamp = p-headlamp;
-      float lampRange = max(dot(fromLamp,fromLamp),.1);
-      vec3 beam = fromLamp*inversesqrt(lampRange);
-      float cone = smoothstep(.85,.98,dot(beam,lampDir));
-      float facingLamp = max(.04,dot(n,-beam));
-      localLight += vec3(.49,.74,1.0)*cone*facingLamp*2.20/(1.0+lampRange*.019);
+      for (int i=0;i<3;i++) {
+        if (flood[i].w <= 0.0 || flood[i].y < p.y) continue;
+        vec3 delta = flood[i].xyz-p;
+        float d2 = max(dot(delta,delta),.1);
+        vec3 incident = delta*inversesqrt(d2);
+        float beam = smoothstep(.89,.973,incident.y);
+        vec3 value = vec3(.51,.69,1.0)*beam*flood[i].w*1.8/(1.0+d2*.075);
+        localLight += value*max(0.0,dot(n,incident));
+        if (sheen > .025) localReflection += value*specularLobe(n,view,incident,roughness)*sheen;
+      }
+      vec3 axle = normalize(vec3(lampDir.z,0.0,-lampDir.x));
+      for (int lamp=0;lamp<2;lamp++) {
+        vec3 source = headlamp+axle*(float(lamp)*2.0-1.0)*1.03;
+        vec3 fromLamp = p-source;
+        float lampRange = max(dot(fromLamp,fromLamp),.1);
+        vec3 beam = fromLamp*inversesqrt(lampRange);
+        float cone = smoothstep(.91,.988,dot(beam,lampDir));
+        float facingLamp = max(.03,dot(n,-beam));
+        vec3 value = vec3(.53,.76,1.0)*cone*1.57/(1.0+lampRange*.016);
+        localLight += value*facingLamp;
+        if (pavement) localReflection += value*specularLobe(n,view,-beam,.19)*wetMask*.45;
+      }
       color *= ambient*(skyExposure*shadow.y) + sunlight*(1.04*facing*shadow.x) + localLight;
-      if (pavement && reflectionsEnabled>.5 && abs(p.y-mirrorHeight)<.32 && n.y>.956) {
-        vec2 at = gl_FragCoord.xy/viewportSize + vec2(coarse-.5,fine-.5)*.009;
+      if (pavement && reflectionsEnabled>.5 && abs(p.y-mirrorHeight)<.56 && n.y>.91) {
+        vec2 ripple = vec2(coarse-.5,fine-.5)*mix(.011,.003,wetMask);
+        vec2 at = clamp(reflectedSurfaceUV(p)+ripple,vec2(.002),vec2(.998));
         vec3 mirror = texture2D(reflectionMap,at).rgb;
-        vec3 sheen = max(mirror-vec3(.095),vec3(0.0));
-        float puddles = smoothstep(.31,.56,coarse + fine*.15);
         float fresnel = pow(1.0-clamp(dot(n,view),0.0,1.0),3.0);
-        color += sheen*(.10+fresnel*.46)*puddles*mix(.62,1.0,shadow.x);
+        float planar = 1.0-smoothstep(.16,.56,abs(p.y-mirrorHeight));
+        float weight = (.11+fresnel*.61)*wetMask*planar*mix(.76,1.0,shadow.x);
+        color = mix(color,mirror,weight);
       }
-      color += sunlight*shine*shadow.x*facing*(.26-roughness*.15);
+      color += localReflection+sunlight*shine*shadow.x*facing*(.26-roughness*.15);
+      if (plated) {
+        vec3 reflectedSky = reflect(-view,n);
+        float upperSky = smoothstep(-.16,.71,reflectedSky.y);
+        float rim = pow(1.0-clamp(dot(geometryNormal,view),0.0,1.0),3.0);
+        float scatter = .28 + upperSky*.72;
+        color += vec3(.064,.084,.112)*scatter*(.62+rim*.65);
+      }
       if (liquidBounds.w > .5 && p.y < 7.0) {
         float bank = max(0.0,liquidDistance(p.xz));
         if (liquidBounds.w < 1.5) {
@@ -367,8 +479,10 @@ const LIGHTING_FRAGMENT = `
     vec2 wind = vec2(time*.013,-time*.007);
     vec2 mistUV = mix(eye.xz,p.xz,.59)*vec2(.008,.015)+wind;
     float pockets = mix(.76,1.30,noiseAt(mistUV));
-    float haze = fogAmount(length(p-eye),eye.y,p.y,pockets);
-    gl_FragColor = vec4(mix(color,fog,haze*(beacon ? .78 : 1.0)),1.0);
+    float range = length(p-eye);
+    float haze = fogAmount(range,eye.y,p.y,pockets);
+    vec3 hazeLight = reflectionPass < .5 ? floodFog(eye,-view,range)*pockets : vec3(0.0);
+    gl_FragColor = vec4(mix(color,fog,haze*(beacon ? .78 : 1.0))+hazeLight,1.0);
   }
 `;
 
@@ -383,7 +497,9 @@ const SCREEN_VERTEX = `
 
 const SKY_FRAGMENT = `
   precision highp float;
-  uniform vec3 right, up, front, sun, sunlight, zenith, fog;
+  uniform vec3 eye, right, up, front, sun, sunlight, zenith, fog;
+  ${INDUSTRIAL_LIGHT}
+  uniform float mirrorSky;
   uniform vec2 zoom;
   uniform sampler2D grain;
   uniform float time;
@@ -405,6 +521,7 @@ const SKY_FRAGMENT = `
     float horizon = 1.0-smoothstep(.018,.23,abs(ray.y));
     vec3 veil = fog * (1.0 + (layer-.44)*.12*smoothstep(.01,.105,ray.y));
     color = mix(color,veil,horizon);
+    if (mirrorSky < .5) color += floodFog(eye,ray,125.0)*(.83+layer*.31);
     gl_FragColor = vec4(color,1.0);
   }
 `;
@@ -610,9 +727,9 @@ class Renderer extends Camera {
       [...CAMERA_UNIFORMS, ...LIGHT_UNIFORMS, "fog", "mist", "sunlight", "ambient", "shadowMap", "grain",
         "time", "shadowTexel", "shadowsEnabled", "flashPosition", "flashColor",
         "reflectionPass", "reflectionsEnabled", "reflectionMap", "viewportSize", "mirrorHeight",
-        "fixture[0]", "glowColor[0]", "headlamp", "lampDir", "liquidBounds", "dryRects[0]"], precision);
+        "fixture[0]", "glowColor[0]", "headlamp", "lampDir", "liquidBounds", "dryRects[0]", "flood[0]"], precision);
     this.sky = gpuProgram(gl, SCREEN_VERTEX, SKY_FRAGMENT, ["corner"],
-      [...CAMERA_UNIFORMS, "sun", "sunlight", "zenith", "fog", "grain", "time"], precision);
+      [...CAMERA_UNIFORMS,"sun","sunlight","zenith","fog","grain","time","flood[0]","mirrorSky"],precision);
     this.particleProgram = gpuProgram(gl,PARTICLE_VERTEX,PARTICLE_FRAGMENT,["point","uv","shade","variation"],
       [...CAMERA_UNIFORMS,"grain","fog","mist","time","mirrorClip"],precision);
     this.bloom = gpuProgram(gl,SCREEN_VERTEX,BLOOM_FRAGMENT,["corner"],["source","stepUV","extract"],precision);
@@ -676,7 +793,7 @@ class Renderer extends Camera {
     gl.deleteFramebuffer(fb);
   }
 
-  prepare(mission, index) {
+  prepare(mission, index, terrain = makeTerrain(mission,index)) {
     const gl = this.gl;
     this.mission = mission;
     this.liquidBounds = [missionRadius(mission),...(mission.hazard ?? [0,0]),mission.hazard ? (mission.lava ? 2 : 1) : 0];
@@ -689,9 +806,10 @@ class Renderer extends Camera {
     this.lightUp = cross(this.lightRight,this.sun);
     const skyColor = mission.sky[0].slice(1).match(/../g);
     this.zenith = skyColor.map(channel => parseInt(channel,16)/255);
-    const terrain = makeTerrain(mission,index);
     this.setTerrain(terrain);
     this.fixtures = terrain.lights;
+    this.floods = terrain.floods;
+    this.floodData = new Float32Array(12);
     const parts = [];
     let size = 0;
     const packed = new Map();
@@ -951,9 +1069,19 @@ class Renderer extends Camera {
       this.lightPoints.push(0,0,0);
       this.lightColors.push(0,0,0);
     }
+    const floods = this.floods.map(light => ({...light,range:Math.hypot(light.point[0]-this.eye[0],light.point[2]-this.eye[2])}))
+      .filter(light => light.range < 97).sort((a,b) => a.range-b.range).slice(0,3);
+    this.floodData.fill(0);
+    floods.forEach((light,i) => this.floodData.set([...light.point,light.strength*(1-clamp((light.range-61)/36,0,1))],i*4));
+    if (player === null) {
+      this.headlamp = [0,-1,0];
+      this.lampDir = [0,-1,0];
+      return;
+    }
     const [dx,dz] = forward(vehicle.angle);
-    this.headlamp = [vehicle.x+dx*1.55,tankRideHeight(vehicle,0)+.97,vehicle.z+dz*1.55];
-    this.lampDir = normalized([dx,-.18,dz]);
+    const nose = 1.751*IS09_HULL_SCALE[2];
+    this.headlamp = [vehicle.x+dx*nose,tankRideHeight(vehicle,0)+.906*IS09_HULL_SCALE[1],vehicle.z+dz*nose];
+    this.lampDir = normalized([dx,-.11,dz]);
   }
 
   render(mesh, effects, time, particles, player) {
@@ -1044,7 +1172,9 @@ class Renderer extends Camera {
     gl.bindTexture(gl.TEXTURE_2D,this.grain);
     gl.disable(gl.DEPTH_TEST);
     gl.useProgram(sky.program);
-    for (const name of ["right","up","front"]) gl.uniform3fv(sky.uniforms[name],camera[name]);
+    for (const name of ["eye","right","up","front"]) gl.uniform3fv(sky.uniforms[name],camera[name]);
+    gl.uniform4fv(sky.uniforms["flood[0]"],this.floodData);
+    gl.uniform1f(sky.uniforms.mirrorSky,Number(mirrored));
     for (const name of ["sun","zenith"]) gl.uniform3fv(sky.uniforms[name],this[name]);
     gl.uniform3fv(sky.uniforms.sunlight,mission.sunlight);
     gl.uniform3fv(sky.uniforms.fog,mission.fog);
@@ -1076,6 +1206,7 @@ class Renderer extends Camera {
     gl.uniform1f(uniforms.mirrorHeight,this.mirrorHeight);
     gl.uniform4fv(uniforms.liquidBounds,this.liquidBounds);
     gl.uniform4fv(uniforms["dryRects[0]"],this.dryRects);
+    gl.uniform4fv(uniforms["flood[0]"],this.floodData);
     gl.uniform3fv(uniforms["fixture[0]"],this.lightPoints);
     gl.uniform3fv(uniforms["glowColor[0]"],this.lightColors);
     gl.uniform3fv(uniforms.headlamp,this.headlamp);

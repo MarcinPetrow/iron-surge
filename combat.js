@@ -38,9 +38,9 @@ const ENEMY_TYPES = {
     tactic:"hold", windup:1.15, paint:[.42,.28,.39], model:"twin"}
 };
 
-function aimElevation(vertical,horizontal,weapon) {
+function aimElevation(vertical,horizontal,weapon,muzzleLength = GUN_LENGTH) {
   if (!weapon.gravity) return Math.atan2(vertical,horizontal);
-  const travel = Math.min(weapon.range,Math.max(0,horizontal-GUN_LENGTH));
+  const travel = Math.min(weapon.range,Math.max(0,horizontal-muzzleLength));
   const duration = travel/weapon.speed;
   const lift = weapon.gravity*duration*duration*.5;
   return Math.atan2(vertical+lift,Math.max(.1,horizontal));
