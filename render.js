@@ -11,16 +11,22 @@ const LIGHT_PROJECTION = `
 `;
 
 const SHADOW_VERTEX = `
-  attribute vec3 point;
+  attribute vec3 point, surfacePoint;
+  attribute float material;
+  varying vec3 leaf;
   ${LIGHT_PROJECTION}
   void main() {
     gl_Position = vec4(lightPosition(point), 1.0);
+    leaf = vec3(surfacePoint.xy,material);
   }
 `;
 
 const SHADOW_FRAGMENT = `
   precision highp float;
+  uniform sampler2D leafMask;
+  varying vec3 leaf;
   void main() {
+    if (leaf.z > 24.5 && leaf.z < 25.5 && texture2D(leafMask,leaf.xy).a < .41) discard;
     float d = gl_FragCoord.z;
     float detail = fract(d * 255.0);
     gl_FragColor = vec4(d - detail / 255.0, detail, 0.0, 1.0);
@@ -32,15 +38,30 @@ const SCENE_VERTEX = `
   attribute float material;
   uniform vec3 eye, right, up, front;
   uniform vec2 zoom;
+  uniform float windTime;
   varying vec3 worldPoint, tint, surfaceNormal, texturePoint;
   varying float kind, depth;
   void main() {
-    vec3 delta = point - eye;
+    vec3 position = point;
+    vec3 shadeNormal = normal;
+    if ((material > 21.5 && material < 22.5) || material > 25.5) {
+      float gust = sin(dot(point.xz,vec2(.23,.18))+windTime*1.67);
+      float flutter = sin(dot(point.xz,vec2(.51,-.39))+windTime*3.19);
+      float flex = material > 25.5 ? surfacePoint.z : surfacePoint.y;
+      if (material > 26.5) {
+        float flow = sin(dot(point.xz,vec2(.34,.19))-windTime*2.54);
+        flex *= mix(.52,1.34,surfacePoint.y);
+        gust = gust*.41+flow*.59;
+        shadeNormal.xz -= vec2(gust,flutter)*surfacePoint.y*.26;
+      }
+      position.xz += vec2(.095+gust*.127, .024+flutter*.069)*flex;
+    }
+    vec3 delta = position - eye;
     depth = dot(delta, front);
     gl_Position = vec4(dot(delta,right)*zoom.x, dot(delta,up)*zoom.y, depth*1.0006-0.32, depth);
-    worldPoint = point;
+    worldPoint = position;
     texturePoint = surfacePoint;
-    surfaceNormal = normal;
+    surfaceNormal = shadeNormal;
     tint = color;
     kind = material;
   }
@@ -88,7 +109,7 @@ const LIGHTING_FRAGMENT = `
   uniform vec4 flashPosition, flashColor;
   uniform vec3 fixture[4], glowColor[4];
   uniform vec3 headlamp, lampDir;
-  uniform sampler2D shadowMap, grain, reflectionMap;
+  uniform sampler2D shadowMap, grain, reflectionMap, surfaceDetail, leafMask;
   uniform float time, shadowTexel, shadowsEnabled, reflectionPass, reflectionsEnabled;
   uniform vec2 viewportSize;
   uniform float mirrorHeight;
@@ -127,6 +148,19 @@ const LIGHTING_FRAGMENT = `
     float contact = (1.0-step(depth,center))*(1.0-smoothstep(.35,2.9,separation))*guard;
     float indirect = mix(.70,1.0,direct)-contact*(1.0-direct)*.23;
     return vec2(direct,indirect);
+  }
+
+  float meadowLight(vec3 p) {
+    if (shadowsEnabled<.5) return 1.0;
+    vec3 ls = lightPosition(p+vec3(0.0,.04,0.0))*.5+.5;
+    float edge = min(min(ls.x,ls.y),min(1.0-ls.x,1.0-ls.y));
+    if (edge<.004 || ls.z<=0.0 || ls.z>=1.0) return 1.0;
+    float depth = ls.z-.00062;
+    vec2 a = vec2(.83,.38)*shadowTexel*1.35;
+    vec2 b = vec2(-a.y,a.x);
+    float light = step(depth,storedDepth(ls.xy+a))+step(depth,storedDepth(ls.xy-a))
+      +step(depth,storedDepth(ls.xy+b))+step(depth,storedDepth(ls.xy-b));
+    return mix(1.0,light*.25,smoothstep(.004,.065,edge));
   }
 
   float noiseAt(vec2 p) {
@@ -270,42 +304,74 @@ const LIGHTING_FRAGMENT = `
     bool paint = kind > 11.5 && kind < 12.5;
     bool crate = kind > 12.5 && kind < 13.5;
     bool checkerPlate = kind > 15.5 && kind < 16.5;
-    bool fracture = kind > 16.5;
-    bool plated = (kind > 13.5 && kind < 14.5) || checkerPlate || fracture;
+    bool fracture = kind > 16.5 && kind < 17.5;
+    bool concrete = kind > 17.5 && kind < 18.5;
+    bool castArmor = kind > 18.5 && kind < 19.5;
+    bool trackSteel = kind > 19.5 && kind < 20.5;
+    bool optics = kind > 20.5 && kind < 21.5;
+    bool grassCarpet = kind > 25.5 && kind < 26.5;
+    bool grassBlade = kind > 26.5;
+    bool grass = kind > 21.5 && kind < 22.5;
+    bool foliage = kind > 22.5 && kind < 23.5;
+    bool bark = kind > 23.5 && kind < 24.5;
+    bool leaves = kind > 24.5 && kind < 25.5;
+    bool plated = (kind > 13.5 && kind < 14.5) || checkerPlate || fracture || castArmor || trackSteel;
     bool facade = kind > 14.5 && kind < 15.5;
     if (reflectionPass > 0.5 && (p.y < mirrorHeight + .012 || (kind > 3.5 && kind < 5.5))) discard;
-    if (kind < 3.5 || pavement || armor || solar || paint || crate || plated || facade) {
+    if (kind < 3.5 || pavement || armor || solar || paint || crate || plated || facade || concrete) {
       vec3 weights = abs(n);
       weights *= weights;
       weights *= weights;
       weights /= dot(weights,vec3(1.0));
       vec3 t = texturePoint;
-      float coarse = noiseAt(t.xz * 0.053);
-      float fine = noiseAt(t.xz * 0.51 + vec2(0.2));
+      vec2 surfaceUV = kind > .5 && kind < 1.5 ? p.xz : t.xz;
+      float coarse = noiseAt(surfaceUV * 0.053);
+      float fine = noiseAt(surfaceUV * 0.51 + vec2(0.2));
       float roughness = 0.58;
       float wetMask = 0.0;
+      float soilSheen = 0.0;
       float micro = 1.0-smoothstep(23.0,104.0,depth);
+      float wornMetal = 0.0;
       if (plated) {
         vec2 uv = abs(n.y)>.63 ? t.xz : vec2(t.x+t.z,t.y);
         vec3 grainSteel = texture2D(grain,uv*vec2(1.31,.68)).rgb;
         vec3 striations = texture2D(grain,uv*vec2(.45,4.6)+.21).rgb;
         float pitting = smoothstep(.58,.82,grainSteel.g)*smoothstep(.32,.57,1.0-grainSteel.r);
         vec2 score = texture2D(grain,vec2(uv.x+uv.y*.24,uv.y)*vec2(.84,7.3)).gb;
-        float scrape = smoothstep(.62,.83,score.g)*smoothstep(.41,.68,grainSteel.r);
+        float scored = texture2D(surfaceDetail,uv*vec2(.58,.69)).r;
+        float gouge = 1.0-smoothstep(.12,.48,scored);
+        float scrape = max(smoothstep(.60,.87,scored),smoothstep(.68,.89,score.g)*.38);
         float grime = smoothstep(.52,.76,noiseAt(uv*vec2(.24,1.08)+.47));
         color *= 1.0-grime*.19*micro;
-        color += vec3(.067,.070,.071)*scrape*micro;
-        float chips = smoothstep(.62,.81,striations.b*.53+grainSteel.r*.56);
-        float chippedPaint = max(chips*.44,scrape*.37)*micro;
-        color *= .77+grainSteel.r*.45-pitting*.29*micro;
-        color = mix(color,vec3(.48,.49,.50),chippedPaint);
-        roughness = .20+grainSteel.b*.35+striations.g*.16+grime*.14;
-        n = normalize(n+vec3(striations.g-.5,0.0,grainSteel.g-.5)*.095*micro);
-        if (fracture) {
+        float chips = smoothstep(.64,.85,striations.b*.53+grainSteel.r*.56);
+        wornMetal = max(chips*.36,scrape*.74)*micro;
+        color *= .82+grainSteel.r*.39-(pitting*.33+gouge*.43)*micro;
+        color = mix(color,vec3(.42,.44,.46),wornMetal*.61);
+        roughness = .30+grainSteel.b*.24+striations.g*.14+grime*.12-wornMetal*.26;
+        n = normalize(n+vec3(striations.g-.5,0.0,(scored-.5)*.94)*.12*micro);
+        if (castArmor) {
+          vec4 casting = texture2D(surfaceDetail,uv*vec2(.62,.92));
+          float deposits = texture2D(surfaceDetail,uv*vec2(.22,.71)+.33).a;
+          float worn = smoothstep(.56,.81,deposits*.64+casting.g*.52);
+          float oxide = smoothstep(.51,.75,deposits*.70+grainSteel.b*.39);
+          float pits = (1.0-smoothstep(.14,.45,casting.g))*micro;
+          color *= 1.0+(casting.g-.53)*.38*micro-pits*.28;
+          color = mix(color,vec3(.36,.32,.28),oxide*.42);
+          color += vec3(.108,.115,.120)*worn*micro;
+          wornMetal = max(wornMetal,worn*.49*micro);
+          roughness = mix(.54,.81,oxide)-wornMetal*.26;
+        } else if (trackSteel) {
+          float tarnish = smoothstep(.47,.72,grainSteel.g*.62+grime*.44+striations.b*.14);
+          float contact = max(scrape*.87,smoothstep(.61,.83,striations.r)*.54)*micro;
+          color = mix(color,vec3(.25,.19,.13),tarnish*.54);
+          color = mix(color,vec3(.49,.48,.44),contact*.57);
+          roughness = mix(.52,.76,tarnish)-contact*.40;
+          wornMetal = max(wornMetal,contact);
+        } else if (fracture) {
           float torn = smoothstep(.36,.79,striations.g);
           float scale = smoothstep(.40,.76,grainSteel.r);
-          color *= .75 + .32*scale + .22*torn*micro;
-          color += vec3(.076,.058,.045)*pitting*micro;
+          color *= .68+.35*scale+.27*torn*micro;
+          color += vec3(.093,.062,.039)*max(pitting,gouge*.68)*micro;
           roughness = mix(.54,.84,grime);
         } else if (checkerPlate) {
           vec2 weave = fract(vec2(uv.x+uv.y,uv.x-uv.y)*29.0);
@@ -315,43 +381,64 @@ const LIGHTING_FRAGMENT = `
           color *= mix(1.0,.78+diamond*.66,fade);
           roughness = mix(roughness,.55,fade*.64);
         }
+      } else if (concrete) {
+        vec2 face = abs(n.y) > .64 ? t.xz : (abs(n.x) > abs(n.z) ? t.zy : t.xy);
+        vec4 mineral = texture2D(surfaceDetail,face*vec2(.29,.38));
+        float formwork = 1.0-smoothstep(.012,.048,abs(fract(face.y*.62+.18)-.5));
+        float seepage = texture2D(surfaceDetail,face*vec2(.71,.081)).a;
+        float deposits = smoothstep(.51,.77,seepage);
+        float pores = 1.0-smoothstep(.13,.43,mineral.g);
+        color *= .81+mineral.g*.31+(fine-.5)*.17-(formwork*.23+pores*.24)*micro;
+        color = mix(color,color*vec3(1.29,1.22,1.05)+vec3(.031,.024,.015),deposits*.58);
+        color *= 1.0-smoothstep(.48,.70,coarse)*.19;
+        roughness = .72+pores*.19;
       } else if (facade) {
         vec2 face = abs(n.x) > abs(n.z) ? t.zy : t.xy;
         float plate = smoothstep(.42,.493,abs(fract(face.x*.24+.37)-.5));
-        float rib = .5+.5*cos(face.x*13.3);
+        float ribAngle = face.x*13.3;
+        float rib = .5+.5*cos(ribAngle);
         vec3 runoff = texture2D(grain,face*vec2(1.7,.063)).rgb;
+        float stains = texture2D(surfaceDetail,face*vec2(.96,.083)).a;
         float damp = smoothstep(.44,.70,runoff.r*.76+coarse*.24);
-        float texture = (.76+fine*.29)*mix(.86,1.04,rib*micro)+(runoff.g-.5)*.14*micro;
+        float texture = (.81+fine*.27)*mix(1.0,.66+rib*.51,micro)+(runoff.g-.5)*.17*micro;
         color *= texture*(1.0-.37*plate-.23*damp);
-        color = mix(color,color*vec3(1.18,.84,.66),smoothstep(.63,.88,runoff.b)*.47);
+        float rust = smoothstep(.52,.80,stains*.79+runoff.b*.31);
+        color = mix(color,color*vec3(1.43,.71,.48)+vec3(.032,.009,0.0),rust*.74);
         roughness = .49+damp*.24;
+        vec3 across = abs(n.x) > abs(n.z) ? vec3(0.0,0.0,1.0) : vec3(1.0,0.0,0.0);
+        n = normalize(n+across*sin(ribAngle)*.18*micro*(1.0-abs(n.y)));
       } else if (crate) {
         vec2 board = abs(n.y) > .70 ? t.xz : vec2(t.x+t.z,t.y);
         vec3 fibers = texture2D(grain,board*vec2(.52,3.7)).rgb;
-        float bend = noiseAt(board*vec2(.77,1.39));
-        float grainLine = sin(board.y*119.0+bend*5.1+fibers.b*1.6);
-        float darkLine = smoothstep(.12,.80,grainLine);
-        float joint = 1.0-smoothstep(.018,.074,abs(fract(board.y/.18+.1)-.5));
+        float plank = floor(board.y/.18+.1);
+        float grainLine = texture2D(surfaceDetail,board*vec2(.44,.79)+vec2(plank*.317,plank*.071)).b;
+        float darkLine = 1.0-smoothstep(.17,.55,grainLine);
+        float seam = .5-abs(fract(board.y/.18+.1)-.5);
+        float joint = 1.0-smoothstep(.014,.056,seam);
         float dirt = smoothstep(.58,.82,fibers.b*.78+fibers.g*.33);
-        color *= .88+fibers.r*.30-micro*(darkLine*.17+joint*.27+dirt*.24);
+        color *= .83+fibers.r*.31+grainLine*.18*micro-micro*(darkLine*.36+joint*.40+dirt*.29);
+        color = mix(color,color*vec3(1.14,.83,.62),darkLine*.38*micro);
         roughness = .77+fibers.g*.13;
       } else if (paint) {
-        vec3 wear = texture2D(grain,t.xz*vec2(.57,1.06)).rgb;
-        float chip = smoothstep(.53,.82,wear.g*.54+wear.b*.55)*micro;
-        color *= .74+wear.r*.38-chip*.47;
+        vec2 face = abs(n.y)>.65 ? t.xz : vec2(t.x+t.z,t.y);
+        vec3 wear = texture2D(grain,face*vec2(.57,1.06)).rgb;
+        float score = texture2D(surfaceDetail,face*vec2(.77,.86)).r;
+        float chip = max(smoothstep(.56,.83,wear.g*.56+wear.b*.54),1.0-smoothstep(.17,.46,score));
+        color *= .79+wear.r*.36-chip*.57*micro;
         roughness = .73;
       } else if (pavement) {
         vec2 panel = abs(fract(p.xz / vec2(3,6) + .5) - .5);
         float seam = smoothstep(.475,.498,max(panel.x,panel.y));
         vec4 aggregate = texture2D(grain,p.xz*.53);
+        float cement = texture2D(surfaceDetail,p.xz*.52).g;
         float chip = smoothstep(.74,.94,aggregate.g)*micro;
         float grime = smoothstep(.50,.76,coarse*.74+aggregate.b*.36);
         vec2 scuff = texture2D(grain,p.xz*vec2(.59,.072)).gb;
         float rubberMark = smoothstep(.52,.68,scuff.g+scuff.r*.14)*micro;
         float hairline = (1.0-smoothstep(.016,.072,abs(aggregate.b-.45+aggregate.r*.22)))*micro;
-        color *= (.74+fine*.30+(aggregate.g-.5)*.19*micro-grime*.15)
+        color *= (.77+fine*.28+(cement-.5)*.34*micro-grime*.15)
           * (1.0-seam*.33+chip*.17-rubberMark*.105-hairline*.085);
-        n = normalize(n + vec3(coarse-.51,0.0,aggregate.g-.5)*.082*micro);
+        n = normalize(n + vec3(coarse-.51,0.0,cement-.5)*.15*micro);
         float patch = noiseAt(p.xz*.097 + vec2(.19,.44))*.76 + aggregate.r*.24;
         wetMask = smoothstep(.43,.63,patch);
         float grooves = smoothstep(.42,.72,coarse);
@@ -362,10 +449,11 @@ const LIGHTING_FRAGMENT = `
         vec2 plate = texture2D(grain,t.xz*vec2(.30,1.20)).gb;
         vec2 sides = texture2D(grain,face*vec2(.35,1.10)).gb;
         vec2 paint = mix(sides,plate,smoothstep(.25,.76,abs(n.y)));
-        float exposed = smoothstep(.63,.86,paint.g*.68+paint.r*.48);
+        float scrape = smoothstep(.61,.88,texture2D(surfaceDetail,face*vec2(.55,.84)).r)*micro;
+        float exposed = max(scrape*.77,smoothstep(.65,.87,paint.g*.68+paint.r*.48)*micro);
         float dust = smoothstep(.60,.81,coarse+paint.r*.11);
         color *= .90+paint.r*.22*micro;
-        color = mix(color,vec3(.46,.48,.51),exposed*.45*micro);
+        color = mix(color,vec3(.43,.46,.49),exposed*.58);
         color = mix(color,vec3(.29,.243,.207),dust*.18);
         roughness = .31 + dust*.35 - exposed*.08;
       } else if (solar) {
@@ -378,20 +466,58 @@ const LIGHTING_FRAGMENT = `
       } else if (kind < 0.5) {
         vec3 rock = texture2D(grain,t.zy*.24).rgb*weights.x
           +texture2D(grain,t.xz*.24).rgb*weights.y+texture2D(grain,t.xy*.24).rgb*weights.z;
-        float stratum = sin(p.y*2.25+rock.r*4.1+coarse*2.1);
-        float flecks = smoothstep(.69,.91,rock.g) * micro;
-        color *= (.76+rock.r*.44+flecks*.20) * (.90+.11*stratum);
+        float mineral = texture2D(surfaceDetail,t.zy*.29).g*weights.x
+          +texture2D(surfaceDetail,t.xz*.29).g*weights.y+texture2D(surfaceDetail,t.xy*.29).g*weights.z;
+        float stratum = sin(t.y*3.85+rock.r*5.7+t.x*.31+t.z*.24);
+        float fissure = (1.0-smoothstep(.14,.40,mineral))*micro;
+        float flecks = smoothstep(.63,.87,mineral)*micro;
+        color *= (.79+rock.r*.39+flecks*.28-fissure*.30)*(.87+.15*stratum);
         roughness = .65+rock.b*.21;
       } else if (kind < 1.5) {
-        vec3 grit = texture2D(grain,p.xz*.31).rgb;
-        float vein = sin(dot(p.xz,vec2(.19,.77))+coarse*3.2);
-        vec2 sand = texture2D(grain,p.xz*.91+vec2(.13,.31)).gb;
-        float pebbles = smoothstep(.67,.87,grit.g*.72+sand.r*.28)*micro;
-        float compacted = smoothstep(.51,.70,grit.b*.72+fine*.28);
-        color *= .71+coarse*.43+vein*.053+fine*.16+pebbles*.42+(sand.r-.5)*.18*micro-compacted*.10;
-        color = mix(color,color*vec3(.79,.84,.91),smoothstep(.54,.75,grit.b)*.64);
-        n = normalize(n+vec3(grit.g-.5,0.0,grit.r-.5)*.12*micro);
-        roughness = .78+grit.b*.16;
+        vec3 grit = texture2D(grain,p.xz*.21).rgb;
+        vec4 spread = texture2D(surfaceDetail,p.xz*.076+vec2(.19,.36));
+        vec2 warped = p.xz+vec2(grit.r-.5,grit.b-.5)*1.30;
+        float mineral = texture2D(surfaceDetail,warped*.291).g;
+        float aggregate = texture2D(surfaceDetail,p.xz*.91+vec2(.13,.31)).g;
+        float grainFade = 1.0-smoothstep(17.0,76.0,depth);
+        float slope = smoothstep(.025,.145,1.0-n.y+(spread.a-.5)*.11);
+        float sod = smoothstep(.24,.75,t.x+(spread.a-.5)*.41-slope*.37);
+        float dust = smoothstep(.28,.80,1.0-t.y*.73-t.z*.78-sod*.43+(spread.a-.5)*.45)*(1.0-slope*.87);
+        float seep = smoothstep(.23,.89,t.y+(spread.a-.51)*.54)*(1.0-slope*.85);
+        float ash = smoothstep(.19,.85,t.z+(spread.a-.53)*.54);
+        float scree = clamp(slope+smoothstep(.54,.76,spread.g)*.34,0.0,1.0);
+        float ripple = sin(dot(warped,vec2(4.8,6.3))+spread.a*7.4);
+        float stratum = sin(p.y*3.4+dot(warped,vec2(.48,.29))+coarse*6.2);
+        float cracks = 1.0-smoothstep(.19,.35,mineral);
+        float gravel = smoothstep(.64,.85,mineral)*grainFade;
+        float deposits = smoothstep(.46,.71,spread.a*.71+grit.b*.34);
+        float drifts = smoothstep(.41,.70,coarse*.70+spread.a*.30);
+        float siltBands = sin(p.y*6.7+dot(warped,vec2(.32,.51))+spread.a*4.8);
+        vec3 drySoil = color*mix(vec3(1.04,.97,.86),vec3(1.28,1.12,.83),drifts)
+          *(1.0+ripple*.137*grainFade);
+        vec3 wetSoil = color*vec3(.65,.76,.70)*(.81+spread.a*.31+siltBands*.062);
+        vec3 ashSoil = color*vec3(.74,.76,.80)*(.85+deposits*.26-cracks*.58*grainFade);
+        color = mix(color,drySoil,dust*.82);
+        color = mix(color,wetSoil,seep*.86);
+        color = mix(color,ashSoil,ash*.83);
+        color *= .75+coarse*.40+fine*.16+(aggregate-.5)*.21*grainFade;
+        color = mix(color,color*vec3(.77,.84,.91),slope*.34);
+        color *= 1.0+scree*(stratum*.20+gravel*.37-cracks*.24*grainFade);
+        color += gravel*mix(vec3(.038,.039,.040),vec3(.095,.091,.079),scree)*(1.0-seep*.60);
+        vec2 lawn = texture2D(leafMask,warped*.42).gb;
+        float blades = (lawn.r-.48)*grainFade;
+        float gaps = smoothstep(.33,.70,lawn.g*.72+spread.a*.31);
+        float thatch = .79+fine*.27+aggregate*.15+blades*.67;
+        vec3 hay = mix(vec3(.31,.296,.144),vec3(.223,.312,.145),smoothstep(.44,.81,t.x+spread.a*.22));
+        vec3 turf = mix(hay,vec3(.164,.275,.139),seep*.82)*thatch;
+        float clumps = sin(p.x*.54+p.z*.36)*cos(p.z*.41-p.x*.17)*.29
+          +sin(p.x*.22-p.z*.18)*cos(p.z*.29+p.x*.21)*.20;
+        turf = mix(turf,turf*vec3(1.28,1.03,.68),smoothstep(.04,.37,clumps)*.64);
+        turf *= .78+coarse*.42+(spread.g-.5)*.19;
+        color = mix(color,turf,sod*(.96-gaps*.35*grainFade));
+        n = normalize(n+vec3(grit.g-.5,0.0,mineral-.5)*(.10+scree*.12+sod*.12)*grainFade);
+        soilSheen = seep*.24*(1.0-sod*.83);
+        roughness = mix(mix(.86+scree*.08,.57,seep),.91,sod);
       } else if (kind < 2.5) {
         vec2 uv = abs(n.y) > .65 ? t.xz : vec2(abs(n.x)>abs(n.z) ? t.z : t.x,t.y);
         vec3 finish = texture2D(grain,uv*vec2(.19,.73)).rgb;
@@ -415,7 +541,7 @@ const LIGHTING_FRAGMENT = `
       float flash = max(0.0,dot(n,towardFlash*inversesqrt(flashRange))) / (1.0+flashRange*.31);
       vec3 localLight = flashColor.rgb*flash*flashPosition.w;
       vec3 localReflection = vec3(0.0);
-      float sheen = plated ? .40 : wetMask*.62;
+      float sheen = plated ? .30+wornMetal*.49 : wetMask*.62+soilSheen;
       for (int i=0;i<4;i++) {
         vec3 delta = fixture[i]-p;
         float d2 = max(dot(delta,delta),.1);
@@ -480,6 +606,64 @@ const LIGHTING_FRAGMENT = `
       color = waterColor(p,view,max(0.0,-liquidDistance(p.xz)),depth);
     } else if (kind < 5.5) {
       color = lavaColor(p,max(0.0,-liquidDistance(p.xz)),depth);
+    } else if (grassCarpet || grassBlade) {
+      float range = length(p.xz-eye.xz);
+      float end = grassBlade ? ${grassLod.near.fadeEnd.toFixed(1)} : ${grassLod.far.fadeEnd.toFixed(1)};
+      float start = grassBlade ? ${grassLod.near.fadeStart.toFixed(1)} : ${grassLod.far.fadeStart.toFixed(1)};
+      float fade = smoothstep(start,end,range);
+      if (range >= end || fade > texturePoint.x) discard;
+      float light = meadowLight(p);
+      float v = texturePoint.y;
+      vec3 leafColor = tint;
+      vec3 bladeNormal = normalize(vec3(n.x,n.y+.38*v,n.z));
+      float exposure = smoothstep(.03,.93,v);
+      float shade = mix(.54,1.03,exposure);
+      float incidence = abs(dot(bladeNormal,sun));
+      float transmission = pow(max(0.0,dot(sun,-view)),3.0)*(.27+.73*exposure);
+      vec3 halfway = normalize(sun+view);
+      float highlight = pow(max(0.0,dot(bladeNormal,halfway)),21.0)*exposure;
+      color = leafColor*shade*
+        (ambient*(.85+.27*light)+sunlight*(.17+light*(.35+incidence*.32)));
+      color += light*(leafColor*vec3(.31,.48,.115)*transmission+sunlight*highlight*(grassBlade ? .106 : .043))*(1.0-fade*.68);
+    } else if (grass || foliage || bark || leaves) {
+      if (leaves) {
+        vec4 canopy = texture2D(leafMask,texturePoint.xy);
+        float visibility = smoothstep(.36,1.70,length(eye-p));
+        if (canopy.a < .41 || visibility < fract(dot(floor(gl_FragCoord.xy),vec2(.7548,.5698)))) discard;
+        color *= .55+canopy.r*.81;
+      }
+      vec2 plantUV = bark ? vec2(p.x+p.z,p.y)*vec2(2.9,.15) : p.xz*.43+p.y*.18;
+      vec3 fibers = texture2D(grain,plantUV).rgb;
+      float relief = texture2D(surfaceDetail,plantUV*vec2(1.25,1.71)).g;
+      vec2 light = shadowLight(p,geometryNormal);
+      if (bark) {
+        float grooves = smoothstep(.44,.71,fibers.b*.63+relief*.47);
+        color *= .72+fibers.r*.46-grooves*.28;
+        if (tint.r > .36) {
+          float scars = noiseAt(vec2(p.x+p.z,p.y)*vec2(.69,3.8));
+          color = mix(color,vec3(.059,.063,.059),smoothstep(.58,.73,scars)*.86);
+        }
+        color *= ambient*mix(.69,1.13,light.y)+sunlight*max(0.0,dot(n,sun))*.83*light.x;
+        color += vec3(.021,.018,.013)*(.4+fibers.r*.92);
+      } else {
+        if (grass) {
+          float fade = smoothstep(39.0,61.0,length(eye-p));
+          if (fade > fract(dot(floor(gl_FragCoord.xy),vec2(.7548,.5698)))) discard;
+        }
+        float scatter = (leaves ? .39 : .24)+.58*abs(dot(n,sun));
+        float veins = smoothstep(.51,.77,relief*.65+fibers.g*.43);
+        color *= .78+fibers.r*.45+veins*.23;
+        color *= ambient*mix(.72,1.17,clamp(n.y+.25,0.0,1.0))*light.y
+          + sunlight*scatter*mix(.42,1.0,light.x);
+        color += tint*vec3(.22,.29,.105)*pow(max(0.0,dot(-view,sun)),3.0)*light.x;
+      }
+    } else if (optics) {
+      float fresnel = pow(1.0-clamp(dot(n,view),0.0,1.0),3.5);
+      vec3 reflected = reflect(-view,n);
+      float sky = smoothstep(-.23,.68,reflected.y);
+      float sparkle = pow(max(0.0,dot(reflected,sun)),56.0);
+      vec3 coating = mix(tint*.59,vec3(.13,.35,.46)+tint*.29,sky);
+      color = tint*.54+coating*(.30+fresnel*.67)+sunlight*sparkle*.52;
     } else if (kind < 6.5 || beacon) {
       color *= 1.23;
     }
@@ -684,33 +868,183 @@ function gpuProgram(gl, vertex, fragment, attributes, uniforms, precision) {
   };
 }
 
-function grainTexture(gl) {
-  const size = 256;
-  const random = randomFrom(38517);
-  const noise = [7, 15, 33, 73, 149].map(n => ({
-    n, field: Float32Array.from({length: n*n}, random)
-  }));
-  const sample = ({n, field}, u, v) => {
+function textureNoise(n, random) {
+  const field = Float32Array.from({length: n*n}, random);
+  return (u,v) => {
     const x = u*n, y = v*n, i = Math.floor(x), j = Math.floor(y);
     const f = x-i, g = y-j, s = f*f*(3-2*f), t = g*g*(3-2*g);
     const ix = (i+1)%n, jy = (j+1)%n;
     return lerp(lerp(field[j*n+i], field[j*n+ix], s), lerp(field[jy*n+i], field[jy*n+ix], s), t);
   };
+}
+
+function grainTexture(gl) {
+  const size = 256;
+  const random = randomFrom(38517);
+  const noise = [7, 15, 33, 73, 149].map(n => textureNoise(n,random));
   const pixels = new Uint8Array(size*size*4);
   const weight = [.48, .258, .134, .079, .049];
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const k = (y*size+x)*4;
-      const value = noise.reduce((sum, band, i) => sum + sample(band,x/size,y/size)*weight[i], 0);
+      const value = noise.reduce((sum, band, i) => sum + band(x/size,y/size)*weight[i], 0);
       pixels[k] = Math.round(clamp((value-.5)*1.49+.5,0,1)*255);
       const grit = random();
-      const fleck = sample(noise[3],x/size,y/size);
+      const fleck = noise[3](x/size,y/size);
       pixels[k+1] = Math.round((grit*.48+fleck*.52)*255);
-      const patches = sample(noise[1],x/size,y/size)*.63+sample(noise[2],x/size,y/size)*.37;
+      const patches = noise[1](x/size,y/size)*.63+noise[2](x/size,y/size)*.37;
       pixels[k+2] = Math.round(patches*255);
       pixels[k+3] = 255;
     }
   }
+  return repeatingTexture(gl,size,pixels);
+}
+
+function materialTexture(gl) {
+  const size = 256, cells = 32;
+  const random = randomFrom(51823);
+  const wash = textureNoise(7,random), grain = textureNoise(49,random);
+  const stones = Array.from({length:cells*cells},() => [random(),random(),random()]);
+  const knots = [[.17,.29],[.63,.72],[.37,.84],[.89,.47]];
+  const pixels = new Uint8Array(size*size*4);
+  const encode = value => Math.round(clamp(value,0,1)*255);
+
+  for (let y=0;y<size;y++) {
+    for (let x=0;x<size;x++) {
+      const u = x/size, v = y/size;
+      const fine = grain(u,v), broad = wash(u,v);
+      const cx = Math.floor(u*cells), cy = Math.floor(v*cells);
+      let nearest = Infinity, next = Infinity, shade = 0;
+      for (let j=cy-1;j<=cy+1;j++) {
+        for (let i=cx-1;i<=cx+1;i++) {
+          const [sx,sy,value] = stones[((j+cells)%cells)*cells+(i+cells)%cells];
+          const dx = u*cells-i-sx*.66-.17, dy = v*cells-j-sy*.66-.17;
+          const distance = dx*dx+dy*dy;
+          if (distance < nearest) {
+            next = nearest;
+            nearest = distance;
+            shade = value;
+          } else {
+            next = Math.min(next,distance);
+          }
+        }
+      }
+      const boundary = 1-clamp((next-nearest)*8,0,1);
+      const pebble = Math.max(0,1-nearest*6);
+      let bend = (broad-.5)*.029;
+      let knotRing = 0;
+      for (const [kx,ky] of knots) {
+        const dx = u-kx-Math.round(u-kx), dy = v-ky-Math.round(v-ky);
+        const radius = Math.hypot(dx*.43,dy);
+        const knot = Math.max(0,1-radius*12);
+        bend += Math.sign(dy)*knot*knot*.038;
+        knotRing += knot*(.23+.22*Math.cos(radius*380));
+      }
+      const rings = .5+.5*Math.sin((v+bend)*Math.PI*84+fine*.67);
+      const index = (y*size+x)*4;
+      // R stores steel wear, G mineral relief, B wood fibers and A deposits.
+      pixels[index] = encode(.5+(fine-.5)*.24);
+      pixels[index+1] = encode(.52+(shade-.5)*.35+(fine-.5)*.16+pebble*.32-boundary*.25);
+      pixels[index+2] = encode(.60-(rings**3)*.39+(fine-.5)*.19-knotRing);
+      pixels[index+3] = encode(.5+(broad-.5)*1.12+(fine-.5)*.28);
+    }
+  }
+  for (let i=0;i<200;i++) {
+    const x = Math.floor(random()*size), y = Math.floor(random()*size);
+    const length = 2+Math.floor(random()**2*32), slope = (random()-.5)*.59;
+    const strength = .27+random()*.49;
+    for (let step=0;step<length;step++) {
+      const row = y+Math.round(step*slope);
+      const column = (x+step)%size;
+      const cut = strength*Math.sin(Math.PI*(step+.5)/length);
+      const dark = (((row+size)%size)*size+column)*4;
+      const bright = (((row+1+size)%size)*size+column)*4;
+      pixels[dark] = encode(Math.min(pixels[dark]/255,.53-cut*.69));
+      pixels[bright] = encode(Math.max(pixels[bright]/255,.54+cut*.57));
+    }
+  }
+  return repeatingTexture(gl,size,pixels);
+}
+
+function leafTexture(gl) {
+  const size = 256, pixels = new Uint8Array(size*size*4), random = randomFrom(381695);
+  const buildSprig = conifer => {
+    const leaves = [];
+    const twigCount = conifer ? 4 : 5;
+    for (let twig=0;twig<twigCount;twig++) {
+      const spread = (twig-(twigCount-1)*.5)/(twigCount-1);
+      const length = lerp(.59,.86,random());
+      const rows = conifer ? 12 : 7;
+      for (let row=0;row<rows;row++) {
+        const advance = (row+.67)/rows;
+        const y = .088+advance*length, center = .50+spread*advance*.86;
+        for (const side of [-1,1]) {
+          const span = lerp(conifer ? .145 : .128,conifer ? .031 : .048,advance)*lerp(.69,1.10,random());
+          const angle = Math.PI*.5-side*lerp(.73,1.20,random());
+          leaves.push({x:center+side*span*.64,y:y+(random()-.5)*.048,span,
+            width:span*lerp(conifer ? .19 : .37,conifer ? .34 : .59,random()),
+            cos:Math.cos(angle),sin:Math.sin(angle),tone:lerp(.40,.91,random())});
+        }
+      }
+    }
+    return leaves;
+  };
+  const atlases = [buildSprig(false),buildSprig(true)];
+  const half = size/2;
+  for (let y=0;y<size;y++) {
+    for (let x=0;x<size;x++) {
+      const index = Number(x>=half);
+      const u = (x%half+.5)/half, v = (y+.5)/size;
+      let coverage = 0, luminance = .55;
+      for (const leaf of atlases[index]) {
+        const dx = u-leaf.x, dy = v-leaf.y;
+        const span = leaf.span;
+        if (Math.abs(dx)>span || Math.abs(dy)>span) continue;
+        const length = (dx*leaf.cos+dy*leaf.sin)/span;
+        const across = (dy*leaf.cos-dx*leaf.sin)/leaf.width;
+        const shape = Math.abs(length)**1.24+across*across;
+        const alpha = clamp((1.06-shape)*9,0,1);
+        if (alpha<=coverage) continue;
+        coverage=alpha;
+        luminance=leaf.tone+(1-Math.min(1,Math.abs(across)*4))*.12-across*.077;
+      }
+      const at = (y*size+x)*4;
+      pixels[at]=Math.round(clamp(luminance,0,1)*255);
+      pixels[at+3]=Math.round(coverage*255);
+    }
+  }
+  writeTurfTexture(pixels,size);
+  return repeatingTexture(gl,size,pixels);
+}
+
+// Leaf cards use red and alpha. The other two channels hold a repeating turf texture.
+function writeTurfTexture(pixels,size) {
+  const random = randomFrom(461121), scatter = textureNoise(39,random), thatch = textureNoise(13,random);
+  const encode = value => Math.round(clamp(value,0,1)*255);
+  const addr = (a,b) => (((b+size)%size)*size+(a+size)%size)*4+1;
+  for (let y=0;y<size;y++) {
+    for (let x=0;x<size;x++) {
+      const at = (y*size+x)*4;
+      pixels[at+1] = encode(.48+(scatter(x/size,y/size)-.5)*.33);
+      pixels[at+2] = encode(thatch(x/size,y/size));
+    }
+  }
+  for (let i=0;i<4600;i++) {
+    const x=random()*size, y=random()*size, angle=random()*TAU;
+    const dx=Math.cos(angle), dy=Math.sin(angle), bend=(random()-.5)*3.1;
+    const length=3+Math.floor(random()*11), glint=.55+random()*.36;
+    for (let j=0;j<length;j++) {
+      const t=j/length, shift=bend*t*t;
+      const u=Math.round(x+dx*j-dy*shift), v=Math.round(y+dy*j+dx*shift);
+      const at=addr(u,v), edge=addr(u+Math.round(dy),v-Math.round(dx));
+      const amount=Math.sin(Math.PI*(j+.5)/length);
+      pixels[at]=Math.max(pixels[at],encode(.47+(glint-.47)*amount));
+      if (edge!==at) pixels[edge]=Math.min(pixels[edge],encode(.48-amount*.22));
+    }
+  }
+}
+
+function repeatingTexture(gl,size,pixels) {
   const texture = gl.createTexture();
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -731,8 +1065,8 @@ class Renderer extends Camera {
     const high = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT)?.precision > 0;
     const precision = high ? "highp" : "mediump";
     this.scene = gpuProgram(gl, SCENE_VERTEX, LIGHTING_FRAGMENT, ["point", "color", "normal", "material","surfacePoint"],
-      [...CAMERA_UNIFORMS, ...LIGHT_UNIFORMS, "fog", "mist", "sunlight", "ambient", "shadowMap", "grain",
-        "time", "shadowTexel", "shadowsEnabled", "flashPosition", "flashColor",
+      [...CAMERA_UNIFORMS, ...LIGHT_UNIFORMS, "fog", "mist", "sunlight", "ambient", "shadowMap", "grain", "surfaceDetail", "leafMask",
+        "time", "windTime", "shadowTexel", "shadowsEnabled", "flashPosition", "flashColor",
         "reflectionPass", "reflectionsEnabled", "reflectionMap", "viewportSize", "mirrorHeight",
         "fixture[0]", "glowColor[0]", "headlamp", "lampDir", "liquidBounds", "dryRects[0]", "flood[0]"], precision);
     this.sky = gpuProgram(gl, SCREEN_VERTEX, SKY_FRAGMENT, ["corner"],
@@ -742,9 +1076,12 @@ class Renderer extends Camera {
     this.bloom = gpuProgram(gl,SCREEN_VERTEX,BLOOM_FRAGMENT,["corner"],["source","stepUV","extract"],precision);
     this.composite = gpuProgram(gl,SCREEN_VERTEX,COMPOSITE_FRAGMENT,["corner"],["source","glow"],precision);
     this.grain = grainTexture(gl);
+    this.surfaceDetail = materialTexture(gl);
+    this.leafMask = leafTexture(gl);
     this.terrain = gl.createBuffer();
     this.dynamic = gl.createBuffer();
     this.effects = gl.createBuffer();
+    this.grassBuffers = [gl.createBuffer(),gl.createBuffer()];
     this.screen = gl.createBuffer();
     this.particleBuffer = gl.createBuffer();
     this.particleData = new Float32Array(FX_LIMIT*6*11);
@@ -764,7 +1101,8 @@ class Renderer extends Camera {
     const size = Math.min(wide, gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
     const target = this.createRenderTarget(size,size,gl.NEAREST);
     if (!target) return null;
-    return {...target, ...gpuProgram(gl,SHADOW_VERTEX,SHADOW_FRAGMENT,["point"],LIGHT_UNIFORMS,"highp")};
+    return {...target, ...gpuProgram(gl,SHADOW_VERTEX,SHADOW_FRAGMENT,["point","surfacePoint","material"],
+      [...LIGHT_UNIFORMS,"leafMask"],"highp")};
   }
 
   createRenderTarget(width,height,filter,useDepth = true) {
@@ -803,6 +1141,8 @@ class Renderer extends Camera {
   prepare(mission, index, terrain = makeTerrain(mission,index)) {
     const gl = this.gl;
     this.mission = mission;
+    this.grassLayers = [terrain.grassField,terrain.grassBlades].map((field,i) =>
+      ({field,buffer:this.grassBuffers[i],count:0})).filter(layer => layer.field);
     this.liquidBounds = [missionRadius(mission),...(mission.hazard ?? [0,0]),mission.hazard ? (mission.lava ? 2 : 1) : 0];
     this.dryRects = new Float32Array(16);
     [...(mission.crossings ?? []),...(mission.islands ?? [])].forEach(([x,z,w,d],i) => {
@@ -829,8 +1169,8 @@ class Renderer extends Camera {
       size += vertices.length;
       return range;
     };
-    this.staticTree = new TerrainQuadtree(terrain.chunks.map(({min,max,center,ground,props,details}) => ({
-      min,max,center,ground:ground.map(pack),props:pack(props),details:pack(details)
+    this.staticTree = new TerrainQuadtree(terrain.chunks.map(({min,max,center,ground,props,details,vegetation}) => ({
+      min,max,center,ground:ground.map(pack),props:pack(props),details:pack(details),vegetation:vegetation?.map(pack)
     })));
     const vertices = new Float32Array(size);
     let offset = 0;
@@ -851,22 +1191,26 @@ class Renderer extends Camera {
     return vertices.length / VERTEX_SIZE;
   }
 
-  draw(buffer, count, attributes, ranges) {
+  draw(buffer, count, attributes, ranges, packedGrass = false) {
     if (!count || ranges?.length === 0) return;
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-    const positions = {point: [3,0], color: [3,3], normal: [3,6], material: [1,9], surfacePoint:[3,10]};
+    const positions = packedGrass ? {
+      point:[3,0],color:[3,12,gl.UNSIGNED_BYTE,true],normal:[3,16,gl.BYTE,true],
+      material:[1,15,gl.UNSIGNED_BYTE,false],surfacePoint:[3,20,gl.UNSIGNED_BYTE,true]
+    } : {point:[3,0],color:[3,12],normal:[3,24],material:[1,36],surfacePoint:[3,40]};
+    const stride = packedGrass ? GRASS_VERTEX_BYTES : VERTEX_SIZE*4;
     for (const [name, index] of Object.entries(attributes)) {
-      const [size, offset] = positions[name];
+      const [size,offset,type=gl.FLOAT,normalized=false] = positions[name];
       gl.enableVertexAttribArray(index);
-      gl.vertexAttribPointer(index,size,gl.FLOAT,false,VERTEX_SIZE*4,offset*4);
+      gl.vertexAttribPointer(index,size,type,normalized,stride,offset);
     }
     if (!ranges) gl.drawArrays(gl.TRIANGLES,0,count);
     else for (const {first,count} of ranges) gl.drawArrays(gl.TRIANGLES,first,count);
     for (const index of Object.values(attributes)) gl.disableVertexAttribArray(index);
   }
 
-  staticRanges(planes, eye, distances, detailsDistance) {
+  staticRanges(planes, eye, distances, detailsDistance, plantMinimum = 0) {
     const ranges = [];
     const [near,medium] = distances.map(distance => distance**2);
     const details = detailsDistance**2;
@@ -882,6 +1226,7 @@ class Renderer extends Camera {
       append(chunk.ground[level]);
       append(chunk.props);
       if (distance < details) append(chunk.details);
+      append(chunk.vegetation?.[vegetationLod(distance,plantMinimum)]);
     });
     return ranges;
   }
@@ -1102,6 +1447,13 @@ class Renderer extends Camera {
     this.focusLights(player);
     const movingCount = this.upload(this.dynamic,mesh,gl.DYNAMIC_DRAW);
     const effectsCount = this.upload(this.effects,effects,gl.DYNAMIC_DRAW);
+    for (const layer of this.grassLayers) {
+      if (layer.field.update(this.eye[0],this.eye[2])) {
+        gl.bindBuffer(gl.ARRAY_BUFFER,layer.buffer);
+        gl.bufferData(gl.ARRAY_BUFFER,layer.field.vertices,gl.DYNAMIC_DRAW);
+        layer.count = layer.field.count;
+      }
+    }
 
     gl.enable(gl.DEPTH_TEST);
     if (shadow) {
@@ -1118,12 +1470,15 @@ class Renderer extends Camera {
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       gl.useProgram(shadow.program);
       this.lightUniforms(shadow.uniforms);
+      gl.activeTexture(gl.TEXTURE0+4);
+      gl.bindTexture(gl.TEXTURE_2D,this.leafMask);
+      gl.uniform1i(shadow.uniforms.leafMask,4);
       gl.disable(gl.DITHER);
       const [x,y] = this.lightCenter;
       const shadowPlanes = [[...this.lightRight,58-x],[...this.lightRight.map(v => -v),58+x],
         [...this.lightUp,58-y],[...this.lightUp.map(v => -v),58+y],
         [...this.sun,124-this.lightDepthCenter],[...this.sun.map(v => -v),124+this.lightDepthCenter]];
-      const ranges = this.staticRanges(shadowPlanes,this.eye,[40,95],32);
+      const ranges = this.staticRanges(shadowPlanes,this.eye,[40,95],32,1);
       this.draw(this.terrain,this.staticCount,shadow.attributes,ranges);
       this.draw(this.dynamic,movingCount,shadow.attributes);
       gl.enable(gl.DITHER);
@@ -1198,6 +1553,7 @@ class Renderer extends Camera {
     for (const name of ["fog","mist","sunlight","ambient"]) gl.uniform3fv(uniforms[name],mission[name]);
     this.lightUniforms(uniforms);
     gl.uniform1f(uniforms.time,time);
+    gl.uniform1f(uniforms.windTime,time);
     gl.uniform1f(uniforms.shadowTexel,shadow ? 1/shadow.width : 0);
     gl.uniform1f(uniforms.shadowsEnabled,Number(this.hasShadows));
     gl.uniform1i(uniforms.grain,0);
@@ -1207,6 +1563,12 @@ class Renderer extends Camera {
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D,mirrored ? this.grain : this.reflection?.texture ?? this.grain);
     gl.uniform1i(uniforms.reflectionMap,2);
+    gl.activeTexture(gl.TEXTURE0+3);
+    gl.bindTexture(gl.TEXTURE_2D,this.surfaceDetail);
+    gl.uniform1i(uniforms.surfaceDetail,3);
+    gl.activeTexture(gl.TEXTURE0+4);
+    gl.bindTexture(gl.TEXTURE_2D,this.leafMask);
+    gl.uniform1i(uniforms.leafMask,4);
     gl.uniform1f(uniforms.reflectionPass,Number(mirrored));
     gl.uniform1f(uniforms.reflectionsEnabled,Number(!mirrored && Boolean(this.reflection)));
     gl.uniform2f(uniforms.viewportSize,width,height);
@@ -1220,10 +1582,14 @@ class Renderer extends Camera {
     gl.uniform3fv(uniforms.lampDir,this.lampDir);
     gl.uniform4fv(uniforms.flashPosition,flash ? [flash.x,flash.y,flash.z,flash.size*4*particleOpacity(flash)] : [0,0,0,0]);
     gl.uniform4fv(uniforms.flashColor,flash ? [...flash.color,1] : [0,0,0,0]);
-    const ranges = this.staticRanges(cameraPlanes(camera),camera.eye,
-      mirrored ? [30,94] : [54,126],mirrored ? 28 : 54);
+    const planes = cameraPlanes(camera);
+    const ranges = this.staticRanges(planes,camera.eye,
+      mirrored ? [30,94] : [54,126],mirrored ? 28 : 54,Number(mirrored));
     this.draw(this.terrain,this.staticCount,scene.attributes,ranges);
     this.draw(this.dynamic,movingCount,scene.attributes);
+    if (!mirrored) for (const {field,buffer,count} of this.grassLayers) {
+      this.draw(buffer,count,scene.attributes,field.visibleRanges(camera,planes),true);
+    }
     this.draw(this.effects,effectsCount,scene.attributes);
   }
 }

@@ -2,7 +2,7 @@
 
 const WORLD = 220;
 const VERTEX_SIZE = 13;
-const MATERIAL = Object.freeze({stone: 0, earth: 1, metal: 2, rubber: 3, water: 4, lava: 5, glow: 6, shadow: 7, pavement: 8, armor: 9, solar: 10, beacon: 11, paint: 12, crate: 13, platedSteel: 14, facade: 15, checkerPlate: 16, fracture: 17});
+const MATERIAL = Object.freeze({stone: 0, earth: 1, metal: 2, rubber: 3, water: 4, lava: 5, glow: 6, shadow: 7, pavement: 8, armor: 9, solar: 10, beacon: 11, paint: 12, crate: 13, platedSteel: 14, facade: 15, checkerPlate: 16, fracture: 17, concrete: 18, castArmor: 19, trackSteel: 20, optics: 21, grass: 22, foliage: 23, bark: 24, leaves: 25, grassCarpet: 26, grassBlade: 27});
 const FRIENDLY_LIGHT = [.40, .87, 1];
 const HOSTILE_LIGHT = [1, .085, .14];
 const TAU = Math.PI * 2;
@@ -286,7 +286,8 @@ function jumpChassis(tank) {
 }
 
 function tankRideHeight(tank,time) {
-  return (tank.groundY ?? 0)+(tank.hover ? .67+Math.sin(time*10)*.09 : .012+jumpChassis(tank));
+  return (tank.groundY ?? 0)-(tank.sinkDepth ?? 0)+
+    (tank.hover ? .67+Math.sin(time*10)*.09 : .012+jumpChassis(tank));
 }
 
 function tankBasis(tank) {
@@ -488,7 +489,7 @@ function drawTrackSection(mesh,tank,origin,side,end,detail,armor,steel,dark,tint
   block(.44*side,.672,end*.14,.030,.037,detail ? .86 : .95,tint,MATERIAL.glow);
   // The capsule tilts about its axle. Raise the section only enough to keep its belt clear of the ground.
   const lowest = TRACK_HEIGHT-TRACK_RADIUS-.043-TRACK_AXLE*Math.abs(Math.sin(pitch));
-  const correction = Math.max(0,(tank.groundY ?? 0)-origin[1]-lowest);
+  const correction = Math.max(0,(tank.groundY ?? 0)-(tank.sinkDepth ?? 0)-origin[1]-lowest);
   rotateTrackVertices(mesh,start,origin[0],origin[1]+correction,origin[2],pitch,tank.angle,TRACK_HEIGHT);
 }
 
@@ -505,6 +506,7 @@ function drawIS09Track(mesh,tank,origin,side,lod,geometry = IS09_TRACK_GEOMETRY)
   const width = .83;
   const {wheels,radius,height} = geometry;
   const axle = wheels.at(-1), belt = 4*axle+TAU*radius;
+  const reinforced = geometry.reinforced;
   const track = MATERIAL.platedSteel;
   const dark = [.070,.077,.086], steel = [.186,.205,.229], edge = [.256,.278,.307];
   const rim = [.170,.192,.216], hub = [.107,.127,.150];
@@ -512,7 +514,7 @@ function drawIS09Track(mesh,tank,origin,side,lod,geometry = IS09_TRACK_GEOMETRY)
   const deflection = clamp(trackPitch(tank),-.23,.33)*.42;
   const shift = z => -deflection*(z/axle)**2;
   const lowest = height-radius-.058+Math.min(0,shift(axle+radius));
-  const lift = Math.max(0,(tank.groundY ?? 0)-origin[1]-lowest);
+  const lift = Math.max(0,(tank.groundY ?? 0)-(tank.sinkDepth ?? 0)-origin[1]-lowest);
   const block = (x,y,z,w,h,d,color,material = track) => mesh.block(x,y,z,w,h,d,color,0,1,material);
 
   block(0,geometry.innerHeight,0,.52,geometry.innerThickness,geometry.innerLength,dark,MATERIAL.rubber);
@@ -544,12 +546,20 @@ function drawIS09Track(mesh,tank,origin,side,lod,geometry = IS09_TRACK_GEOMETRY)
     for (let i=0;i<count;i++) {
       const [linkHeight,z,a] = beltLink(i*pitch+travel,axle,radius,height);
       const link = mesh.length;
-      block(0,-.027,0,width,.053,pitch*.885,i%4 === 0 ? edge : steel);
+      block(0,-.027,0,width,.053,pitch*.885,i%4 === 0 ? edge : steel,
+        reinforced ? MATERIAL.trackSteel : track);
       for (const half of [-1,1]) {
-        block(half*.213,.014,-pitch*.08,.357,.030,pitch*.49,i%3 === 0 ? edge : steel);
+        if (reinforced) {
+          mesh.block(half*.207,.012,-pitch*.08,.362,.035,pitch*.57,
+            i%3===0 ? [.32,.32,.30] : [.22,.24,.24],half*.085,.83,MATERIAL.trackSteel);
+        } else {
+          block(half*.213,.014,-pitch*.08,.357,.030,pitch*.49,i%3 === 0 ? edge : steel);
+        }
       }
       block(0,.005,-pitch*.07,.062,.016,pitch*.40,dark);
-      mesh.cylinder([side*.392,-.027,pitch*.28],[side*.448,-.027,pitch*.28],.032,.024,rim,track,6);
+      mesh.cylinder([side*.392,-.027,pitch*.28],[side*.448,-.027,pitch*.28],.032,.024,
+        reinforced ? edge : rim,reinforced ? MATERIAL.trackSteel : track,6);
+      if (reinforced) block(side*.394,-.012,-pitch*.22,.084,.038,.080,rim,MATERIAL.trackSteel);
       rotateTrackVertices(mesh,link,0,linkHeight+shift(z),z,a+Math.atan(2*deflection*z/(axle*axle)));
     }
   }
@@ -564,11 +574,11 @@ function drawIS09Track(mesh,tank,origin,side,lod,geometry = IS09_TRACK_GEOMETRY)
     const a = ring(i,inset,-1), b = ring(i,inset,1), c = ring(i+1,inset,1), d = ring(i+1,inset,-1);
     const e = ring(i,inset+.068,-1), f = ring(i,inset+.068,1);
     const g = ring(i+1,inset+.068,1), h = ring(i+1,inset+.068,-1);
-    mesh.quad(a,d,c,b,detail ? dark : steel,track);
+    mesh.quad(a,d,c,b,detail ? dark : steel,reinforced && !detail ? MATERIAL.trackSteel : track);
     mesh.quad(b,c,g,f,dark,track);
     mesh.quad(d,a,e,h,dark,track);
   }
-  scaleTankSection(mesh,start,[0,0,0],1,0,[widthScale,1,1]);
+  scaleTankSection(mesh,start,[0,0,0],1,0,[widthScale*(geometry.widthScale ?? 1),1,1]);
   rotateTrackVertices(mesh,start,origin[0],origin[1]+lift,origin[2],0,tank.angle);
 }
 
@@ -1392,23 +1402,32 @@ class CanvasRenderer extends Camera {
       const level = distance < 43**2 ? 0 : distance < 104**2 ? 1 : 2;
       staticVertices.push(chunk.ground[level],chunk.props);
       if (level === 0) staticVertices.push(chunk.details);
+      if (chunk.vegetation) staticVertices.push(chunk.vegetation[vegetationLod(distance,distance<29**2 ? 0 : 1)]);
     });
     for (const vertices of [...staticVertices,mesh.vertices,effects?.vertices ?? []]) {
       for (let i = 0; i < vertices.length; i += VERTEX_SIZE * 3) {
+        const material = vertices[i+9];
         const a = cameraPoint(vertices, i), b = cameraPoint(vertices, i + VERTEX_SIZE), c = cameraPoint(vertices, i + VERTEX_SIZE * 2);
         if (Math.max(a[2], b[2], c[2]) < .2 || Math.min(a[2], b[2], c[2]) > 290) continue;
         const visible = Math.min(a[2], b[2], c[2]) < .2 ? clipNear([a, b, c]) : [a, b, c];
         const points = visible.map(screenPoint);
+        if (material === MATERIAL.leaves) {
+          const center = [0,1].map(k => points.reduce((sum,point) => sum+point[k],0)/points.length);
+          for (const point of points) {
+            point[0] = lerp(center[0],point[0],.68);
+            point[1] = lerp(center[1],point[1],.68);
+          }
+        }
         if (points.every(p => p[0] < 0) || points.every(p => p[0] > width) ||
           points.every(p => p[1] < 0) || points.every(p => p[1] > height)) continue;
         const depth = (a[2] + b[2] + c[2]) / 3;
         const range = Math.hypot((a[0]+b[0]+c[0])/3,(a[1]+b[1]+c[1])/3,depth);
         const surfaceHeight = (vertices[i+1]+vertices[i+VERTEX_SIZE+1]+vertices[i+2*VERTEX_SIZE+1])/3;
-        const material = vertices[i+9];
         const haze = mistAmount(range,eye[1],surfaceHeight,mist)*(material === MATERIAL.beacon ? .78 : 1);
         const normal = vertices.slice(i + 6, i + 9);
         const unlit = material >= MATERIAL.water && material <= MATERIAL.shadow || material === MATERIAL.beacon;
-        const direct = Math.max(0,dot(normal,this.sun))*1.04;
+        const direct = material === MATERIAL.grass || material === MATERIAL.foliage || material === MATERIAL.leaves ?
+          .28+.64*Math.abs(dot(normal,this.sun)) : Math.max(0,dot(normal,this.sun))*1.04;
         const indirect = .64+.48*clamp((normal[1]+.44)/1.28,0,1);
         let fluid;
         if (material === MATERIAL.water || material === MATERIAL.lava) {

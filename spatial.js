@@ -61,3 +61,8 @@ function terrainDistanceSquared(chunk, eye) {
   const dz = Math.max(chunk.min[2]-eye[2],0,eye[2]-chunk.max[2]);
   return dx*dx+dz*dz;
 }
+
+function vegetationLod(distanceSquared,minimum = 0) {
+  const level = distanceSquared < 62**2 ? 0 : distanceSquared < 128**2 ? 1 : 2;
+  return Math.max(minimum,level);
+}

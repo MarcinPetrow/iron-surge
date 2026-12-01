@@ -105,6 +105,7 @@ kbd { display: inline-grid; place-items: center; color: #d6ddec; background: #1c
 .objective strong { font: 900 27px var(--display); text-transform: uppercase; margin: 1px 0 3px; }
 .objective span { color: #d0daeb; line-height: 1.45; }
 .hud-options { right: 20px; top: 20px; display: flex; gap: 6px; pointer-events: auto; }
+.hud-fps { position: absolute; top: calc(100% + 6px); right: 0; min-width: 67px; padding: 4px 7px; color: #e0eafa; font-size: 11px; text-align: right; white-space: nowrap; pointer-events: none; }
 .status { bottom: 20px; left: 20px; width: min(224px, 48vw); padding: 11px; }
 .status > div:not(.meter) { display: flex; justify-content: space-between; }
 .meter { height: 5px; background: #233045; margin: 7px 0 10px; }

@@ -2,6 +2,7 @@
 
 const get = id => document.getElementById(id);
 const canvas = get("scene");
+const fpsLabel = get("fps");
 const radar = get("radar").getContext("2d");
 radar.setTransform(2,0,0,2,0,0);
 const weaponButtons = WEAPONS.map(({name,info,color},index) => {
@@ -40,6 +41,8 @@ let renderer;
 let session;
 let state = "menu";
 let previousTime = 0;
+let fpsStarted = null;
+let fpsFrames = 0;
 let raf;
 let afterDialog;
 
@@ -127,7 +130,8 @@ function startMission(index) {
   cancelAnimationFrame(raf);
   resetInput();
   const mission = missions[index];
-  const player = {x: mission.start[0], z: mission.start[1], angle: 0, aim: 0, hp: 100, speed: 0, hover: false, weapon: 0, ammo: 8, cooldown: 0, jump: {stage:"ground",time:0,height:0,vy:0,vx:0,vz:0}};
+  const player = {x: mission.start[0], z: mission.start[1], angle: 0, aim: 0, hp: 100, speed: 0, hover: false,
+    sinkDepth:0, weapon: 0, ammo: 8, cooldown: 0, jump: {stage:"ground",time:0,height:0,vy:0,vx:0,vz:0}};
   session = {
     mission, player, time: 0, cameraAngle: 0, cameraPitch: .256, cameraLift: 0, fullMap: false, lookAngle: 0, lookPitch: .256, cockpit: false, kills: 0, damage: 0,
     targets: mission.targets.map(([x, z], i) => {
@@ -173,6 +177,7 @@ function startMission(index) {
   sound.setScene("playing",index);
   sound.unlock();
   previousTime = performance.now();
+  resetFps();
   raf = requestAnimationFrame(frame);
 }
 
@@ -213,6 +218,7 @@ function resume() {
   sound.setScene("playing",selected);
   sound.unlock();
   previousTime = performance.now();
+  resetFps();
   get("overlay").hidden = true;
   canvas.focus();
   raf = requestAnimationFrame(frame);
@@ -229,8 +235,11 @@ function endMission(success) {
       `Cele zniszczone: ${session.targets.length}. Pokonane jednostki: ${session.kills}.`,
       last ? "WYBIERZ MISJĘ" : "NASTĘPNA MISJA", last ? showMenu : () => startMission(next));
   } else {
-    play("explosion",gunPivot(session.player,session.time));
-    openDialog("failure", "UTRACONO POJAZD", "Misja nieudana", "Twój czołg został zniszczony. Możesz ponownie rozpocząć tę misję.",
+    const drowned = session.player.drowned;
+    if (!drowned) play("explosion",gunPivot(session.player,session.time));
+    const reason = drowned ? "Czołg zatonął. Do przeprawy użyj mostu lub trybu poduszkowca (Q)." :
+      "Twój czołg został zniszczony. Możesz ponownie rozpocząć tę misję.";
+    openDialog("failure", "UTRACONO POJAZD", "Misja nieudana", reason,
       "POWTÓRZ MISJĘ", () => startMission(selected));
   }
 }
@@ -290,6 +299,7 @@ function move(unit, dx, dz, isPlayer) {
 }
 
 function shoot(unit, enemy = false) {
+  if (!enemy && unit.sinkDepth>1.46) return;
   const weapon = WEAPONS[unit.weapon];
   if (!enemy && unit.ammo < weapon.cost) {
     unit.weapon = 0;
@@ -643,6 +653,35 @@ function updateJump(player,dt) {
   touchDown(player);
 }
 
+function updateSinking(player,dt) {
+  const {mission,particles} = session;
+  const water = !mission.lava && inHazard(player.x,player.z);
+  const sinking = water && !player.hover && player.jump.stage!=="air";
+  const depth = player.sinkDepth ?? 0;
+  if (!sinking) {
+    player.sinkDepth = water ? Math.max(0,depth-dt*3.35) : 0;
+    return;
+  }
+  if (depth===0) {
+    const contact = [player.x,-.075,player.z];
+    particles.splash(contact,[0,1,0],21,1.37);
+    play("water",contact);
+    hint("Czołg tonie. Włącz poduszkowiec klawiszem Q albo zawróć.",3.1);
+  }
+  const shore = -liquidDistanceAt(mission,player.x,player.z);
+  const target = .24+3.08*smoothMotion((shore-.10)/3.2);
+  player.sinkDepth = depth < target ? Math.min(target,depth+dt*(.91+depth*.37)) : Math.max(target,depth-dt*2.35);
+  player.groundPitch = lerp(player.groundPitch,Math.min(.22,player.sinkDepth*.084),Math.min(1,dt*7));
+  if (player.sinkDepth>=3.16) {
+    player.drowned = true;
+    player.hp = 0;
+  }
+}
+
+function cockpitView() {
+  return session.cockpit && !(session.player.sinkDepth>.12);
+}
+
 function updatePlayer(dt) {
   const {player} = session;
   const key = (...codes) => Number(codes.some(code => keys.has(code)));
@@ -660,7 +699,7 @@ function updatePlayer(dt) {
   const [fx,fz] = forward(player.angle);
   let vx = jump.vx, vz = jump.vz;
   if (!airborne) {
-    const top = flooded ? 3.2 : player.hover ? 24 : 17;
+    const top = flooded ? lerp(3.2,1.03,clamp((player.sinkDepth ?? 0)/2.4,0,1)) : player.hover ? 24 : 17;
     const grade = player.hover ? 1 : clamp(1+Math.sin(player.groundPitch)*drive*.72,.70,1.10);
     const desired = drive*top*grade*mobility*(drive < 0 ? .64 : 1);
     player.speed = lerp(player.speed,desired,Math.min(1,dt*(player.hover ? 3.25 : 6)));
@@ -670,6 +709,8 @@ function updatePlayer(dt) {
   const traveled = move(player,vx*dt,vz*dt,true);
   updateRide(player,dt);
   touchDown(player);
+  updateSinking(player,dt);
+  if (player.drowned) return;
   if (jump.stage !== "air") {
     player.track = (player.track ?? 0) + traveled*Math.sign(player.speed);
     if (!player.hover) player.trackTurn = (player.trackTurn ?? 0)+yaw*1.235*IS09_HULL_SCALE[0];
@@ -693,10 +734,11 @@ function updateCamera(dt) {
   const response = Math.min(1, dt * 21);
   session.cameraAngle += angleDelta(session.lookAngle, session.cameraAngle) * response;
   session.cameraPitch = lerp(session.cameraPitch, session.lookPitch, response);
-  const lift = session.player.groundY+jumpChassis(session.player);
+  const {player} = session, cockpit = cockpitView();
+  const lift = player.groundY+jumpChassis(player)-Math.min(.58,player.sinkDepth ?? 0);
   session.cameraLift = lerp(session.cameraLift,lift,Math.min(1,dt*13));
-  renderer.camera(session.player, session.cameraAngle, session.cockpit, session.cameraPitch - (session.cockpit ? .155 : 0),
-    (x,y,z) => blocked(x,z,.28,y), session.cockpit ? lift+.66 : session.cameraLift);
+  renderer.camera(player, session.cameraAngle, cockpit, session.cameraPitch - (cockpit ? .155 : 0),
+    (x,y,z) => blocked(x,z,.28,y), cockpit ? lift+.66 : session.cameraLift);
   sound.listener(renderer.eye,renderer.front,renderer.up);
 }
 
@@ -779,6 +821,10 @@ function update(dt) {
   session.time += dt;
   session.damage = Math.max(0, session.damage - dt * 1.4);
   updatePlayer(dt);
+  if (session.player.drowned) {
+    endMission(false);
+    return;
+  }
   updateEnemies(dt);
   updateShots(dt);
   const {player, supplies, exit} = session;
@@ -800,7 +846,8 @@ function update(dt) {
 }
 
 function renderScene() {
-  const {player, targets, enemies, supplies, exit, shots, particles, time, cockpit, mesh, effects} = session;
+  const {player, targets, enemies, supplies, exit, shots, particles, time, mesh, effects} = session;
+  const cockpit = cockpitView();
   mesh.clear();
   effects.clear();
   if (!renderer.hasShadows) {
@@ -981,7 +1028,8 @@ function updateHud() {
   get("health").textContent = `${Math.ceil(player.hp)}%`;
   get("health-bar").style.width = `${player.hp}%`;
   get("health-bar").style.background = player.hp > 25 ? "" : "#ff5739";
-  get("mode").textContent = player.hover ? "PODUSZKOWIEC" : player.jump.stage === "air" ? "SKOK" : "GĄSIENICE";
+  get("mode").textContent = player.drowned ? "ZATONĄŁ" : player.hover ? "PODUSZKOWIEC" :
+    player.sinkDepth>.12 ? "TONIESZ" : player.jump.stage === "air" ? "SKOK" : "GĄSIENICE";
   get("speed").textContent = `${Math.round(Math.abs(player.speed) * 3.6)} km/h`;
   get("ammo").textContent = player.ammo;
   const activeWeapon = WEAPONS[player.weapon];
@@ -1004,8 +1052,28 @@ function updateHud() {
   drawRadar(next);
 }
 
+function resetFps() {
+  fpsStarted = null;
+  fpsFrames = 0;
+  fpsLabel.textContent = "—";
+}
+
+function sampleFps(now) {
+  if (fpsStarted === null) {
+    fpsStarted = now;
+    return;
+  }
+  fpsFrames++;
+  const elapsed = now-fpsStarted;
+  if (elapsed < 500) return;
+  fpsLabel.textContent = String(Math.round(fpsFrames*1000/elapsed));
+  fpsStarted = now;
+  fpsFrames = 0;
+}
+
 function frame(now) {
   if (state !== "playing") return;
+  sampleFps(now);
   const dt = clamp((now - previousTime) / 1000, .001, .035);
   previousTime = now;
   update(dt);

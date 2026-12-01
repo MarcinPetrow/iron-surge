@@ -6,18 +6,18 @@
   <meta name="theme-color" content="#0b0e14">
   <title>Iron Surge — gra czołgowa 3D</title>
   <meta name="description" content="Cztery misje, jeden czołg. Gra akcji 3D w przeglądarce.">
-  <link rel="stylesheet" href="style.css?v=f3409bb3cd07">
-  <script defer src="world.js?v=4563b0405efb"></script>
-  <script defer src="spatial.js?v=c1430c7d9df9"></script>
-  <script defer src="maps.js?v=97ac94bf4971"></script>
+  <link rel="stylesheet" href="style.css?v=de681628c7fc">
+  <script defer src="world.js?v=fa7bf5152576"></script>
+  <script defer src="spatial.js?v=ebe137febeff"></script>
+  <script defer src="maps.js?v=610764539557"></script>
   <script defer src="particles.js?v=414c0de79c1b"></script>
-  <script defer src="render.js?v=88daaa5c594e"></script>
+  <script defer src="render.js?v=351535c39ae6"></script>
   <script defer src="audio.js?v=0b63b3890460"></script>
   <script defer src="combat.js?v=6e132bf99b42"></script>
-  <script defer src="vehicle-model.js?v=ed6d6e73b657"></script>
+  <script defer src="vehicle-model.js?v=9549e3c677e7"></script>
   <script defer src="wrecks.js?v=cc8ebf009836"></script>
-  <script defer src="game.js?v=538e048d9a30"></script>
-  <script defer src="gallery.js?v=8693466f5514"></script>
+  <script defer src="game.js?v=3d83d510feee"></script>
+  <script defer src="gallery.js?v=99806141bb70"></script>
   <script defer src="generator.js?v=24fa94da95c4"></script>
 </head>
 <body>
@@ -120,7 +120,7 @@
     <canvas id="scene" aria-label="Pole walki 3D"></canvas>
     <div class="hud">
       <div class="objective instrument"><small id="hud-sector"></small><strong id="hud-mission"></strong><span id="hud-goal"></span><span id="hud-distance"></span></div>
-      <div class="hud-options"><button id="pause" class="quiet instrument" type="button">Ⅱ <span>PAUZA</span></button><button class="quiet audio instrument" type="button" aria-pressed="false"><span>DŹWIĘK WŁ.</span></button><button class="quiet music instrument" type="button" aria-pressed="false"><span>MUZYKA WŁ.</span></button></div>
+      <div class="hud-options"><button id="pause" class="quiet instrument" type="button">Ⅱ <span>PAUZA</span></button><button class="quiet audio instrument" type="button" aria-pressed="false"><span>DŹWIĘK WŁ.</span></button><button class="quiet music instrument" type="button" aria-pressed="false"><span>MUZYKA WŁ.</span></button><div class="hud-fps instrument"><span id="fps">—</span> FPS</div></div>
       <div id="reticle" aria-hidden="true"></div>
       <div id="target-label"></div>
       <div class="status instrument"><div><small>PANCERZ</small><b id="health"></b></div><div class="meter"><i id="health-bar"></i></div><div><small id="mode"></small><span id="speed"></span></div></div>

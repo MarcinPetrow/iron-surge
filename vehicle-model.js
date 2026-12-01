@@ -16,11 +16,11 @@ const vehicleFinishes = [
 ];
 
 const vehicleProfiles = {
-  behemoth:{name:"EX-33 Behemoth", equipment:"Lemiesz segmentowy i chwytak", size:[1.12,1.02,1.06], accent:[1,.37,.08], armor:[1.07,1.02,.91]},
-  goliath:{name:"HVT-9 Goliath", equipment:"Podnoszone wentylatory i kompaktowa wieża", size:[1.11,1.03,1.09], accent:[1,.17,.10], armor:[1.05,1.01,.99]},
-  cerberus:{name:"ZR-44 Cerberus", equipment:"Podwójne zasobniki na wspólnej platformie", size:[1.08,.89,1.08], accent:[1,.12,.07], armor:[1.04,1.02,.98]},
-  forgehammer:{name:"RQ-88 Forgehammer", equipment:"Szeroki emiter, lemiesz i wysięgnik", size:[1.15,1.10,1.08], accent:[1,.48,.08], armor:[1.12,1.05,.91]},
-  vigilant:{name:"SK-71 Vigilant", equipment:"Radar panelowy i boczne moduły", size:[1.02,.96,1.02], accent:[.20,.82,1], armor:[.92,1.01,1.10]}
+  behemoth:{code:"EX-33", name:"EX-33 Behemoth", equipment:"Lemiesz segmentowy i chwytak", size:[1.12,1.04,1.08], accent:[1,.37,.08], armor:[1.07,1.02,.91]},
+  goliath:{code:"HVT-9", name:"HVT-9 Goliath", equipment:"Podnoszone wentylatory i kompaktowa wieża", size:[1.11,1.025,1.10], accent:[1,.17,.10], armor:[1.05,1.01,.99]},
+  cerberus:{code:"ZR-44", name:"ZR-44 Cerberus", equipment:"Podwójne zasobniki na wspólnej platformie", size:[1.08,.95,1.08], accent:[1,.12,.07], armor:[1.04,1.02,.98]},
+  forgehammer:{code:"RQ-88", name:"RQ-88 Forgehammer", equipment:"Szeroki emiter, lemiesz i wysięgnik", size:[1.15,1.10,1.08], accent:[1,.48,.08], armor:[1.12,1.05,.91]},
+  vigilant:{code:"SK-71", name:"SK-71 Vigilant", equipment:"Radar panelowy i boczne moduły", size:[1.02,.96,1.02], accent:[.20,.82,1], armor:[.92,1.01,1.10]}
 };
 
 function vehicleRandom(seed,group) {
@@ -44,7 +44,8 @@ function vehicleSpec(input,trackMode = "auto",equipment = "auto",profileMode = "
   const conceptEquipment = Boolean(concept && !Object.hasOwn(vehicleLoadouts,equipment));
   const loadout = conceptEquipment ? {name:concept.name,equipment:concept.equipment,width:1,height:1,length:1} : vehicleLoadouts[role];
   const tandem = trackMode === "tandem" || (trackMode !== "single" && (concept || index(2,"gąsienice") === 1));
-  const proportions = [lerp(.91,1.11,shape()),lerp(.92,1.09,shape()),lerp(.92,1.12,shape())];
+  const dimensions = [lerp(.91,1.11,shape()),lerp(.92,1.09,shape()),lerp(.92,1.12,shape())];
+  const proportions = concept ? dimensions.map(value => lerp(1,value,.48)) : dimensions;
   const finish = vehicleFinishes[index(vehicleFinishes.length,"wykończenie")];
   const paint = concept ? {armor:concept.armor.map((v,i) => v*lerp(.92,1.08,finish.armor[i]-.45)),accent:concept.accent} : finish;
   return {seed,role,loadout,profile,concept,conceptEquipment,tandem:Boolean(tandem),proportions,detail:shape(),finish:paint};
@@ -56,33 +57,168 @@ const TANDEM_TRACK_GEOMETRY = {
   innerLength:2.72, shoes:34, segments:[44,28,20]
 };
 
-function drawConceptSkirts(mesh,spec,detail) {
-  const spans = spec.tandem ? [[-2.26,1.63],[2.26,1.63]] : [[0,3.49]];
-  const steel = [.263,.285,.312], edge = colorScale(steel,1.23);
-  for (const side of [-1,1]) for (const [center,extent] of spans) {
-    const top = spec.profile === "behemoth" ? 1.23 : 1.18;
-    const heel = spec.profile === "vigilant" ? .66 : .56;
-    const corners = [[heel,-extent+.33],[heel,extent-.42],[.85,extent],
-      [top,extent-.41],[top,-extent+.25],[.87,-extent]];
-    const face = corners.map(([y,z]) => [1.964*side,y,center+z]);
-    if (side===1) face.reverse();
-    const middle = [1.982*side,(top+heel)*.5,center];
-    const front = face.map(point => point.map((value,i) => lerp(value,middle[i],.09)));
-    const back = face.map(([x,y,z]) => [x-.215*side,y,z]);
-    for (let i=0;i<face.length;i++) {
-      const j = (i+1)%face.length;
-      mesh.triangle(middle,front[i],front[j],steel,MATERIAL.platedSteel);
-      mesh.quad(face[i],face[j],front[j],front[i],edge,MATERIAL.platedSteel);
-      mesh.quad(back[i],back[j],face[j],face[i],colorScale(steel,.64),MATERIAL.platedSteel);
-      if (i>0 && j!==0) mesh.triangle(back[0],back[j],back[i],steel,MATERIAL.platedSteel);
-    }
-    for (const offset of detail ? [-.58,0,.58] : []) {
-      const z = center+extent*offset;
-      for (const y of [heel+.135,top-.13]) {
-        mesh.cylinder([1.978*side,y,z],[2.004*side,y,z],.032,.026,edge,MATERIAL.platedSteel,6);
+const CONCEPT_TANDEM = [
+  {center:-2.49,geometry:{...TANDEM_TRACK_GEOMETRY,
+    wheels:[-1.22,-.61,0,.61,1.22],innerLength:2.25,shoes:30,widthScale:1.06,reinforced:true}},
+  {center:1.87,geometry:{...TANDEM_TRACK_GEOMETRY,
+    wheels:[-1.84,-1.22,-.61,0,.61,1.22,1.84],innerLength:3.33,shoes:40,widthScale:1.09,reinforced:true}}
+];
+const CONCEPT_SINGLE = {...IS09_TRACK_GEOMETRY,reinforced:true};
+
+const stencilGlyphs = {
+  "1":[2,6,2,2,7], "3":[7,1,3,1,7], "4":[5,5,7,1,1], "7":[7,1,2,2,2],
+  "8":[7,5,7,5,7], "9":[7,5,7,1,7], "-":[0,0,7,0,0],
+  E:[7,4,6,4,7], X:[5,5,2,5,5], H:[5,5,7,5,5], V:[5,5,5,5,2], T:[7,2,2,2,2],
+  Z:[7,1,2,4,7], R:[6,5,6,5,5], Q:[7,5,5,7,1], S:[7,4,7,1,7], K:[5,5,6,5,5]
+};
+
+function drawConceptStencil(mesh,side,face,center,foot,code,accent) {
+  const point = (z,y) => [face*side,y,center+z*side];
+  const rect = (a,b,c,d,color) => {
+    const points = [a,d,c,b].map(([z,y]) => point(z,y));
+    mesh.quad(...points,color,MATERIAL.paint);
+  };
+  const ink = [.67,.66,.61], unit = .045;
+  for (const [character,letter] of [...code].entries()) {
+    for (const [row,bits] of stencilGlyphs[letter].entries()) {
+      let column = 0;
+      while (column < 3) {
+        if (!(bits & (4>>column))) {
+          column++;
+          continue;
+        }
+        const first = column++;
+        while (column < 3 && (bits & (4>>column))) column++;
+        const low = (character*4+first)*unit, high = (character*4+column)*unit;
+        const y = foot+(4-row)*unit;
+        rect([low,y],[high,y],[high,y+unit],[low,y+unit],ink);
       }
     }
-    mesh.block(1.89*side,top+.083,center, .16,.048,extent*1.09,[.68,.064,.045],0,.91,MATERIAL.glow);
+  }
+  for (let i=0;i<2;i++) {
+    const z = (code.length*4+1+i*3)*unit;
+    rect([z,foot],[z+.086,foot],[z+.192,foot+.234],[z+.106,foot+.234],colorScale(accent,.88));
+  }
+}
+
+function drawConceptSkirts(mesh,spec,lod) {
+  const spans = spec.tandem ? CONCEPT_TANDEM.map(({center,geometry}) =>
+    [center,geometry.wheels.at(-1)+geometry.radius,center>0]) : [[0,3.83,true]];
+  const steel = [.242,.256,.271], bevel = [.377,.388,.398], dark = [.119,.132,.141];
+  const {accent} = spec.concept;
+  const engineering = spec.profile === "behemoth" || spec.profile === "forgehammer";
+  for (const side of [-1,1]) {
+    for (const [center,extent,marked] of spans) {
+      const top = spec.profile === "behemoth" ? 1.25 : 1.19;
+      const heel = marked ? .53 : .58;
+      const shoulder = engineering ? .82 : .89;
+      const corner = spec.profile === "vigilant" ? .92 : .73;
+      const profile = [[heel,-extent+.54],[heel,extent-.69],[shoulder,extent-.17],
+        [.93,extent-.26],[top,extent-corner],[top,-extent+.55],[.92,-extent+.13],[shoulder,-extent+.16]];
+      const plate = (x,y,z,scaleY,scaleZ) => {
+        const points = profile.map(([height,length]) => [x*side,y+(height-.86)*scaleY,z+length*scaleZ]);
+        return side===1 ? points.reverse() : points;
+      };
+      const shell = plate(2.013,.86,center,1,1);
+      const edge = plate(2.048,.86,center,.76,.86);
+      const base = plate(1.80,.86,center,1.06,1.017);
+      for (let i=0;i<shell.length;i++) {
+        const next = (i+1)%shell.length;
+        mesh.quad(base[i],base[next],shell[next],shell[i],dark,MATERIAL.castArmor);
+        mesh.quad(shell[i],shell[next],edge[next],edge[i],
+          colorScale(bevel,.84+(shell[i][1]+shell[next][1])*.14),MATERIAL.castArmor);
+        if (i>0 && next!==0) mesh.triangle(edge[0],edge[i],edge[next],steel,MATERIAL.castArmor);
+      }
+      const length = extent*(marked ? .65 : .53), lampCenter = center+extent*.08;
+      mesh.chamferedBlock(1.939*side,top+.009,lampCenter,.20,.085,length+.15,
+        dark,0,.05,.86,MATERIAL.castArmor);
+      const segments = lod===2 ? 1 : marked ? 3 : 2;
+      for (let i=0;i<segments;i++) {
+        const z = lampCenter+length*((i+.5)/segments-.5);
+        mesh.block(2.025*side,top+.046,z,.027,.024,length/segments-.035,
+          colorScale(accent,.59),0,.92,MATERIAL.glow);
+      }
+      if (lod===2) continue;
+      for (const z of [-extent*.58,extent*.53]) {
+        for (const y of [heel+.16,top-.135]) {
+          mesh.cylinder([2.043*side,y,center+z],[2.077*side,y,center+z],.043,.034,
+            colorScale(bevel,.92),MATERIAL.castArmor,6);
+        }
+      }
+      if (lod===0 && (spec.profile==="goliath" ? !marked || !spec.tandem : marked)) {
+        drawConceptStencil(mesh,side,2.053,center-side*.62,heel+.17,spec.concept.code,accent);
+      }
+      if (!marked) {
+        for (const offset of [-.57,.56]) {
+          mesh.chamferedBlock(2.032*side,heel+.14,center+extent*offset,.093,top-heel-.14,.10,
+            dark,0,.028,1,MATERIAL.castArmor);
+        }
+        if (lod===0 && engineering) for (let i=0;i<3;i++) {
+          const z = center+(i-1)*.35;
+          const color = spec.profile==="behemoth" ? colorScale(bevel,.83+i*.13) : colorScale(dark,1.28+i*.11);
+          mesh.chamferedBlock(2.052*side,.703,z,.102,.113,.27,color,0,.028,.84,MATERIAL.castArmor);
+          mesh.block(2.106*side,.735,z,.022,.038,.13,dark,0,1,MATERIAL.castArmor);
+        }
+      } else if (spec.tandem) {
+        mesh.chamferedBlock(1.63*side,top-.19,-.63,.57,.35,.51,dark,0,.10,.95,MATERIAL.castArmor);
+        mesh.cylinder([1.75*side,.65,-.63],[1.96*side,.65,-.63],.147,.135,bevel,MATERIAL.castArmor,8);
+      }
+    }
+  }
+}
+
+function drawConceptHullHardware(mesh,spec,lod,checkpoint) {
+  const graphite = [.105,.124,.141], plate = [.23,.254,.274], alloy = [.35,.36,.37];
+  const lens = [.27,.55,.68], white = [.48,.72,.87];
+  const cast = (x,y,z,w,h,d,color) =>
+    mesh.chamferedBlock(x,y,z,w,h,d,color,0,Math.min(w,d)*.19,.91,MATERIAL.castArmor);
+  const block = (x,y,z,w,h,d,color,material = MATERIAL.platedSteel) =>
+    mesh.block(x,y,z,w,h,d,color,0,1,material);
+  const engineering = spec.profile === "behemoth" || spec.profile === "forgehammer";
+  if (lod===2) return;
+  for (const side of [-1,1]) {
+    const x = side*1.32;
+    cast(x,.978,3.79,.435,.205,.48,graphite);
+    cast(x,1.091,3.79,.46,.121,.39,plate);
+    block(x,1.001,4.026,.326,.098,.047,lens,MATERIAL.optics);
+    const cells = lod===0 ? 3 : 1;
+    for (let i=0;i<cells;i++) {
+      block(x+(i-(cells-1)*.5)*.090,1.021,4.054,.245/cells,.050,.010,white,MATERIAL.glow);
+    }
+    if (lod===0) {
+      const nose = ([u,z]) => [u*side,1.565-(z-1.92)*.214,z];
+      const cheek = engineering ? [[.97,2.45],[1.22,2.60],[1.18,3.34],[.91,3.25]] :
+        [[1.02,2.64],[1.21,2.78],[1.18,3.31],[.97,3.25]];
+      const face = cheek.map(nose);
+      mesh.beveledPlate(side===1 ? face.reverse() : face,.105,plate,MATERIAL.castArmor);
+      for (const z of [2.87,3.15]) {
+        const p = nose([1.076,z]);
+        mesh.cylinder(p,[p[0],p[1]+.028,p[2]+.005],.022,.017,alloy,MATERIAL.trackSteel,5);
+      }
+    }
+    checkpoint("hull");
+
+    const rear = side*1.22;
+    cast(rear,1.257,-3.52,.62,.311,.83,plate);
+    cast(rear,1.539,-3.51,.65,.094,.83,alloy);
+    block(rear,1.318,-3.944,.31,.11,.050,graphite,MATERIAL.castArmor);
+    block(rear,1.342,-3.975,.194,.044,.015,colorScale(spec.concept.accent,.64),MATERIAL.glow);
+    if (lod===0) {
+      for (const offset of [-.282,.282]) {
+        block(rear+offset,1.621,-3.52,.038,.023,.74,graphite,MATERIAL.castArmor);
+        block(rear+offset,1.404,-3.946,.052,.138,.044,alloy,MATERIAL.castArmor);
+      }
+      const deck = side*.84;
+      if (engineering) {
+        cast(deck,1.555,-2.76,.60,.346,.78,graphite);
+        cast(deck,1.851,-2.76,.62,.099,.80,plate);
+        for (const dx of [-.174,.174]) block(deck+dx,1.941,-2.75,.064,.025,.75,alloy,MATERIAL.castArmor);
+      } else {
+        cast(deck,1.379,-2.62,.61,.17,.89,graphite);
+        for (let i=0;i<5;i++) block(deck,1.532,-2.97+i*.135,.48,.041,.058,alloy,MATERIAL.castArmor);
+      }
+    }
+    checkpoint("hull");
   }
 }
 
@@ -90,6 +226,7 @@ function drawConceptEquipment(mesh,spec,lod,checkpoint,rig) {
   const {profile,detail} = spec;
   const steel = [.29,.32,.36], dark = [.105,.119,.143], rib = [.198,.226,.256];
   const glow = [.78,.095,.053], glass = [.28,.62,.80];
+  const accent = spec.concept.accent;
   const box = (x,y,z,w,h,d,color,taper = .91,material = MATERIAL.platedSteel) =>
     mesh.chamferedBlock(x,y,z,w,h,d,color,0,Math.min(w,d)*.18,taper,material);
   const tube = (a,b,r,s,color,faces = 12,material = MATERIAL.platedSteel,caps = true) =>
@@ -100,13 +237,14 @@ function drawConceptEquipment(mesh,spec,lod,checkpoint,rig) {
     rotateTrackVertices(mesh,start,x,y,z,pitch);
   };
   const pod = (x,y,z,pitch,columns,rows,firingPort = false) => pitched(x,y,z,pitch,() => {
-    const width=columns*.22+.19, height=rows*.22+.18, length=profile==="cerberus" ? 2.34 : 1.24;
-    box(0,0,0,width,height,length,rib,.92);
-    box(0,.063,length*.51,width*.91,height-.102,.095,dark,.94);
+    const width=columns*.22+.19, height=rows*.22+.18, length=profile==="cerberus" ? 2.76 : 1.39;
+    box(0,0,0,width,height,length,rib,.92,MATERIAL.castArmor);
+    box(0,.063,length*.51,width*.91,height-.102,.095,dark,.94,MATERIAL.castArmor);
     for (let row=0;row<rows;row++) for (let column=0;column<columns;column++) {
       const u=(column-(columns-1)*.5)*.22, v=.20+row*.22, forward=length*.51;
       tube([u,v,forward],[u,v,forward+.088],.084,.084,steel,8,MATERIAL.platedSteel,false);
-      tube([u,v,forward+.063],[u,v,forward+.070],.054,.054,glow,8,MATERIAL.glow);
+      tube([u,v,forward+.060],[u,v,forward+.069],.062,.062,colorScale(accent,.68),8,MATERIAL.glow);
+      tube([u,v,forward+.071],[u,v,forward+.076],.036,.037,dark,8);
       if (rig && firingPort && row===1 && column===columns-1) {
         const end=forward+.089, cos=Math.cos(pitch), sin=Math.sin(pitch);
         rig.muzzle=[x+u,y+v*cos-end*sin,z+v*sin+end*cos];
@@ -115,42 +253,66 @@ function drawConceptEquipment(mesh,spec,lod,checkpoint,rig) {
       }
     }
     for (const side of [-1,1]) {
-      box(side*width*.45,height*.74,-.18,.122,.078,length*.71,steel);
-      box(side*width*.51,height*.53,-length*.26,.029,.038,.27,glow,.91,MATERIAL.glow);
+      box(side*width*.49,height*.73,-.05,.13,.14,length*.87,steel,.93,MATERIAL.castArmor);
+      box(side*width*.47,height*.22,.14,.16,.13,length*.65,steel,.93,MATERIAL.castArmor);
+      box(side*width*.51,height*.53,-length*.26,.042,.052,.32,glow,.91,MATERIAL.glow);
+      if (lod===0) for (const offset of [-.32,.12,.38]) {
+        box(side*width*.51,height*.55,length*offset,.060,height*.32,.104,dark);
+      }
     }
+    box(0,height-.018,-length*.21,width*.60,.070,length*.35,dark);
   });
 
   if (profile === "behemoth" || profile === "forgehammer") {
     const width = profile === "behemoth" ? 3.78 : 3.67;
     for (let i=0;i<7;i++) {
       const step=width/7, x=(i-3)*step, left=x-step*.48, right=x+step*.48;
-      mesh.beveledPlate([[left,.136,4.92],[right,.136,4.92],[right,.99,4.46],[left,.99,4.46]],.19,steel);
+      const outer=Math.abs(i-3)*.070, toe=5.08-outer, bend=4.75-outer*.43, crown=4.62-outer*.30;
+      mesh.beveledPlate([[left,.14,toe],[right,.14,toe],[right,.57,bend],[left,.57,bend]],.15,steel,MATERIAL.castArmor);
+      mesh.beveledPlate([[left,.55,bend],[right,.55,bend],[right,1.04,crown],[left,1.04,crown]],.18,rib,MATERIAL.castArmor);
       const y = i%2===0 ? .085 : .127;
-      mesh.beveledPlate([[x-.13,y,5.00],[x+.12,y,5.00],[x+.20,.31,4.83],[x-.20,.31,4.83]],.11,rib);
-      mesh.quad([left+.04,.69,4.641],[left+.13,.69,4.641],[left+.30,.84,4.563],[left+.21,.84,4.563],
-        [.88,.44,.10],MATERIAL.paint);
+      mesh.beveledPlate([[x-.13,y,toe+.16],[x+.12,y,toe+.16],[x+.20,.28,toe-.025],[x-.20,.28,toe-.025]],.11,rib,MATERIAL.castArmor);
+      if (lod<2) {
+        const face = y => lerp(bend,crown,(y-.55)/.49)+.037;
+        mesh.quad([left+.045,.66,face(.66)],[left+.113,.66,face(.66)],
+          [left+.278,.87,face(.87)],[left+.21,.87,face(.87)],[.88,.44,.10],MATERIAL.paint);
+        const head = face(.915);
+        tube([x,.915,head-.034],[x,.915,head],.047,.035,steel,6);
+      }
     }
+    box(0,.97,4.543,width*.98,.12,.19,steel,.94,MATERIAL.castArmor);
     for (const side of [-1,1]) tube([side*1.31,.64,3.92],[side*1.48,.55,4.56],.105,.101,dark,8);
     checkpoint("hull");
-    const joint = [.68,2.76,-1.92], elbow = [.68,3.52+detail*.31,-2.58], wrist = [.68,3.68+detail*.28,-3.87];
-    tube([joint[0],1.40,joint[2]],joint,.225,.235,rib);
+    const forgehammer = profile === "forgehammer";
+    const joint = [.63,1.93,-1.65], elbow = [.63,3.10+detail*.23,-2.50],
+      wrist = [.63,3.39+detail*.19,forgehammer ? -3.92 : -4.17];
+    box(joint[0],1.42,joint[2],.74,.37,.93,dark,.92,MATERIAL.castArmor);
+    tube([joint[0],1.68,joint[2]],joint,.301,.262,rib);
     for (const [a,b] of [[joint,elbow],[elbow,wrist]]) {
-      tube(a,b,.192,.145,steel,8);
-      tube(a.map((v,i)=>i===0 ? v-.142 : v),b.map((v,i)=>i===0 ? v-.111 : v),.062,.046,rib,8);
-      tube([b[0]-.225,b[1],b[2]],[b[0]+.225,b[1],b[2]],.198,.16,dark);
+      for (const side of [-1,1]) {
+        tube([a[0]+side*.13,a[1],a[2]],[b[0]+side*.12,b[1],b[2]],.168,.124,steel,8,MATERIAL.castArmor);
+        tube([a[0]+side*.22,a[1]-.12,a[2]],[b[0]+side*.22,b[1]-.13,b[2]],.051,.041,rib,8);
+      }
+      tube([b[0]-.253,b[1],b[2]],[b[0]+.253,b[1],b[2]],.185,.171,dark);
+      if (lod===0) tube([b[0]+.251,b[1],b[2]],[b[0]+.276,b[1],b[2]],.106,.099,accent,8,MATERIAL.paint);
     }
     const [x,y,z] = wrist;
-    tube(wrist,[x,y-.40,z],.088,.066,steel);
-    for (const side of [-1,1]) {
-      tube([x,y-.39,z],[x+side*.205,y-.56,z],.084,.061,rib,8);
-      tube([x+side*.205,y-.56,z],[x+side*.148,y-.73,z+.071],.060,.037,rib,8);
+    tube(wrist,[x,y-.30,z],.103,.083,steel);
+    box(x,y-.38,z,.265,.139,.16,rib,.84,MATERIAL.castArmor);
+    const fingers = forgehammer ? 2 : 3;
+    for (let i=0;i<fingers;i++) {
+      const angle = i*TAU/fingers;
+      const finger = (r,lift) => [x+Math.cos(angle)*r,y-lift,z+Math.sin(angle)*r];
+      tube(finger(.105,.35),finger(.239,.55),.082,.062,rib,8,MATERIAL.castArmor);
+      tube(finger(.239,.55),finger(.157,.81),.060,.031,steel,8,MATERIAL.trackSteel);
     }
     checkpoint("hull");
-    if (profile === "forgehammer") {
+    if (forgehammer) {
       pitched(0,2.095,1.42,-.33,() => {
         box(0,-.34,.33,1.44,.67,1.08,dark);
-        tube([0,0,.28],[0,0,1.79],.319,.314,steel,16);
-        tube([0,0,1.17],[0,0,1.78],.406,.445,rib,16);
+        tube([0,0,.28],[0,0,1.79],.362,.314,steel,16,MATERIAL.castArmor);
+        tube([0,0,.69],[0,0,1.14],.425,.398,rib,16,MATERIAL.castArmor);
+        tube([0,0,1.17],[0,0,1.78],.406,.445,rib,16,MATERIAL.castArmor);
         tube([0,0,1.77],[0,0,1.91],.444,.436,steel,16,MATERIAL.platedSteel,false);
         tube([0,0,1.832],[0,0,1.841],.349,.34,dark,16);
       });
@@ -161,24 +323,43 @@ function drawConceptEquipment(mesh,spec,lod,checkpoint,rig) {
       }
     } else {
       for (const side of [-1,1]) pod(side*1.08,2.28,.50,-.10,2,2,side===-1);
+      checkpoint("weapon");
+      box(0,1.87,1.54,.58,.29,.57,dark,.88,MATERIAL.castArmor);
+      for (const side of [-1,1]) {
+        tube([side*.11,2.02,1.70],[side*.11,2.02,3.69],.091,.060,steel,10);
+        tube([side*.11,2.02,3.45],[side*.11,2.02,3.72],.102,.082,rib,10);
+      }
+      box(.02,2.43,.18,.45,.18,.29,dark,.91,MATERIAL.castArmor);
+      box(.02,2.48,.324,.254,.075,.025,[.23,.50,.62],1,MATERIAL.optics);
+      checkpoint("turret");
     }
     checkpoint("weapon");
   } else if (profile === "goliath") {
     for (const side of [-1,1]) {
-      const x=side*1.20, y=2.91, z=-3.05;
+      const x=side*1.31, y=2.94, z=-3.11;
       box(x,1.41,-2.7,.70,.38,1.05,rib);
-      tube([side*.60,1.63,-2.75],[x,y,z],.181,.145,dark,8);
-      tube([x,y-.155,z],[x,y+.089,z],.638,.638,steel,22,MATERIAL.platedSteel,false);
-      tube([x,y-.155,z],[x,y+.089,z],.529,.529,rib,22,MATERIAL.platedSteel,false);
-      for (let i=0;i<22;i++) {
-        const ring = (index,r) => [x+Math.cos(index*TAU/22)*r,y+.089,z+Math.sin(index*TAU/22)*r];
-        mesh.quad(ring(i,.638),ring(i,.529),ring(i+1,.529),ring(i+1,.638),steel,MATERIAL.platedSteel);
+      const knee=[side*1.13,2.46,-3.23];
+      tube([side*.66,1.60,-2.62],knee,.191,.179,dark,8,MATERIAL.castArmor);
+      tube(knee,[x,y-.14,z],.149,.156,steel,8,MATERIAL.castArmor);
+      tube([knee[0]-.18,knee[1],knee[2]],[knee[0]+.18,knee[1],knee[2]],.147,.138,rib,8);
+      const segments = [24,16,8][lod];
+      mesh.cylinder([x,y-.18,z],[x,y+.11,z],.697,.718,steel,MATERIAL.castArmor,segments,false);
+      mesh.cylinder([x,y-.18,z],[x,y+.11,z],.565,.573,dark,MATERIAL.platedSteel,segments,false);
+      for (let i=0;i<segments;i++) {
+        const ring = (index,r) => [x+Math.cos(index*TAU/segments)*r,y+.11,z+Math.sin(index*TAU/segments)*r];
+        mesh.quad(ring(i,.718),ring(i,.573),ring(i+1,.573),ring(i+1,.718),steel,MATERIAL.castArmor);
       }
       tube([x,y-.215,z],[x,y+.10,z],.172,.133,dark,14);
-      for (let i=0;i<8;i++) {
-        const angle=(i+detail)*TAU/8;
+      const blades=lod===2 ? 5 : 8;
+      for (let i=0;i<blades;i++) {
+        const angle=(i+detail)*TAU/blades;
         const point = (radius,offset,height) => [x+radius*Math.cos(angle+offset),y+height,z+radius*Math.sin(angle+offset)];
-        mesh.beveledPlate([point(.13,-.12,-.06),point(.518,-.24,-.035),point(.514,.105,-.025),point(.16,.17,-.008)],.031,rib);
+        mesh.beveledPlate([point(.13,-.12,-.06),point(.551,-.31,-.028),point(.552,.125,-.025),point(.16,.22,-.008)],.033,rib);
+      }
+      if (lod===0) for (const angle of [.4,2.54,4.59]) {
+        const dx=Math.cos(angle), dz=Math.sin(angle);
+        tube([x+dx*.24,y-.151,z+dz*.24],[x+dx*.59,y-.151,z+dz*.59],.036,.052,dark,6);
+        tube([x+dx*.646,y+.109,z+dz*.646],[x+dx*.646,y+.136,z+dz*.646],.043,.036,rib,6);
       }
       checkpoint("hull");
       pod(side*.94,2.23,-.68,-.11,3,2);
@@ -193,14 +374,18 @@ function drawConceptEquipment(mesh,spec,lod,checkpoint,rig) {
     }
     checkpoint("weapon");
   } else if (profile === "cerberus") {
-    box(0,1.38,-.29,2.25,.29,2.31,rib);
+    box(0,1.36,-.54,2.31,.34,2.73,rib,.90,MATERIAL.castArmor);
     for (const side of [-1,1]) {
-      tube([side*.66,1.61,-.93],[side*.66,2.30,-.38],.19,.162,dark,8);
+      tube([side*.68,1.63,-1.35],[side*.68,2.31,-.69],.215,.193,dark,8);
+      tube([side*.48,1.59,.30],[side*.64,2.13,-.37],.092,.083,steel,8);
     }
-    box(0,1.50,1.29,.75,.28,.67,rib);
-    box(0,1.66,1.606,.36,.071,.052,glass,1,MATERIAL.glow);
+    box(0,1.36,1.61,1.61,.29,1.32,rib,.79,MATERIAL.castArmor);
+    box(0,1.58,1.65,1.36,.42,.90,steel,.77,MATERIAL.castArmor);
+    box(0,1.69,2.10,.92,.19,.056,[.115,.242,.30],.87,MATERIAL.optics);
+    for (const side of [-1,1]) box(side*.51,1.70,2.14,.22,.067,.031,glass,1,MATERIAL.glow);
+    if (lod===0) for (const x of [-.30,0,.30]) box(x,1.70,2.136,.035,.15,.033,dark,.94);
     checkpoint("turret");
-    for (const side of [-1,1]) pod(side*.64,2.19,-.15,-.36-detail*.16,4,3,side===-1);
+    for (const side of [-1,1]) pod(side*.71,2.17,-.44,-.39-detail*.12,4,3,side===-1);
     checkpoint("weapon");
   } else if (profile === "vigilant") {
     for (const side of [-1,1]) {
@@ -213,14 +398,18 @@ function drawConceptEquipment(mesh,spec,lod,checkpoint,rig) {
       rig.restElevation=Math.atan2(.285,2.88);
     }
     checkpoint("weapon");
-    for (const side of [-1,1]) pod(side*.98,2.25,-.73,-.35,2,2);
+    for (const side of [-1,1]) pod(side*1.10,2.13,-.92,-.48,2,3);
+    box(0,2.46,-.93,.52,.17,.49,dark,.87,MATERIAL.castArmor);
     tube([0,2.49,-.93],[0,3.08,-.93],.167,.131,dark,12);
-    pitched(0,3.04,-.93,.19,() => {
-      box(0,0,0,1.48,.68,.19,rib,.83);
-      box(0,.064,.101,1.30,.514,.076,glass,.91);
+    pitched(0,3.04,-.93,.26,() => {
+      box(0,0,0,1.78,.73,.19,rib,.83,MATERIAL.castArmor);
+      box(0,.069,.104,1.59,.553,.076,[.14,.28,.31],.90,MATERIAL.optics);
+      if (lod<2) for (let i=0;i<9;i++) {
+        box((i-4)*.145,.142,.147,.014,.397,.015,[.215,.352,.393],1);
+      }
       for (const side of [-1,1]) {
-        box(side*.605,.092,.143,.040,.417,.023,glow,1,MATERIAL.glow);
-        box(0,.300+side*.249,.142,1.22,.024,.023,glow,1,MATERIAL.glow);
+        box(side*.735,.112,.145,.024,.446,.022,colorScale(glow,.74),1,MATERIAL.glow);
+        box(0,.341+side*.246,.143,1.39,.018,.020,colorScale(glow,.66),1,MATERIAL.glow);
       }
     });
   }
@@ -288,12 +477,23 @@ function vehicleScale(spec) {
   return [loadout.width,loadout.height,loadout.length].map((v,i) => v*proportions[i]*size[i]);
 }
 
-function drawVehicleTracks(mesh,tandem,lod,travel,checkpoint) {
-  const tank = {angle:0,groundY:0,track:travel};
+function vehicleTrackLayout(tandem,concept) {
+  if (!tandem) return [{center:0,geometry:concept ? CONCEPT_SINGLE : IS09_TRACK_GEOMETRY}];
+  if (concept) return CONCEPT_TANDEM;
+  return [-2.26,2.26].map(center => ({center,geometry:TANDEM_TRACK_GEOMETRY}));
+}
+
+function trackShoePitch(geometry) {
+  return (geometry.wheels.at(-1)*4+TAU*geometry.radius)/geometry.shoes;
+}
+
+function drawVehicleTracks(mesh,tandem,concept,lod,progress,checkpoint) {
+  const layout = vehicleTrackLayout(tandem,concept);
   for (const side of [-1,1]) {
     const x = side*1.235*IS09_HULL_SCALE[0];
-    for (const z of tandem ? [-2.26,2.26] : [0]) {
-      drawIS09Track(mesh,tank,[x,.012,z],side,lod,tandem ? TANDEM_TRACK_GEOMETRY : IS09_TRACK_GEOMETRY);
+    for (const {center,geometry} of layout) {
+      const tank = {angle:0,groundY:0,track:progress*trackShoePitch(geometry)};
+      drawIS09Track(mesh,tank,[x,.012,center],side,lod,geometry);
       checkpoint("hull");
     }
   }
@@ -319,7 +519,7 @@ function drawGeneratedVehicle(mesh,spec,lod = 0,rig) {
       checkpoint("hull");
     }
   } else if (!rig?.sharedTracks) {
-    drawVehicleTracks(mesh,tandem,lod,detail*7,checkpoint);
+    drawVehicleTracks(mesh,tandem,Boolean(concept),lod,detail*7,checkpoint);
   }
   const hullStart = mesh.length;
   const point = (x,y,z) => [x,y+.012,z];
@@ -331,8 +531,9 @@ function drawGeneratedVehicle(mesh,spec,lod = 0,rig) {
   scaleTankSection(mesh,hullStart,[0,.012,0],1,0,IS09_HULL_SCALE);
   checkpoint("hull");
   if (concept) {
-    drawConceptSkirts(mesh,spec,near);
+    drawConceptSkirts(mesh,spec,lod);
     checkpoint("hull");
+    drawConceptHullHardware(mesh,spec,lod,checkpoint);
   }
 
   if (conceptEquipment ? profile !== "cerberus" : role !== "engineer") {
@@ -366,7 +567,7 @@ function drawGeneratedVehicle(mesh,spec,lod = 0,rig) {
   mesh.localSurface(start,[0,0,0],[1,0,0],[0,1,0],[0,0,1]);
   for (let i=start;i<mesh.length;i+=VERTEX_SIZE) {
     const material = mesh.data[i+9];
-    if (material === MATERIAL.armor || material === MATERIAL.platedSteel || material === MATERIAL.checkerPlate) {
+    if (material === MATERIAL.armor || material === MATERIAL.platedSteel || material === MATERIAL.checkerPlate || material === MATERIAL.castArmor) {
       for (let channel=0;channel<3;channel++) mesh.data[i+3+channel] *= finish.armor[channel];
     } else if (material === MATERIAL.glow && mesh.data[i+3]>mesh.data[i+4]*2 && mesh.data[i+3]>mesh.data[i+5]*2) {
       const strength = mesh.data[i+3];
@@ -405,17 +606,17 @@ function enemyMesh(unit,lod) {
 const sharedEnemyTracks = new Map();
 
 function enemyTracks(unit,lod) {
-  const {tandem,scale} = unit.vehicle;
-  const geometry = tandem ? TANDEM_TRACK_GEOMETRY : IS09_TRACK_GEOMETRY;
-  const pitch = (geometry.wheels.at(-1)*4+TAU*geometry.radius)/geometry.shoes;
+  const {tandem,scale,concept} = unit.vehicle;
+  const {geometry} = vehicleTrackLayout(tandem,concept).at(-1);
+  const pitch = trackShoePitch(geometry);
   const phases = 6;
   const distance = (unit.track ?? 0)/scale[2]/pitch;
   const phase = lod===0 ? Math.floor((distance-Math.floor(distance))*phases) : 0;
-  const key = `${Number(tandem)}:${lod}:${phase}`;
+  const key = `${Number(tandem)}:${Number(Boolean(concept))}:${lod}:${phase}`;
   if (!sharedEnemyTracks.has(key)) {
     const mesh = new Mesh(), parts = [];
     let start = 0;
-    drawVehicleTracks(mesh,tandem,lod,pitch*phase/phases,() => {
+    drawVehicleTracks(mesh,tandem,Boolean(concept),lod,phase/phases,() => {
       parts.push({start,end:mesh.length});
       start = mesh.length;
     });

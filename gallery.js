@@ -20,7 +20,7 @@ function galleryScenery() {
     }
   }
   const catalogs = new Map();
-  return [...sources].map(([type,source]) => ({
+  const scenery = [...sources].map(([type,source]) => ({
     name:gallerySceneryNames[type] ?? BREAKABLES[type]?.[0] ?? type,
     capture() {
       if (!catalogs.has(source)) {
@@ -30,7 +30,11 @@ function galleryScenery() {
       }
       return catalogs.get(source).get(type);
     }
-  })).sort((a,b) => a.name.localeCompare(b.name,"pl"));
+  }));
+  for (const [i,[name,kind,habitat,size]] of floraExhibits.entries()) {
+    scenery.push({name,draw:mesh => drawFlora(mesh,{kind,habitat,size,x:0,y:0,z:0,seed:7643+i*356})});
+  }
+  return scenery.sort((a,b) => a.name.localeCompare(b.name,"pl"));
 }
 
 function galleryEntries() {
