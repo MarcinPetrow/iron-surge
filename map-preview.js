@@ -426,6 +426,7 @@ class MapPreview {
     renderer.right = [z,0,-x];
     renderer.up = cross(renderer.front,renderer.right);
     renderer.zoom = [MAP_PREVIEW_ZOOM/Math.max(this.canvas.clientWidth/this.canvas.clientHeight,.56),MAP_PREVIEW_ZOOM];
+    renderer.grassFocus = this.definition.city ? [this.focusX,this.focusZ] : null;
   }
 
   mapMoveOffsets() {

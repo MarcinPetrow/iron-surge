@@ -71,4 +71,4 @@ Przycisk **Północ u góry** ustawia podgląd 3D zgodnie z kierunkami podkładu
 
 Nowy import zachowuje wyspy i do 8192 punktów na obrys wody. O szczegółowości decydują również źródłowe kafle Overture i budżet geometrii wycinka. Brakujące szczegóły w starszym pliku można uzyskać przez ponowny import wycinka. [Dane wód Overture](https://docs.overturemaps.org/schema/reference/base/water/)
 
-Generator dodaje drzewa, krzewy i kwiaty na odsłoniętym terenie oraz latarnie i ławki przy części ulic. Rozmieszczenie jest powtarzalne dla tej samej mapy i seeda. Roślinność i wyposażenie ulic są generowaną scenerią.
+Generator dodaje drzewa, krzewy, kwiaty i kępy trawy na odsłoniętym terenie oraz latarnie i ławki przy części ulic. Podgląd 3D i rozgrywka rysują też pojedyncze źdźbła na pobliskim otwartym terenie. Rozmieszczenie jest powtarzalne dla tej samej mapy i seeda. Roślinność i wyposażenie ulic są generowaną scenerią.

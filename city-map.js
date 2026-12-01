@@ -399,8 +399,8 @@ function scatterCityDecoration(mission,surface,clearOf,solids,plantAt,streetAt) 
     if (!clear(x,z,padding) || nearby(x,z,tall ? 6.8 : 3.2) ||
         surface.normalAt(x,z,2)[1]<(tall ? .89 : .76)) continue;
     if (tall && [[2.3,0],[-2.3,0],[0,2.3],[0,-2.3]].some(([a,b]) => geography.wet(x+a,z+b))) continue;
-    const kind = tall ? (variant<.12 ? "birch" : "tree") : variant<.80 ? "shrub" : "flowers";
-    const size = kind==="flowers" ? .75+random()*.29 : tall ? 5.7+random()*3.5 : 1.2+random()*1.7;
+    const kind = tall ? (variant<.12 ? "birch" : "tree") : variant<.73 ? "shrub" : variant<.93 ? "grass" : "flowers";
+    const size = kind==="grass" || kind==="flowers" ? .66+random()*.42 : tall ? 5.7+random()*3.5 : 1.2+random()*1.7;
     claim(x,z);
     plantAt({x,z,y:surface.heightAt(x,z),kind,size,habitat:"meadow",seed:Math.floor(random()*0x80000000)});
   }

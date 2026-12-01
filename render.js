@@ -114,6 +114,7 @@ const LIGHTING_FRAGMENT = `
   uniform sampler2D shadowMap, grain, reflectionMap, surfaceDetail, leafMask;
   uniform float time, shadowTexel, shadowsEnabled, reflectionPass, reflectionsEnabled;
   uniform vec2 viewportSize;
+  uniform vec2 grassCenter;
   uniform float mirrorHeight;
   uniform float cityMap;
   uniform vec4 liquidBounds, dryRects[4];
@@ -690,7 +691,7 @@ const LIGHTING_FRAGMENT = `
     } else if (kind < 5.5) {
       color = lavaColor(p,max(0.0,-liquidDistance(p.xz)),depth);
     } else if (grassCarpet || grassBlade) {
-      float range = length(p.xz-eye.xz);
+      float range = length(p.xz-grassCenter);
       float end = grassBlade ? ${grassLod.near.fadeEnd.toFixed(1)} : ${grassLod.far.fadeEnd.toFixed(1)};
       float start = grassBlade ? ${grassLod.near.fadeStart.toFixed(1)} : ${grassLod.far.fadeStart.toFixed(1)};
       float fade = smoothstep(start,end,range);
@@ -1149,7 +1150,7 @@ class Renderer extends Camera {
     const high = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT)?.precision > 0;
     const precision = high ? "highp" : "mediump";
     this.scene = gpuProgram(gl, SCENE_VERTEX, LIGHTING_FRAGMENT, ["point", "color", "normal", "material","surfacePoint"],
-      [...CAMERA_UNIFORMS, ...LIGHT_UNIFORMS, "clipNear", "fog", "mist", "sunlight", "ambient", "shadowMap", "grain", "surfaceDetail", "leafMask",
+      [...CAMERA_UNIFORMS, ...LIGHT_UNIFORMS, "clipNear", "grassCenter", "fog", "mist", "sunlight", "ambient", "shadowMap", "grain", "surfaceDetail", "leafMask",
         "time", "windTime", "shadowTexel", "shadowsEnabled", "flashPosition", "flashColor",
         "reflectionPass", "reflectionsEnabled", "reflectionMap", "viewportSize", "mirrorHeight",
         "fixture[0]", "glowColor[0]", "headlamp", "lampDir", "liquidBounds", "dryRects[0]", "flood[0]","cityMap"], precision);
@@ -1544,8 +1545,9 @@ class Renderer extends Camera {
     this.focusLights(player);
     const movingCount = this.upload(this.dynamic,mesh,gl.DYNAMIC_DRAW);
     const effectsCount = this.upload(this.effects,effects,gl.DYNAMIC_DRAW);
+    const [grassX,grassZ] = this.grassFocus ?? [this.eye[0],this.eye[2]];
     for (const layer of this.grassLayers) {
-      if (layer.field.update(this.eye[0],this.eye[2])) {
+      if (layer.field.update(grassX,grassZ)) {
         gl.bindBuffer(gl.ARRAY_BUFFER,layer.buffer);
         gl.bufferData(gl.ARRAY_BUFFER,layer.field.vertices,gl.DYNAMIC_DRAW);
         layer.count = layer.field.count;
@@ -1648,6 +1650,8 @@ class Renderer extends Camera {
     for (const name of ["eye","right","up","front"]) gl.uniform3fv(uniforms[name],camera[name]);
     gl.uniform2fv(uniforms.zoom,this.zoom);
     gl.uniform1f(uniforms.clipNear,this.depthNear());
+    const [grassX,grassZ] = this.grassFocus ?? [camera.eye[0],camera.eye[2]];
+    gl.uniform2f(uniforms.grassCenter,grassX,grassZ);
     for (const name of ["fog","mist","sunlight","ambient"]) gl.uniform3fv(uniforms[name],mission[name]);
     this.lightUniforms(uniforms);
     gl.uniform1f(uniforms.time,time);
@@ -1687,7 +1691,7 @@ class Renderer extends Camera {
     this.draw(this.terrain,this.staticCount,scene.attributes,ranges);
     this.draw(this.dynamic,movingCount,scene.attributes);
     if (!mirrored) for (const {field,buffer,count} of this.grassLayers) {
-      this.draw(buffer,count,scene.attributes,field.visibleRanges(camera,planes),true);
+      this.draw(buffer,count,scene.attributes,field.visibleRanges(planes,[grassX,0,grassZ]),true);
     }
     this.draw(this.effects,effectsCount,scene.attributes);
   }

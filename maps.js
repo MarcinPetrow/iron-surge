@@ -555,13 +555,14 @@ class GrassCoverField {
     return true;
   }
 
-  visibleRanges(camera,planes) {
+  visibleRanges(planes,center) {
     const distance = this.lod.fadeEnd+.5;
-    return this.ranges.filter(range => terrainDistanceSquared(range,camera.eye)<distance**2 && boundsInPlanes(range,planes));
+    return this.ranges.filter(range => terrainDistanceSquared(range,center)<distance**2 && boundsInPlanes(range,planes));
   }
 
   makeTile(ix,iz,span) {
     const {mission,index,surface,solids,paths,near} = this;
+    const city = mission.cityGeography;
     const random = randomFrom(mapGenerationSeed(mission,Math.imul(ix+413,73856093)^Math.imul(iz+719,19349663)^Math.imul(index+1,83492791)));
     const world = missionRadius(mission), mesh = new Mesh(512);
     const {cells} = this.lod, step = span/cells;
@@ -569,17 +570,19 @@ class GrassCoverField {
       for (let column=0;column<cells;column++) {
         const x=ix*span+(column+random())*step, z=iz*span+(row+random())*step;
         if (Math.max(Math.abs(x),Math.abs(z))>world-1 || hazardAt(mission,x,z) ||
+          city?.roadBuffer(x,z,2.8) ||
           paths.some(([a,b,w,d]) => Math.abs(x-a)<w*.5+.60 && Math.abs(z-b)<d*.5+.60)) continue;
         const shore = mission.hazard ? liquidDistanceAt(mission,x,z) : Infinity;
         if (shore<(mission.lava ? 3 : .48)) continue;
         const cover = grassCoverAt(mission,index,x,z,surface.normalAt(x,z,1.4)[1],shore);
         const cluster = .94+.16*Math.sin(x*.89+z*.36)*Math.sin(z*.72-x*.48);
-        const density = mission.lava ? smoothMotion((cover-.24)/.65) : smoothMotion((cover-.16)/.54);
+        const density = city ? lerp(.20,.64,smoothMotion(cover)) :
+          mission.lava ? smoothMotion((cover-.24)/.65) : smoothMotion((cover-.16)/.54);
         if (random()>density*cluster ||
           nearbySolids(solids,x,z).some(({min,max}) => x>min[0]-.48 && x<max[0]+.48 && z>min[2]-.48 && z<max[2]+.48)) continue;
-        const habitat = index===2 ? "ash" : shore<37 || index===1 ? "marsh" : cover>.75 ? "meadow" : "dry";
+        const habitat = city ? "meadow" : index===2 ? "ash" : shore<37 || index===1 ? "marsh" : cover>.75 ? "meadow" : "dry";
         const patch = meadowGrowth(x,z);
-        const height = lerp(.24,habitat==="marsh" ? .67 : habitat==="ash" ? .43 : .55,patch);
+        const height = lerp(city ? .29 : .24,city ? .61 : habitat==="marsh" ? .67 : habitat==="ash" ? .43 : .55,patch);
         const young = floraPalettes[habitat].grass;
         const mature = [.47,.395,.171];
         const mix = smoothMotion((patch-.54)/.43)*.53;
@@ -1721,7 +1724,7 @@ function makeTerrain(mission,index,catalog,editorObjects) {
     const key = Math.floor(plant.x/plantTileSize)+"/"+Math.floor(plant.z/plantTileSize);
     const tile = plantTiles.get(key) ?? [];
     if (!plantTiles.has(key)) plantTiles.set(key,tile);
-    const levels = isUnderstory(plant.kind) ? 1 : 3;
+    const levels = isUnderstory(plant.kind) ? (mission.city && plant.kind==="grass" ? 2 : 1) : 3;
     for (let lod=0;lod<levels;lod++) {
       tile[lod] ??= new Mesh(512);
       drawFlora(tile[lod],plant,lod);
@@ -1763,11 +1766,9 @@ function makeTerrain(mission,index,catalog,editorObjects) {
     bounds.max[2] += .16;
     terrain.chunks.push({...bounds,ground:[empty,empty,empty],props:empty,details:empty,vegetation});
   }
-  if (!mission.city) {
-    const plantSolids = indexSolids(solids);
-    terrain.grassField = new GrassCoverField(mission,index,surface,plantSolids);
-    terrain.grassBlades = new GrassCoverField(mission,index,surface,plantSolids,true);
-  }
+  const plantSolids = indexSolids(solids);
+  terrain.grassField = new GrassCoverField(mission,index,surface,plantSolids);
+  terrain.grassBlades = new GrassCoverField(mission,index,surface,plantSolids,true);
   return terrain;
 }
 

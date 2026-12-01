@@ -115,6 +115,13 @@ vm.runInContext(`
 
   const mission = missionFromMapDefinition(reopened);
   const terrain = makeTerrain(mission,map.profile,null,{});
+  const meadow = terrain.grassBlades.makeTile(5,5,10);
+  assert.ok(meadow.count>0);
+  assert.equal(terrain.grassBlades.makeTile(7,0,10).count,0);
+  const grass = new DataView(meadow.vertices.buffer,meadow.vertices.byteOffset,meadow.vertices.byteLength);
+  assert.ok(Array.from({length:meadow.count},(_,i) => i*GRASS_VERTEX_BYTES).every(offset =>
+    grass.getUint8(offset+15) === MATERIAL.grassBlade &&
+    !mission.cityGeography.road(grass.getFloat32(offset,true),grass.getFloat32(offset+8,true))));
   assert.ok(terrain.chunks.some(({vegetation}) => vegetation?.some(vertices => vertices.length>0)));
   const decorate = () => {
     const plants = [], furniture = [];
