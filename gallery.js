@@ -342,8 +342,8 @@ class ModelGallery extends ModelPreview {
 
 }
 
-const launcherTabs = [get("campaign-tab"),get("gallery-tab"),get("generator-tab")];
-const launcherPanels = [get("campaign-panel"),get("gallery-panel"),get("generator-panel")];
+const launcherTabs = [get("campaign-tab"),get("gallery-tab"),get("generator-tab"),get("coop-tab"),get("editor-tab")];
+const launcherPanels = [get("campaign-panel"),get("gallery-panel"),get("generator-panel"),get("coop-panel"),get("editor-panel")];
 let modelGallery;
 
 function selectLauncherTab(index) {
@@ -358,6 +358,8 @@ function selectLauncherTab(index) {
     else modelGallery = new ModelGallery(launcherPanels[1]);
   } else if (index===2) {
     openVehicleGenerator(launcherPanels[2]);
+  } else if (launcherPanels[index] === get("editor-panel")) {
+    openMapEditor();
   }
 }
 

@@ -34,6 +34,28 @@ button:disabled { opacity: .5; cursor: default; }
 .launcher-tabs button { color: var(--muted); border: 0; border-bottom: 2px solid transparent; background: transparent; padding: 10px 17px; font: 700 12px var(--mono); }
 .launcher-tabs button:hover { color: var(--text); }
 .launcher-tabs [aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); background: #21151e; }
+.coop-panel { max-width: 640px; padding: clamp(18px, 4vw, 36px); border: 1px solid var(--edge); background: #141821; }
+.coop-panel h2 { margin: 0 0 10px; font-family: var(--display); }
+.coop-panel p { margin: 0 0 14px; color: var(--muted); line-height: 1.5; }
+.coop-panel .coop-mission, #coop-room-code { color: var(--text); font: 700 13px var(--mono); }
+#coop-room-code { margin-left: .55rem; letter-spacing: .12em; user-select: all; }
+.coop-connection { display: grid; gap: 6px; margin-bottom: 16px; max-width: 360px; color: var(--muted); font: 700 12px var(--mono); }
+.coop-connection select { width: 100%; min-height: 42px; padding: 8px; color: var(--text); border: 1px solid var(--edge); background: #0f131c; font: inherit; text-transform: none; }
+#coop-entry { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; }
+#coop-join { display: grid; gap: 6px; font: 700 12px var(--mono); color: var(--muted); }
+.coop-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.coop-panel button { min-height: 42px; }
+.coop-panel button:disabled { opacity: .48; cursor: default; }
+.coop-panel input { width: 10ch; min-height: 42px; padding: 8px; color: var(--text); border: 1px solid var(--edge); background: #0f131c; font: inherit; text-transform: uppercase; }
+.coop-signal { display: grid; gap: 7px; width: min(100%, 470px); font: 700 12px var(--mono); color: var(--muted); }
+.coop-signal textarea { width: 100%; padding: 8px; resize: vertical; color: var(--text); border: 1px solid var(--edge); background: #0f131c; font: inherit; }
+.coop-signal button { justify-self: start; }
+#coop-peer-exchange > * { margin-top: 12px; }
+#coop-peer-exchange .coop-actions:empty, #coop-peer-exchange #coop-peer-status:empty { margin: 0; }
+#coop-roster { padding-left: 1.35rem; line-height: 1.75; }
+#coop-panel #coop-status { margin: 0; }
+#coop-panel #coop-status:not(:empty) { margin-top: 16px; }
+.coop-panel .preview-help { margin-top: 14px; }
 .gallery-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 300px); gap: 12px; }
 .gallery-stage { position: relative; min-width: 0; height: clamp(380px, 52vw, 680px); border: 1px solid var(--edge); background: #171a23; }
 .preview-canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
@@ -190,3 +212,46 @@ kbd { display: inline-grid; place-items: center; color: #d6ddec; background: #1c
   #touch-controls button { pointer-events: auto; width: 40px; height: 40px; background: #221e17cf; border: 1px solid #a68c63; color: #ffe0ac; font-weight: bold; touch-action: none; margin: 1px; }
   #touch-controls button:active { background: #896034; }
 }
+
+.map-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-bottom: 12px; }
+.map-toolbar .primary { margin-left: auto; }
+.map-toolbar label, .map-sidebar label { display: grid; gap: 5px; color: var(--muted); font: 700 12px var(--mono); }
+.map-toolbar button { min-height: 38px; }
+.map-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 330px); align-items: start; gap: 12px; }
+.map-stage { min-width: 0; background: #111820; border: 1px solid var(--edge); }
+.map-stage-controls { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--edge); color: var(--muted); font: 12px var(--mono); }
+.map-layers { display: flex; flex-wrap: wrap; gap: 7px 14px; padding: 0 12px 10px; color: var(--muted); font: 12px var(--mono); }
+.map-object-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.map-object-actions:not(:has(button:not([hidden]))) { display: none; }
+.map-properties > .preview-help { grid-column: 1 / -1; }
+.map-fields select[multiple] option:checked { color: var(--text); background: #472631; }
+.map-sidebar, .map-fields { display: grid; gap: 10px; }
+.map-fields { background: #141821; border: 1px solid var(--edge); padding: 12px; }
+.map-toolbar select, .map-fields :is(input:not([type="checkbox"]),select) { width: 100%; padding: 7px 8px; color: var(--text); background: #0f131c; border: 1px solid var(--edge); font: 12px var(--mono); }
+.map-fields select:not([size]) { min-height: 34px; }
+#map-hazard-range, .map-properties { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.map-properties label:has(input[type="checkbox"]) { display: flex; align-items: center; }
+#map-status, #map-analysis-status { font: 12px var(--mono); color: var(--muted); }
+#map-issues, #map-warnings { margin: 10px 0; padding-left: 1.2em; color: #ffba97; font: 12px/1.6 var(--mono); }
+#map-issues:empty, #map-status:empty, #map-analysis-status:empty, #map-warnings:empty { display: none; }
+#map-issues .quiet, #map-warnings .quiet { margin: 2px 0; padding: 5px 8px; text-align: left; }
+#map-warnings { max-height: 9rem; overflow: auto; }
+@media (max-width: 760px) {
+  .map-layout { grid-template-columns: minmax(0, 1fr); }
+  .map-toolbar .primary { margin-left: 0; }
+}
+
+.map-preview-tools [aria-pressed="true"] { color: var(--text); border-color: var(--accent); background: #21151e; }
+.map-preview-viewport { position: relative; height: clamp(330px, 54vw, 660px); background: #141821; }
+#map-preview-canvas, #map-preview-labels { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+#map-preview-canvas { cursor: grab; touch-action: none; }
+#map-preview-canvas.placing { cursor: crosshair; }
+#map-preview-canvas:active { cursor: grabbing; }
+#map-preview-canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#map-preview-labels { pointer-events: none; }
+.map-preview-viewport .map-preview-updating { inset: 10px 10px auto auto; padding: 6px 9px; border: 1px solid var(--edge); font: 12px var(--mono); }
+.map-preview-tools { position: absolute; bottom: 10px; left: 10px; right: 10px; display: flex; flex-wrap: wrap; gap: 5px; }
+.map-preview-tools button { min-width: 39px; }
+.map-preview-options { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 10px 12px 4px; color: var(--muted); font: 12px var(--mono); }
+#map-preview-help { padding: 6px 12px 12px; }
+#map-preview-action { margin: 0 12px; color: #fff3c9; font: 12px var(--mono); }

@@ -6,16 +6,27 @@ Zakładka **Edytor map** pozwala rozpocząć od szablonu kampanii albo pustej ma
 
 Pierwsza wersja obejmuje obszary wysokości, drogi prostokątne, jeden pas wody lub lawy z mostami i wyspami, scenerię z katalogu, punkty startowe, przeciwników, skrzynki, cele i ewakuację. Parametry mgły, oświetlenia i roślinności pochodzą z wybranego profilu. Pędzel wysokości i dowolne kontury akwenów są kolejnym etapem.
 
+## Dostępna wersja robocza
+
+W menu **Edytor map** otwórz szablon kampanii lub pustą mapę. Kliknij znacznik w scenie 3D albo wybierz obiekt z listy. Przycisk **Umieść w scenie** pozwala dodać obiekt w punkcie wskazanym na terenie. Pozycję możesz zmienić przez przeciąganie lub wpisując współrzędne. **Eksportuj** zapisuje kopię `.ironmap.json`, a **Importuj** otwiera plik jako projekt roboczy. **Testuj mapę** uruchamia próbę z bieżącej definicji. Wynik próby nie zapisuje się w kampanii.
+
+Format pierwszej wersji przechowuje promień kwadratowej mapy w metrach, numer profilu wizualnego, seed, pas zagrożenia i listę obiektów z identyfikatorami. Kampanijne tory i stałe obiekty kaldery są przypisane do szablonu.
+
+Filtry warstw określają, które obiekty można zaznaczyć w scenie i na liście. Wiele obiektów możesz zaznaczyć klawiszem Shift, prostokątem w scenie lub z listy wielokrotnego wyboru. Przeciągnięcie jednego zaznaczonego obiektu przesuwa całą grupę. Jedno cofnięcie przywraca jej poprzednie położenie. Przycisk **Obróć o 90°** zmienia orientację prostokątnych dróg, wysp, wzniesień i kontenerów.
+
+**Scena 3D** pokazuje teren i modele z bieżącej definicji. Kamerę można obracać, przesuwać i przybliżać oraz skierować na zaznaczony obiekt. Nakładki pokazują wysokości w metrach, bryły kolizji oraz miejsca zajęte przez wodę lub lawę. Przesuwane modele podążają za kursorem w scenie. Powierzchnie dróg, przepraw, wysp i wzniesień dostają w trakcie gestu tymczasowy podgląd w nowym miejscu. Dokładna geometria terenu przelicza się po upuszczeniu. Po powrocie z próby kamera i zaznaczenie pozostają w edytorze.
+
+**Sprawdź przejazd** podaje osobno dla gąsienic i poduszkowca liczbę celów dostępnych z pozycji strzeleckiej oraz dostępność ewakuacji. Kliknięcie ostrzeżenia kieruje kamerę w odpowiednie miejsce. Po każdej zmianie mapy wyniki są czyszczone.
+
 ## Praca nad mapą
 
 | Widok | Działania |
 | --- | --- |
-| Rzut z góry | Przesuwanie, obracanie i skalowanie obiektów w zakresie obsługiwanym przez ich typ. Siatka w metrach, przyciąganie z możliwością wyłączenia, warstwy dróg, zagrożeń, scenerii i logiki misji. |
+| Scena 3D | Umieszczanie obiektów na terenie, zaznaczanie pojedynczych obiektów i grup oraz przesuwanie z opcjonalnym przyciąganiem co 5 m. Swobodna kamera, oświetlenie gry oraz nakładki wysokości, kolizji i stref zagrożeń. |
 | Właściwości | Wybór modelu z katalogu, wymiary, wariant lub seed, typ celu i profil przeciwnika. Pola współrzędnych do dokładnego pozycjonowania. |
-| Podgląd 3D | Swobodna kamera, oświetlenie gry oraz przełączane nakładki wysokości, kolizji i stref zagrożeń. |
 | Testuj mapę | Uruchomienie kopii roboczej w grze. Powrót zachowuje kamerę, zaznaczenie i historię edycji. |
 
-Przeciągnięcie grupy obiektów zapisuje jedną operację cofania. Podczas przeciągania podgląd pokazuje obrys. Po upuszczeniu aktualizuje geometrię. Lista błędów wskazuje problem na mapie po kliknięciu i pokazuje, które pozycje blokują test.
+Przeciągnięcie grupy obiektów zapisuje jedną operację cofania. Podczas przeciągania scena pokazuje model i jego obrys w nowym położeniu. Po upuszczeniu edytor zatwierdza zmianę i aktualizuje teren. Lista błędów wskazuje problem na mapie po kliknięciu i pokazuje, które pozycje blokują test.
 
 ## Format i integracja z grą
 
@@ -29,13 +40,13 @@ Projekt roboczy trafia do IndexedDB po zakończonych operacjach. Interfejs pokaz
 
 ## Walidacja mapy
 
-Test blokują brak startu, wymaganego celu lub ewakuacji, nieprawidłowe odwołania, podwójne identyfikatory i punkty startowe w przeszkodzie lub płynie. Walidator ostrzega o odciętym celu, zbyt wąskim przejeździe, stromym podjeździe i nakładających się budynkach. Próbna analiza tras uwzględnia szerokość i możliwości ruchu pojazdu, kolizje oraz osobne reguły dla gąsienic i poduszkowca. Ostrzeżenia o trasie wymagają potwierdzenia w rozgrywce, zwłaszcza gdy mapa obejmuje skoki.
+Test blokują brak startu, wymaganego celu lub ewakuacji, nieprawidłowe odwołania, podwójne identyfikatory i punkty startowe w przeszkodzie lub płynie. Walidator ostrzega o odciętym celu, zbyt wąskim przejeździe, stromym podjeździe i nakładających się budynkach. Próbna analiza tras próbuje ruchu na siatce z kolizjami kadłuba. Trasa gąsienicami omija płyn, poduszkowiec może przez niego przejechać. Analiza używa siatki próbek i nie symuluje skoków, walki ani pełnego manewrowania na zakrętach. Ostrzeżenia o trasie wymagają potwierdzenia w rozgrywce, zwłaszcza gdy mapa obejmuje skoki.
 
 ## Wdrożenie i odbiór
 
 1. Zdefiniować schemat, adapter czterech misji i testy zgodności terenu, kolizji oraz punktów misji.
-2. Dodać rzut 2D, edycję, cofanie, zapis, import i eksport. Otworzyć po restarcie przeglądarki projekt z zachowanymi obiektami i wynikami walidacji.
-3. Dodać podgląd 3D i test mapy. Potwierdzić przejazd gąsienicami po moście, przeprawę poduszkowcem i powrót z próby bez utraty zmian.
+2. Dodać edycję w scenie 3D, cofanie, zapis, import i eksport. Otworzyć po restarcie przeglądarki projekt z zachowanymi obiektami i wynikami walidacji.
+3. Dodać nakładki diagnostyczne i test mapy. Potwierdzić przejazd gąsienicami po moście, przeprawę poduszkowcem i powrót z próby bez utraty zmian.
 4. Zmierzyć responsywność edycji na mapie wielkości Pasa przemysłowego i sprawdzić granice fragmentów terenu podczas zmiany LOD.
 
 Wersja sieciowa używa dokładnie tego samego pliku i wersji generatora. Zasady potwierdzania zgodności wersji opisuje [projekt multiplayera](multiplayer.md).

@@ -1169,8 +1169,8 @@ class Renderer extends Camera {
       size += vertices.length;
       return range;
     };
-    this.staticTree = new TerrainQuadtree(terrain.chunks.map(({min,max,center,ground,props,details,vegetation}) => ({
-      min,max,center,ground:ground.map(pack),props:pack(props),details:pack(details),vegetation:vegetation?.map(pack)
+    this.staticTree = new TerrainQuadtree(terrain.chunks.map(({min,max,center,ground,props,details,vegetation,editorId}) => ({
+      min,max,center,editorId,ground:ground.map(pack),props:pack(props),details:pack(details),vegetation:vegetation?.map(pack)
     })));
     const vertices = new Float32Array(size);
     let offset = 0;
@@ -1221,6 +1221,7 @@ class Renderer extends Camera {
       else ranges.push({...range});
     };
     this.staticTree.visit(node => boundsInPlanes(node,planes), chunk => {
+      if (this.editorMoves?.has(chunk.editorId)) return;
       const distance = terrainDistanceSquared(chunk,eye);
       const level = distance < near ? 0 : distance < medium ? 1 : 2;
       append(chunk.ground[level]);
@@ -1413,7 +1414,12 @@ class Renderer extends Camera {
 
   focusLights(player) {
     const vehicle = player ?? {x:this.eye[0],z:this.eye[2]+8,angle:0};
-    const lights = this.fixtures.filter(light => !light.prop || light.prop.hp > 0).map(light => ({...light, distance: Math.hypot(vehicle.x-light.point[0],vehicle.z-light.point[2])}))
+    const movedLight = light => {
+      const offset = this.editorMoves?.get(light.editorId);
+      return offset ? {...light,point:light.point.map((value,i) => value+offset[i])} : light;
+    };
+    const lights = this.fixtures.filter(light => !light.prop || light.prop.hp > 0).map(movedLight)
+      .map(light => ({...light,distance:Math.hypot(vehicle.x-light.point[0],vehicle.z-light.point[2])}))
       .sort((a,b) => a.distance-b.distance).slice(0,4);
     this.lightPoints = lights.flatMap(light => light.point);
     this.lightColors = lights.flatMap(light => colorScale(light.color,1-clamp((light.distance-21)/23,0,1)));
@@ -1421,7 +1427,7 @@ class Renderer extends Camera {
       this.lightPoints.push(0,0,0);
       this.lightColors.push(0,0,0);
     }
-    const floods = this.floods.map(light => ({...light,range:Math.hypot(light.point[0]-this.eye[0],light.point[2]-this.eye[2])}))
+    const floods = this.floods.map(movedLight).map(light => ({...light,range:Math.hypot(light.point[0]-this.eye[0],light.point[2]-this.eye[2])}))
       .filter(light => light.range < 97).sort((a,b) => a.range-b.range).slice(0,3);
     this.floodData.fill(0);
     floods.forEach((light,i) => this.floodData.set([...light.point,light.strength*(1-clamp((light.range-61)/36,0,1))],i*4));

@@ -6,18 +6,26 @@
   <meta name="theme-color" content="#0b0e14">
   <title>Iron Surge — gra czołgowa 3D</title>
   <meta name="description" content="Cztery misje, jeden czołg. Gra akcji 3D w przeglądarce.">
-  <link rel="stylesheet" href="style.css?v=de681628c7fc">
-  <script defer src="world.js?v=fa7bf5152576"></script>
+  <link rel="stylesheet" href="style.css?v=e3a09fa9a1df">
+  <script defer src="world.js?v=3947559e6e2f"></script>
   <script defer src="spatial.js?v=ebe137febeff"></script>
-  <script defer src="maps.js?v=610764539557"></script>
+  <script id="map-script" data-sha256="4de1095fd1b89bf12fb744623a3f714f59019c1706daea5f5dd6c3ad3697bff6" defer src="maps.js?v=4de1095fd1b8"></script>
   <script defer src="particles.js?v=414c0de79c1b"></script>
-  <script defer src="render.js?v=351535c39ae6"></script>
+  <script defer src="render.js?v=9464305ec1b2"></script>
   <script defer src="audio.js?v=0b63b3890460"></script>
   <script defer src="combat.js?v=6e132bf99b42"></script>
   <script defer src="vehicle-model.js?v=9549e3c677e7"></script>
   <script defer src="wrecks.js?v=cc8ebf009836"></script>
-  <script defer src="game.js?v=3d83d510feee"></script>
-  <script defer src="gallery.js?v=99806141bb70"></script>
+  <script defer src="map-definition.js?v=401da567c595"></script>
+  <script defer src="simulation.js?v=7a59e03614cf"></script>
+  <script defer src="game.js?v=361599b40973"></script>
+  <script defer src="coop-state.js?v=c73cee720af4"></script>
+  <script defer src="coop-peer.js?v=736946d5c119"></script>
+  <script defer src="coop.js?v=aa8c351e3de7"></script>
+  <script defer src="gallery.js?v=90972ed3513b"></script>
+  <script defer src="map-preview.js?v=ecf6d4aee94e"></script>
+  <script defer src="map-analysis.js?v=b3e3189d0299"></script>
+  <script defer src="map-editor.js?v=350e71e1d5f6"></script>
   <script defer src="generator.js?v=24fa94da95c4"></script>
 </head>
 <body>
@@ -32,6 +40,8 @@
         <button id="campaign-tab" role="tab" aria-selected="true" aria-controls="campaign-panel" type="button">Kampania</button>
         <button id="gallery-tab" role="tab" aria-selected="false" aria-controls="gallery-panel" type="button" tabindex="-1">Modele 3D</button>
         <button id="generator-tab" role="tab" aria-selected="false" aria-controls="generator-panel" type="button" tabindex="-1">Generator pojazdów</button>
+        <button id="coop-tab" role="tab" aria-selected="false" aria-controls="coop-panel" type="button" tabindex="-1">Multiplayer</button>
+        <button id="editor-tab" role="tab" aria-selected="false" aria-controls="editor-panel" type="button" tabindex="-1">Edytor map</button>
       </nav>
       <div id="campaign-panel" role="tabpanel" aria-labelledby="campaign-tab">
       <section class="hero" aria-labelledby="title">
@@ -112,6 +122,137 @@
             <label>Oświetlenie misji<select id="generator-light"></select></label>
             <p id="generator-help" class="preview-help">Przeciągnij, aby obrócić model. Kółko i przyciski +/− zmieniają zbliżenie.</p>
           </form>
+        </div>
+      </section>
+      <section id="coop-panel" class="coop-panel" role="tabpanel" aria-labelledby="coop-tab" hidden>
+        <h2>Kooperacja</h2>
+        <p class="coop-mission">Strefa zalewu · 2–4 graczy</p>
+        <div class="coop-connection">
+          <label for="coop-mode">Połączenie</label>
+          <select id="coop-mode">
+            <option value="local">Karty tej samej przeglądarki</option>
+            <option value="peer">Przez internet · WebRTC</option>
+          </select>
+        </div>
+        <div id="coop-entry">
+          <button id="coop-create" class="primary" type="button">Utwórz pokój</button>
+          <form id="coop-join">
+            <label for="coop-code">Kod pokoju</label>
+            <div class="coop-actions">
+              <input id="coop-code" name="code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+              <button class="quiet" type="submit">Dołącz</button>
+            </div>
+          </form>
+          <form id="coop-peer-join" class="coop-signal" hidden>
+            <label for="coop-peer-offer">Zaproszenie od gospodarza</label>
+            <textarea id="coop-peer-offer" rows="3" maxlength="65536" required spellcheck="false"></textarea>
+            <button class="quiet" type="submit">Przygotuj odpowiedź</button>
+          </form>
+        </div>
+        <div id="coop-room" hidden>
+          <p>Kod pokoju <strong id="coop-room-code"></strong></p>
+          <ul id="coop-roster" aria-label="Gracze"></ul>
+          <div class="coop-actions">
+            <button id="coop-invite" class="quiet" type="button" hidden>Otwórz kartę gracza</button>
+            <button id="coop-ready" class="quiet" type="button">Gotowy</button>
+            <button id="coop-start" class="primary" type="button">Rozpocznij misję</button>
+            <button id="coop-leave" class="quiet" type="button">Opuść pokój</button>
+          </div>
+        </div>
+        <div id="coop-peer-exchange" hidden>
+          <div class="coop-actions">
+            <button id="coop-peer-new" class="quiet" type="button">Wygeneruj zaproszenie</button>
+            <button id="coop-peer-cancel" class="quiet" type="button" hidden>Anuluj zaproszenie</button>
+          </div>
+          <div id="coop-peer-share" class="coop-signal" hidden>
+            <label id="coop-peer-label" for="coop-peer-output"></label>
+            <textarea id="coop-peer-output" rows="3" readonly spellcheck="false"></textarea>
+            <button id="coop-peer-copy" class="quiet" type="button">Kopiuj tekst</button>
+          </div>
+          <form id="coop-peer-accept" class="coop-signal" hidden>
+            <label for="coop-peer-answer">Odpowiedź od gracza</label>
+            <textarea id="coop-peer-answer" rows="3" maxlength="65536" required spellcheck="false"></textarea>
+            <button class="quiet" type="submit">Połącz gracza</button>
+          </form>
+          <p id="coop-peer-status" role="status" aria-live="polite"></p>
+        </div>
+        <p id="coop-status" role="status" aria-live="polite"></p>
+        <p id="coop-file-help" class="preview-help" hidden>Przy otwarciu z pliku użyj przycisku „Otwórz kartę gracza”, aby dołączyć bez lokalnego serwera.</p>
+      </section>
+      <section id="editor-panel" role="tabpanel" aria-labelledby="editor-tab" hidden>
+        <div class="map-toolbar">
+          <label>Szablon<select id="map-template"></select></label>
+          <button id="map-new" type="button" class="quiet">Otwórz szablon</button>
+          <button id="map-undo" type="button" class="quiet">Cofnij</button>
+          <button id="map-import" type="button" class="quiet">Importuj</button>
+          <input id="map-file" type="file" accept=".json,application/json" hidden>
+          <button id="map-export" type="button" class="quiet">Eksportuj</button>
+          <button id="map-analyze" type="button" class="quiet">Sprawdź przejazd</button>
+          <button id="map-test" type="button" class="primary">Testuj mapę</button>
+        </div>
+        <p id="map-status" role="status"></p>
+        <ul id="map-issues" aria-label="Błędy mapy"></ul>
+        <p id="map-analysis-status" role="status"></p>
+        <ul id="map-warnings" aria-label="Ostrzeżenia o przejeździe"></ul>
+        <div class="map-layout">
+          <section id="map-preview" class="map-stage" aria-label="Scena edytora map 3D">
+            <div class="map-preview-viewport">
+              <canvas id="map-preview-canvas" tabindex="0" aria-label="Scena edytora map 3D" aria-describedby="map-preview-help"></canvas>
+              <canvas id="map-preview-labels" aria-hidden="true"></canvas>
+              <p id="map-preview-status" class="preview-status" role="status" hidden></p>
+              <div class="map-preview-tools">
+                <button id="map-preview-out" class="quiet" type="button" aria-label="Oddal widok">−</button>
+                <button id="map-preview-in" class="quiet" type="button" aria-label="Przybliż widok">+</button>
+                <button id="map-preview-pan" class="quiet" type="button" aria-pressed="false">Przesuwanie kamery</button>
+                <button id="map-preview-focus" class="quiet" type="button">Pokaż zaznaczenie</button>
+                <button id="map-preview-reset" class="quiet" type="button">Widok startowy</button>
+              </div>
+            </div>
+            <div class="map-preview-options" role="group" aria-label="Nakładki">
+              <label><input id="map-preview-height" type="checkbox"> Wysokości</label>
+              <label><input id="map-preview-collision" type="checkbox"> Kolizje</label>
+              <label><input id="map-preview-hazard" type="checkbox"> Zagrożenia</label>
+            </div>
+            <div class="map-stage-controls">
+              <label><input id="map-snap" type="checkbox" checked> Przyciągaj co 5 m</label>
+              <label><input id="map-area-select" type="checkbox"> Zaznaczanie obszarem</label>
+            </div>
+            <div class="map-layers" role="group" aria-label="Warstwy zaznaczania">
+              <label><input id="map-layer-heights" type="checkbox" checked> Wzniesienia</label>
+              <label><input id="map-layer-roads" type="checkbox" checked> Drogi</label>
+              <label><input id="map-layer-hazards" type="checkbox" checked> Przeprawy</label>
+              <label><input id="map-layer-scenery" type="checkbox" checked> Sceneria</label>
+              <label><input id="map-layer-mission" type="checkbox" checked> Logika misji</label>
+            </div>
+            <p id="map-preview-action" role="status"></p>
+            <p id="map-preview-help" class="preview-help">Kliknij znacznik, aby zaznaczyć obiekt, lub przeciągnij go, aby przesunąć zaznaczenie. Użyj Shift i kliknięcia, aby zaznaczyć kilka obiektów. Przeciągnięcie tła obraca kamerę, a kółko zmienia zbliżenie. WASD przesuwa kamerę.</p>
+          </section>
+          <div class="map-sidebar">
+            <div class="map-fields">
+              <label>Tytuł<input id="map-title" maxlength="80"></label>
+              <label>Profil<select id="map-profile"></select></label>
+              <label>Promień mapy (m)<input id="map-radius" type="number" min="60" max="1250" step="any"></label>
+              <label>Seed<input id="map-seed" type="number" min="0" max="4294967295"></label>
+              <label>Pas zagrożenia<select id="map-hazard"><option value="">Brak</option><option value="water">Woda</option><option value="lava">Lawa</option></select></label>
+              <div id="map-hazard-range" hidden>
+                <label>Południe Z (m)<input id="map-hazard-south" type="number" step="any"></label>
+                <label>Północ Z (m)<input id="map-hazard-north" type="number" step="any"></label>
+              </div>
+            </div>
+            <div class="map-fields">
+              <label>Nowy obiekt<select id="map-kind"></select></label>
+              <div class="map-object-actions">
+                <button id="map-place" class="quiet" type="button">Umieść w scenie</button>
+                <button id="map-add" class="quiet" type="button">Dodaj w domyślnej pozycji</button>
+              </div>
+              <label>Obiekty<select id="map-objects" size="6" multiple></select></label>
+              <div id="map-properties" class="map-properties"></div>
+              <div class="map-object-actions">
+                <button id="map-rotate" class="quiet" type="button" hidden>Obróć o 90°</button>
+                <button id="map-remove" class="quiet" type="button" hidden>Usuń zaznaczony obiekt</button>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
     </main>

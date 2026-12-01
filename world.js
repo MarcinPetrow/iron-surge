@@ -1282,7 +1282,7 @@ class Camera {
     if (!this.destructibles.length) return;
     const planes = cameraPlanes(this,215);
     for (const prop of this.destructibles) {
-      if (prop.hp <= 0) continue;
+      if (prop.hp <= 0 || this.editorMoves?.has(prop.editorId)) continue;
       const shadowCaster = this.hasShadows && terrainDistanceSquared(prop,this.eye) < 80**2;
       if (shadowCaster || boundsInPlanes(prop,planes)) mesh.append(prop.vertices);
     }
@@ -1398,6 +1398,7 @@ class CanvasRenderer extends Camera {
     const staticVertices = [];
     const planes = cameraPlanes(this,290);
     this.terrain.visit(node => boundsInPlanes(node,planes),chunk => {
+      if (this.editorMoves?.has(chunk.editorId)) return;
       const distance = terrainDistanceSquared(chunk,eye);
       const level = distance < 43**2 ? 0 : distance < 104**2 ? 1 : 2;
       staticVertices.push(chunk.ground[level],chunk.props);

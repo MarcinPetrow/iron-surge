@@ -45,6 +45,8 @@ let fpsStarted = null;
 let fpsFrames = 0;
 let raf;
 let afterDialog;
+let coopRoom;
+let activeCoop;
 
 function soundBlocked(source) {
   const eye = sound.ear;
@@ -75,7 +77,7 @@ function updateVehicleAudio() {
   sound.vehicles([player,...nearEnemies].map(unit => {
     const position = [unit.x,tankRideHeight(unit,session.time)+.62,unit.z];
     return {id:unit,position,speed:unit === player ? Math.abs(player.speed) : unit.lastSpeed ?? 0,hover:unit.hover,
-      air:unit.jump?.stage === "air",wet:inHazard(unit.x,unit.z),occluded:unit !== player && soundBlocked(position)};
+      air:unit.jump?.stage === "air",wet:session.inHazard(unit.x,unit.z),occluded:unit !== player && soundBlocked(position)};
   }));
 }
 
@@ -126,34 +128,30 @@ function resetInput() {
 }
 
 function startMission(index) {
-  selected = index;
+  coopRoom?.close();
+  if (prepareMission(index)) beginMission();
+  else {
+    get("launcher").hidden = true;
+    get("game").hidden = false;
+    openDialog("error", "BŁĄD GRAFIKI", "Grafika niedostępna", "Przeglądarka nie udostępniła trybu graficznego potrzebnego do uruchomienia gry.", "SPRÓBUJ PONOWNIE", () => startMission(index));
+  }
+}
+
+function prepareMission(index,room,{mission = missions[index],mapTest = false} = {}) {
+  if (!mapTest) selected = index;
   cancelAnimationFrame(raf);
   resetInput();
-  const mission = missions[index];
-  const player = {x: mission.start[0], z: mission.start[1], angle: 0, aim: 0, hp: 100, speed: 0, hover: false,
-    sinkDepth:0, weapon: 0, ammo: 8, cooldown: 0, jump: {stage:"ground",time:0,height:0,vy:0,vx:0,vz:0}};
-  session = {
-    mission, player, time: 0, cameraAngle: 0, cameraPitch: .256, cameraLift: 0, fullMap: false, lookAngle: 0, lookPitch: .256, cockpit: false, kills: 0, damage: 0,
-    targets: mission.targets.map(([x, z], i) => {
-      const core = mission.lava && i === mission.targets.length-1;
-      const hp = core ? 150 : 88;
-      return {x, z, hp, maxHp: hp, core, type: mission.targetType ?? index};
-    }),
-    enemies: mission.enemies.map(([x,z,type],i) => {
-      const profile = ENEMY_TYPES[type];
-      const vehicle = enemyVehicleSpec(type,`${index}:${type}:${x}:${z}:${i}`,profile);
-      return {x,z,profile,weapon:profile.weapon,hover:profile.hover,angle:Math.PI,aim:Math.PI,
-        hp:profile.hp*4,cooldown:.9+(i%5)*.31,weave:i%2 ? 1 : -1,vehicle};
-    }),
-    supplies: mission.supplies.map(([x,z]) => ({x, z, used: false})),
-    exit: {x: mission.exit[0], z: mission.exit[1]},
-    shots: [], beams: [], wrecks: new Wreckage(), particles: new ParticleSystem(mission), mesh: new Mesh(), effects: new Mesh(), focus: null, hint: mission.hint, hintExpires: 6
-  };
-  get("launcher").hidden = true;
-  get("game").hidden = false;
-  get("overlay").hidden = true;
+  session = new MissionSimulation(index,{mission,playerCount:room?.members.length ?? 1,
+    onEffect:room ? presentCoopEffect : presentEffect});
+  session.mapTest = mapTest;
+  get("menu").textContent = mapTest ? "WRÓĆ DO EDYTORA" : "WRÓĆ DO MENU";
+  Object.assign(session, {
+    cameraAngle: 0, cameraPitch: .256, cameraLift: 0, fullMap: false, lookAngle: 0, lookPitch: .256, cockpit: false,
+    wrecks: new Wreckage(), particles: new ParticleSystem(mission), mesh: new Mesh(), effects: new Mesh(), focus: null
+  });
   get("radar").classList.toggle("expanded",false);
   get("hud-mission").textContent = mission.name;
+  get("pause").querySelector("span").textContent = room ? "MECZ" : "PAUZA";
   try {
     if (!renderer) {
       const gl = canvas.getContext("webgl", {alpha: true, antialias: true});
@@ -161,20 +159,40 @@ function startMission(index) {
     }
     renderer.prepare(mission,index);
     session.particles.floor = renderer.surface;
-    for (const entity of [...session.targets,...session.supplies,session.exit]) {
-      entity.groundY = renderer.surface.heightAt(entity.x,entity.z);
-    }
-    updateRide(player,1);
-    for (const unit of session.enemies) updateRide(unit,1);
-    updateCamera(1);
+    session.setTerrain(renderer);
+    return true;
   } catch (error) {
     console.error(error);
-    openDialog("error", "BŁĄD GRAFIKI", "Grafika niedostępna", "Przeglądarka nie udostępniła trybu graficznego potrzebnego do uruchomienia gry.", "SPRÓBUJ PONOWNIE", () => startMission(index));
-    return;
+    return false;
   }
+}
+
+function startMapTest(definition) {
+  const issues = mapTestIssues(definition);
+  if (issues.length) return issues;
+  const mission = missionFromMapDefinition(definition);
+  coopRoom?.close();
+  if (!prepareMission(definition.profile,null,{mission,mapTest:true})) {
+    session.mapTest = false;
+    return [{message:"Nie udało się przygotować grafiki mapy."}];
+  }
+  const {player} = session;
+  if (session.playerHullBlocked(player.x,player.groundY+.08,player.z,player.angle)) {
+    session.mapTest = false;
+    return [{message:"Punkt startowy znajduje się w przeszkodzie.",id:definition.objects.find(object => object.kind === "start").id}];
+  }
+  beginMission();
+  return [];
+}
+
+function beginMission() {
+  get("launcher").hidden = true;
+  get("game").hidden = false;
+  get("overlay").hidden = true;
+  updateCamera(1);
   state = "playing";
   canvas.focus();
-  sound.setScene("playing",index);
+  sound.setScene("playing",session.mission.terrainProfile ?? selected);
   sound.unlock();
   previousTime = performance.now();
   resetFps();
@@ -182,6 +200,11 @@ function startMission(index) {
 }
 
 function showMenu() {
+  const mapTest = session?.mapTest;
+  if (mapTest) session.mapTest = false;
+  const match = activeCoop;
+  activeCoop = null;
+  match?.room.close();
   state = "menu";
   sound.setScene("menu",selected);
   cancelAnimationFrame(raf);
@@ -190,14 +213,15 @@ function showMenu() {
   get("overlay").hidden = true;
   get("launcher").hidden = false;
   updateMenu();
-  get("launch").focus();
+  if (mapTest) openMapEditor();
+  get(mapTest ? "map-test" : match ? "coop-create" : "launch").focus();
 }
 
 function openDialog(kind, kicker, title, description, action, onAction) {
   state = kind;
   sound.setScene(kind,selected);
   if (document.pointerLockElement === canvas) document.exitPointerLock();
-  resetInput();
+  clearMatchInput();
   get("dialog-kicker").textContent = kicker;
   get("dialog-title").textContent = title;
   get("dialog-info").textContent = description;
@@ -210,12 +234,17 @@ function openDialog(kind, kicker, title, description, action, onAction) {
 function pause() {
   if (state !== "playing") return;
   cancelAnimationFrame(raf);
+  if (activeCoop) {
+    openDialog("paused","MULTIPLAYER","Menu meczu","Mecz trwa dalej. Możesz wrócić do gry lub opuścić pokój.",
+      "WRÓĆ DO MECZU",resume);
+    return;
+  }
   openDialog("paused", `SEKTOR 0${selected + 1}`, "Pauza", "Wznów misję, aby wrócić na pole walki.", "WZNÓW MISJĘ", resume);
 }
 
 function resume() {
   state = "playing";
-  sound.setScene("playing",selected);
+  sound.setScene("playing",session.mission.terrainProfile ?? selected);
   sound.unlock();
   previousTime = performance.now();
   resetFps();
@@ -225,6 +254,11 @@ function resume() {
 }
 
 function endMission(success) {
+  if (session.mapTest) {
+    openDialog(success ? "success" : "failure","TEST MAPY",success ? "Misja wykonana" : "Misja nieudana",
+      success ? "Wykonano cele mapy roboczej." : "Pojazd został utracony podczas próby.","WRÓĆ DO EDYTORA",showMenu);
+    return;
+  }
   if (success) {
     completed.add(selected);
     save("iron-surge-completed", [...completed]);
@@ -244,484 +278,14 @@ function endMission(success) {
   }
 }
 
-function hint(text, length = 2.4) {
-  session.hint = text;
-  session.hintExpires = session.time + length;
-}
-
-function inHazard(x,z) {
-  return hazardAt(session.mission,x,z);
-}
-
-function blocked(x,z,pad = 0,y = 1) {
-  return nearbySolids(renderer.solidIndex,x,z).some(({min,max,prop}) => (!prop || prop.hp > 0) && x > min[0]-pad && x < max[0]+pad &&
-    z > min[2]-pad && z < max[2]+pad && y > min[1]-.08 && y < max[1]);
-}
-
-function playerHullBlocked(x,y,z,angle) {
-  const [sin,cos] = forward(angle);
-  const [width,,length] = IS09_HULL_SCALE;
-  const halfWidth = 1.61*width, halfLength = 1.82*length;
-  const cx = Math.abs(cos), sz = Math.abs(sin);
-  const extentX = cx*halfWidth+sz*halfLength;
-  const extentZ = sz*halfWidth+cx*halfLength;
-  const solids = solidsOnPath(renderer.solidIndex,[x-extentX,y,z-extentZ],[2*extentX,0,2*extentZ],1);
-  for (const {min,max} of solids) {
-    if (y < min[1]-.08 || y >= max[1]) continue;
-    const a = (max[0]-min[0])*.5, b = (max[2]-min[2])*.5;
-    const dx = min[0]+a-x, dz = min[2]+b-z;
-    if (Math.abs(dx) < extentX+a && Math.abs(dz) < extentZ+b &&
-        Math.abs(dx*cos-dz*sin) < halfWidth+a*cx+b*sz &&
-        Math.abs(dx*sin+dz*cos) < halfLength+a*sz+b*cx) return true;
-  }
-  return false;
-}
-
-function move(unit, dx, dz, isPlayer) {
-  const edge = missionRadius(session.mission)-3;
-  const collide = (x, z) => {
-    if (Math.abs(x) > edge || Math.abs(z) > edge) return true;
-    const floor = renderer.surface.heightAt(x,z);
-    const air = isPlayer && unit.jump.stage === "air";
-    const altitude = air ? unit.jump.altitude : floor;
-    if (air && floor > altitude+.25) return true;
-    if (isPlayer ? playerHullBlocked(x,altitude+.08,z,unit.angle) : blocked(x,z,1.24,altitude+.08)) return true;
-    if (!isPlayer && !unit.hover && inHazard(x,z) && !inHazard(unit.x,unit.z)) return true;
-    const targets = session.targets.some(target => target.hp > 0 && near({x, z}, target, 2.63));
-    if (targets) return true;
-    if (isPlayer) return session.enemies.some(enemy => enemy.hp > 0 && near({x, z}, enemy, 2.48));
-    return near({x, z}, session.player, 2.55) || session.enemies.some(enemy => enemy !== unit && enemy.hp > 0 && near({x,z}, enemy, 2.10));
-  };
-  const x = unit.x, z = unit.z;
-  if (!collide(unit.x + dx, unit.z)) unit.x += dx;
-  if (!collide(unit.x, unit.z + dz)) unit.z += dz;
-  return Math.hypot(x - unit.x, z - unit.z);
-}
-
-function shoot(unit, enemy = false) {
-  if (!enemy && unit.sinkDepth>1.46) return;
-  const weapon = WEAPONS[unit.weapon];
-  if (!enemy && unit.ammo < weapon.cost) {
-    unit.weapon = 0;
-    hint("Brak ładunków. Przełączono na działo.");
-    return;
-  }
-  if (!enemy) unit.ammo -= weapon.cost;
-  const side = unit.nextBarrel ?? -1;
-  const direction = gunDirection(unit);
-  const firing = enemy ? enemyFiringPose(unit,session.time) : null;
-  const base = firing?.base ?? is09GunBase(unit,session.time,side);
-  const gunLength = firing?.length ?? PLAYER_GUN_LENGTH;
-  const muzzle = firing?.muzzle ?? base.map((v,i) => v+direction[i]*gunLength);
-  const {profile} = unit;
-  const color = enemy && unit.weapon === 0 ? [1,.29,.16] : weapon.color;
-  const velocity = enemy && unit.weapon === 0 ? 34 : weapon.speed;
-  const range = enemy ? Math.min(weapon.range,profile.range+(weapon.pierce ? 0 : 16)) : weapon.range;
-  const power = enemy ? profile.damage : weapon.damage;
-  unit.lastShot = session.time;
-  if (!enemy) {
-    unit.lastBarrel = side;
-    unit.nextBarrel = -side;
-  }
-  unit.cooldown = enemy ? profile.reload : weapon.reload;
-  const energized = weapon.effect !== "shot" && weapon.effect !== "grenade";
-  session.particles.muzzle(muzzle,direction,color,energized,enemy);
-  play(weapon.effect,muzzle);
-  if (weapon.pierce) {
-    fireBeam({weapon,bearing:direction,color,power,enemy},base,muzzle,range);
-    return;
-  }
-  const [x,y,z] = muzzle;
-  const shot = {x,y,z,bearing:direction,velocity,enemy,weapon,color,power,life:range/velocity,nextTrail:0};
-  if (weapon.gravity) shot.motion = direction.map(value => value*velocity);
-  const close = traceShot(base,direction,gunLength,enemy);
-  if (close) impact(shot,close);
-  else session.shots.push(shot);
-}
-
-function fireBeam(shot, base, muzzle, range) {
-  const {bearing,color,enemy,weapon} = shot;
-  const pierced = new Set();
-  let end = base.map((v,i) => v+bearing[i]*range);
-  for (let i=0;i<=weapon.pierce;i++) {
-    const hit = traceShot(base,bearing,range,enemy,pierced);
-    if (!hit) break;
-    impact(shot,hit);
-    if (!hit.unit || hit.structure || enemy || i === weapon.pierce) {
-      end = hit.point;
-      break;
-    }
-    pierced.add(hit.unit);
-    shot.power *= .74;
-  }
-  const start = dot(sub(end,muzzle),bearing) > 0 ? muzzle : base;
-  session.beams.push({start,end,color,expires:session.time+.24});
-}
-
-function chilled(unit) {
-  return session.time < (unit.chilledUntil ?? 0);
-}
-
-function hurtPlayer(amount) {
-  session.player.hp = Math.max(0, session.player.hp - amount);
-  if (session.damage < .18) play("damage");
-  session.damage = .46;
-}
-
 function entityLod(entity,eye,close,medium) {
   const {x,z,groundY = 0} = entity;
   const distance = (x-eye[0])**2+(groundY-eye[1])**2+(z-eye[2])**2;
   return distance < close**2 ? 0 : distance < medium**2 ? 1 : 2;
 }
 
-function damageUnit(unit, amount, isTarget, impactPoint) {
-  if (unit.hp <= 0) return;
-  unit.hp = Math.max(0,unit.hp-amount);
-  if (unit.hp > 0) return;
-  const height = isTarget ? unit.groundY ?? 0 : tankRideHeight(unit,session.time);
-  const blast = [unit.x,height+1.35,unit.z];
-  session.particles.explosion(blast,isTarget);
-  play("explosion",blast);
-  if (isTarget) {
-    const remaining = session.targets.filter(target => target.hp > 0).length;
-    hint(remaining ? `Cel zniszczony. Pozostało: ${remaining}.` : "Wszystkie cele zniszczone. Jedź do zielonej strefy ewakuacji.", 5);
-  } else {
-    session.wrecks.burst(unit,session.time,entityLod(unit,renderer.eye,23,65),impactPoint);
-    delete unit.vehicleMeshes;
-    session.kills++;
-    if (session.kills % 2 === 0) session.supplies.push({x:unit.x,z:unit.z,groundY:unit.groundY,used:false});
-  }
-}
-
-function rayBox(start, ray, min, max, range) {
-  let near = 0;
-  let far = range;
-  for (let i = 0; i < 3; i++) {
-    if (Math.abs(ray[i]) < 1e-6) {
-      if (start[i] < min[i] || start[i] > max[i]) return Infinity;
-      continue;
-    }
-    const a = (min[i] - start[i]) / ray[i];
-    const b = (max[i] - start[i]) / ray[i];
-    near = Math.max(near, Math.min(a,b));
-    far = Math.min(far, Math.max(a,b));
-    if (near > far) return Infinity;
-  }
-  return near;
-}
-
-function traceShot(start, ray, range, enemy = false, excluded) {
-  let best = range;
-  let contact = null;
-  const accept = (d, surface, normal, unit = null, structure = false, prop = null) => {
-    best = d;
-    contact = {point: start.map((value,i) => value + ray[i]*d),unit,structure,surface,normal,prop};
-  };
-  const box = (origin,direction,min,max,unit = null,structure = false,toWorld = v => v,prop = null) => {
-    const d = rayBox(origin,direction,min,max,best);
-    if (d > best) return;
-    const normal = [0,0,0];
-    let shortest = Infinity;
-    let axis = 1, side = 1;
-    for (let i=0;i<3;i++) {
-      const p = origin[i] + direction[i]*d;
-      const sign = direction[i] > 0 ? -1 : 1;
-      const gap = Math.abs(p - (sign < 0 ? min[i] : max[i]));
-      if (gap < shortest && Math.abs(direction[i]) > 1e-6) {
-        shortest = gap;
-        axis = i;
-        side = sign;
-      }
-    }
-    normal[axis] = side;
-    accept(d,unit ? "armor" : "metal",toWorld(normal),unit,structure,prop);
-  };
-  const floor = renderer.surface.hit(start,ray,range);
-  if (floor !== null) {
-    const x = start[0]+ray[0]*floor, z = start[2]+ray[2]*floor;
-    accept(floor,session.particles.surface(x,z),renderer.surface.normalAt(x,z));
-  }
-  for (const {min,max,prop} of solidsOnPath(renderer.solidIndex,start,ray,range)) {
-    box(start,ray,min,max,null,false,undefined,prop);
-  }
-  if (!enemy) {
-    for (const t of session.targets) {
-      if (t.hp <= 0 || excluded?.has(t)) continue;
-      const radius = t.core ? 1.62 : t.type === 0 ? 1.15 : 1.1;
-      const height = t.core ? 5.05 : t.type === 0 ? 4.51 : 3.41;
-      const base = t.groundY ?? 0;
-      box(start,ray,[t.x-2.25,base,t.z-2.25],[t.x+2.25,base+.28,t.z+2.25],t,true);
-      box(start,ray,[t.x-radius,base+.28,t.z-radius],[t.x+radius,base+height,t.z+radius],t,true);
-    }
-  }
-  for (const unit of enemy ? [session.player] : session.enemies) {
-    if (unit.hp <= 0 || excluded?.has(unit)) continue;
-    const basis = tankBasis(unit);
-    const translation = [unit.x,tankRideHeight(unit,session.time)+.55,unit.z];
-    const local = basis.map(axis => dot(sub(start,translation),axis));
-    local[1] += .55;
-    const direction = basis.map(axis => dot(ray,axis));
-    const toWorld = ([x,y,z]) => basis[0].map((v,i) => v*x+basis[1][i]*y+basis[2][i]*z);
-    if (enemy) {
-      const [width,height,length] = IS09_HULL_SCALE;
-      box(local,direction,[-1.65*width,0,-1.89*length],[1.65*width,.87*height,1.89*length],unit,false,toWorld);
-      box(local,direction,[-1.18*width,.60*height,-1.5*length],[1.18*width,1.01*height,1.43*length],unit,false,toWorld);
-
-      const yaw = unit.aim-unit.angle;
-      const cos = Math.cos(yaw), sin = Math.sin(yaw);
-      const turretLocal = ([x,y,z]) => [x*cos-z*sin,y,x*sin+z*cos];
-      const turretWorld = ([x,y,z]) => toWorld([x*cos+z*sin,y,-x*sin+z*cos]);
-      const [turretWidth,turretHeight,turretLength] = IS09_TURRET_SCALE;
-      const deck = IS09_TURRET_CENTER_HEIGHT;
-      box(turretLocal([local[0],local[1],local[2]-IS09_TURRET_OFFSET]),turretLocal(direction),
-        [-1.28*turretWidth,IS09_GUN_HEIGHT+(1.01-deck)*turretHeight,-1.18*turretLength],
-        [1.28*turretWidth,IS09_GUN_HEIGHT+(1.68-deck)*turretHeight,1.02*turretLength],unit,false,turretWorld);
-    } else if (unit.vehicle) {
-      const [w,h,l] = unit.vehicle.scale;
-      box(local,direction,[-1.94*w,unit.hover ? .13*h : 0,-4.24*l],[1.94*w,1.43*h,4.25*l],unit,false,toWorld);
-      const yaw = unit.aim-unit.angle, cos = Math.cos(yaw), sin = Math.sin(yaw);
-      const turn = ([x,y,z]) => [x*cos-z*sin,y,x*sin+z*cos];
-      const turnBack = ([x,y,z]) => toWorld([x*cos+z*sin,y,-x*sin+z*cos]);
-      const crown = unit.vehicle.profile === "cerberus" ? 2.92 : 2.47;
-      box(turn([local[0],local[1],local[2]-IS09_TURRET_OFFSET*l]),turn(direction),
-        [-1.27*w,1.40*h,-2.02*l],[1.27*w,crown*h,1.89*l],unit,false,turnBack);
-    } else {
-      box(local,direction,[-1.61,0,-1.83],[1.61,.95,1.83],unit,false,toWorld);
-      box(local,direction,[-.83,.9,-.85],[.83,1.66,.85],unit,false,toWorld);
-    }
-  }
-  return contact;
-}
-
-function applyWeaponDamage(shot, unit, structure, amount, point) {
-  if (unit.hp <= 0) return;
-  if (shot.weapon.chill && !structure) {
-    const duration = shot.weapon.chill*(shot.enemy ? .64 : 1);
-    unit.chilledUntil = Math.max(unit.chilledUntil ?? 0,session.time+duration);
-  }
-  if (shot.enemy) hurtPlayer(amount);
-  else damageUnit(unit,amount*(structure ? shot.weapon.structure ?? 1 : 1),structure,point);
-}
-
-function damageScenery(prop,amount) {
-  if (prop.hp <= 0) return;
-  prop.hp = Math.max(0,prop.hp-amount);
-  if (prop.hp > 0) return;
-  const blast = [prop.x,prop.groundY+.6+Math.min(3,prop.height*.3),prop.z];
-  session.wrecks.burstScenery(prop);
-  session.particles.explosion(blast,prop.height > 8);
-  play("explosion",blast);
-}
-
-function splashDamage(shot, hit) {
-  const {player,targets,enemies} = session;
-  const candidates = shot.enemy ? [player] : [...targets,...enemies];
-  const origin = hit.point.map((value,i) => value+hit.normal[i]*.18);
-  const blastAt = point => {
-    const offset = sub(point,origin);
-    const range = Math.hypot(...offset);
-    if (range >= shot.weapon.splash) return 0;
-    const direction = normalized(offset);
-    if (range > .22 && (renderer.surface.hit(origin,direction,range) !== null ||
-      [...solidsOnPath(renderer.solidIndex,origin,direction,range)].some(({min,max}) =>
-        rayBox(origin,direction,min,max,range) < range-.035))) return 0;
-    return shot.power*.78*(1-range/shot.weapon.splash);
-  };
-  for (const unit of candidates) {
-    if (unit === hit.unit || unit.hp <= 0) continue;
-    const structure = targets.includes(unit);
-    const height = structure ? (unit.groundY ?? 0)+1.25 : tankRideHeight(unit,session.time)+.7;
-    const amount = blastAt([unit.x,height,unit.z]);
-    if (amount > 0) applyWeaponDamage(shot,unit,structure,amount,origin);
-  }
-  for (const prop of renderer.destructibles) {
-    if (prop === hit.prop || prop.hp <= 0) continue;
-    const point = origin.map((value,i) => clamp(value,prop.min[i],prop.max[i]));
-    const amount = blastAt(point);
-    if (amount > 0) damageScenery(prop,amount);
-  }
-}
-
-function impact(shot, hit) {
-  const {weapon,bearing,color} = shot;
-  if (hit.unit) applyWeaponDamage(shot,hit.unit,hit.structure,shot.power,hit.point);
-  if (hit.prop) damageScenery(hit.prop,shot.power*(weapon.structure ?? 1));
-  if (weapon.splash) splashDamage(shot,hit);
-  session.particles.impact(hit.point,hit.normal,hit.surface,bearing,color,weapon.effect !== "shot" && !weapon.gravity);
-  session.particles.weaponImpact(weapon,hit.point,hit.normal);
-  play(weapon.gravity ? "grenade-impact" : weapon.splash ? "plasma-impact" : hit.surface,hit.point);
-}
-
-function updateShots(dt) {
-  const alive = [];
-  for (const shot of session.shots) {
-    const step = Math.min(dt,shot.life);
-    if (shot.motion) {
-      const movement = shot.motion.slice();
-      movement[1] -= shot.weapon.gravity*step*.5;
-      shot.bearing = normalized(movement);
-      shot.velocity = Math.hypot(...movement);
-      shot.motion[1] -= shot.weapon.gravity*step;
-    }
-    const travel = shot.velocity*step;
-    const hit = traceShot([shot.x,shot.y,shot.z],shot.bearing,travel,shot.enemy);
-    shot.life -= dt;
-    if (hit) {
-      impact(shot,hit);
-      continue;
-    }
-    const [x,y,z] = shot.bearing;
-    shot.x += x*travel;
-    shot.y += y*travel;
-    shot.z += z*travel;
-    const position = [shot.x,shot.y,shot.z];
-    if (shot.life <= 0) {
-      if (shot.motion) impact(shot,{point:position,normal:[0,1,0],surface:"armor"});
-      continue;
-    }
-    if (session.time >= shot.nextTrail) {
-      if (shot.weapon.effect === "plasma") {
-        session.particles.add("fire",position,[0,.25,0],.24,.43,shot.color,.68);
-        shot.nextTrail = session.time+.047;
-      } else if (shot.motion) {
-        session.particles.add("smoke",position,[x*.25,.33,z*.25],.11,.44,FX_SMOKE,.49);
-        shot.nextTrail = session.time+.066;
-      }
-    }
-    alive.push(shot);
-  }
-  session.shots = alive;
-  session.beams = session.beams.filter(beam => beam.expires > session.time);
-}
-
-function jumpFromTracks() {
-  const {player} = session;
-  if (player.hover || player.jump.stage !== "ground" || inHazard(player.x,player.z)) return;
-  player.jump.stage = "prepare";
-  player.jump.time = 0;
-}
-
-function updateRide(unit,dt) {
-  const surface = renderer.surface;
-  const {x,z,angle,hover,jump} = unit;
-  const [fx,fz] = forward(angle);
-  const longitudinal = unit===session.player ? 2.65 : 1.45;
-  const transverse = unit===session.player ? 1.40 : 1.09;
-  unit.groundY = surface.heightAt(x,z);
-  const fore = surface.heightAt(x+fx*longitudinal,z+fz*longitudinal)-surface.heightAt(x-fx*longitudinal,z-fz*longitudinal);
-  const side = surface.heightAt(x+fz*transverse,z-fx*transverse)-surface.heightAt(x-fz*transverse,z+fx*transverse);
-  const grip = jump?.stage === "air" ? 0 : hover ? .52 : 1;
-  const rate = Math.min(1,dt*(hover ? 7 : 15));
-  unit.groundPitch = lerp(unit.groundPitch ?? 0,-Math.atan(fore/(2*longitudinal))*grip,rate);
-  unit.groundRoll = lerp(unit.groundRoll ?? 0,Math.atan(side/(2*transverse))*grip,rate);
-}
-
-function touchDown(player) {
-  const jump = player.jump;
-  if (jump.stage !== "air") return;
-  jump.height = Math.max(0,jump.altitude-player.groundY);
-  if (jump.height > .0001 || jump.vy >= 0) return;
-  Object.assign(jump,{stage:"land",time:0,height:0,vy:0,vx:0,vz:0});
-  session.particles.trackThrust(player,true);
-  play("landing",[player.x,player.groundY+.28,player.z]);
-}
-
-function updateJump(player,dt) {
-  const jump = player.jump;
-  if (jump.stage === "ground") return;
-  if (jump.stage === "land") {
-    jump.time += dt;
-    if (jump.time >= JUMP_LAND) jump.stage = "ground";
-    return;
-  }
-  if (jump.stage === "prepare") {
-    jump.time += dt;
-    if (jump.time < JUMP_PREPARE) return;
-    if (inHazard(player.x,player.z)) {
-      jump.stage = "ground";
-      return;
-    }
-    dt = jump.time - JUMP_PREPARE;
-    const [dx,dz] = forward(player.angle);
-    Object.assign(jump,{stage:"air",time:0,height:0,altitude:player.groundY,vy:JUMP_LAUNCH,vx:dx*player.speed,vz:dz*player.speed});
-    session.particles.trackThrust(player,false);
-    play("takeoff",[player.x,player.groundY+.28,player.z]);
-  }
-  jump.time += dt;
-  jump.altitude += jump.vy*dt-JUMP_GRAVITY*dt*dt*.5;
-  jump.vy -= JUMP_GRAVITY*dt;
-  touchDown(player);
-}
-
-function updateSinking(player,dt) {
-  const {mission,particles} = session;
-  const water = !mission.lava && inHazard(player.x,player.z);
-  const sinking = water && !player.hover && player.jump.stage!=="air";
-  const depth = player.sinkDepth ?? 0;
-  if (!sinking) {
-    player.sinkDepth = water ? Math.max(0,depth-dt*3.35) : 0;
-    return;
-  }
-  if (depth===0) {
-    const contact = [player.x,-.075,player.z];
-    particles.splash(contact,[0,1,0],21,1.37);
-    play("water",contact);
-    hint("Czołg tonie. Włącz poduszkowiec klawiszem Q albo zawróć.",3.1);
-  }
-  const shore = -liquidDistanceAt(mission,player.x,player.z);
-  const target = .24+3.08*smoothMotion((shore-.10)/3.2);
-  player.sinkDepth = depth < target ? Math.min(target,depth+dt*(.91+depth*.37)) : Math.max(target,depth-dt*2.35);
-  player.groundPitch = lerp(player.groundPitch,Math.min(.22,player.sinkDepth*.084),Math.min(1,dt*7));
-  if (player.sinkDepth>=3.16) {
-    player.drowned = true;
-    player.hp = 0;
-  }
-}
-
 function cockpitView() {
-  return session.cockpit && !(session.player.sinkDepth>.12);
-}
-
-function updatePlayer(dt) {
-  const {player} = session;
-  const key = (...codes) => Number(codes.some(code => keys.has(code)));
-  const turn = key("KeyD", "ArrowRight") - key("KeyA", "ArrowLeft");
-  const drive = key("KeyW", "ArrowUp") - key("KeyS", "ArrowDown");
-  updateJump(player,dt);
-  const {jump} = player;
-  const airborne = jump.stage === "air";
-  const flooded = !airborne && inHazard(player.x,player.z) && !player.hover;
-  const mobility = chilled(player) ? .56 : 1;
-  let yaw = turn*dt*mobility*(player.hover ? 1.66 : airborne ? .95 : 2.12);
-  const ride = airborne ? jump.altitude : player.groundY;
-  if (yaw && playerHullBlocked(player.x,ride+.08,player.z,player.angle+yaw)) yaw = 0;
-  player.angle += yaw;
-  const [fx,fz] = forward(player.angle);
-  let vx = jump.vx, vz = jump.vz;
-  if (!airborne) {
-    const top = flooded ? lerp(3.2,1.03,clamp((player.sinkDepth ?? 0)/2.4,0,1)) : player.hover ? 24 : 17;
-    const grade = player.hover ? 1 : clamp(1+Math.sin(player.groundPitch)*drive*.72,.70,1.10);
-    const desired = drive*top*grade*mobility*(drive < 0 ? .64 : 1);
-    player.speed = lerp(player.speed,desired,Math.min(1,dt*(player.hover ? 3.25 : 6)));
-    vx = fx*player.speed;
-    vz = fz*player.speed;
-  }
-  const traveled = move(player,vx*dt,vz*dt,true);
-  updateRide(player,dt);
-  touchDown(player);
-  updateSinking(player,dt);
-  if (player.drowned) return;
-  if (jump.stage !== "air") {
-    player.track = (player.track ?? 0) + traveled*Math.sign(player.speed);
-    if (!player.hover) player.trackTurn = (player.trackTurn ?? 0)+yaw*1.235*IS09_HULL_SCALE[0];
-    session.particles.wake(player,traveled,player.speed,session.time);
-    if (!player.hover && inHazard(player.x,player.z) && session.mission.lava) hurtPlayer(11*dt);
-  }
-  updateCamera(dt);
-
-  updateAim();
-  player.cooldown = Math.max(0, player.cooldown - dt);
-  if (player.cooldown === 0 && (keys.has("KeyF") || pointer.firing)) shoot(player);
+  return session.cockpit && !(cameraPlayer().sinkDepth>.12) && (!activeCoop || session.player.hp > 0);
 }
 
 function look(dx, dy) {
@@ -734,137 +298,208 @@ function updateCamera(dt) {
   const response = Math.min(1, dt * 21);
   session.cameraAngle += angleDelta(session.lookAngle, session.cameraAngle) * response;
   session.cameraPitch = lerp(session.cameraPitch, session.lookPitch, response);
-  const {player} = session, cockpit = cockpitView();
+  const player = cameraPlayer(), cockpit = cockpitView();
   const lift = player.groundY+jumpChassis(player)-Math.min(.58,player.sinkDepth ?? 0);
   session.cameraLift = lerp(session.cameraLift,lift,Math.min(1,dt*13));
   renderer.camera(player, session.cameraAngle, cockpit, session.cameraPitch - (cockpit ? .155 : 0),
-    (x,y,z) => blocked(x,z,.28,y), cockpit ? lift+.66 : session.cameraLift);
+    (x,y,z) => session.blocked(x,z,.28,y), cockpit ? lift+.66 : session.cameraLift);
   sound.listener(renderer.eye,renderer.front,renderer.up);
 }
 
-function updateAim() {
-  const {player} = session;
+function updateAim(apply = true) {
+  const player = apply ? session.player : cameraPlayer();
   const ray = renderer.aimRay();
   const origin = renderer.eye;
-  const hit = traceShot(origin,ray,145);
+  const hit = session.traceShot(origin,ray,145);
   session.focus = hit?.unit ?? hit?.prop ?? null;
   const target = hit?.point ?? origin.map((value,i) => value + ray[i]*145);
   const delta = sub(target,gunPivot(player,session.time));
   const direction = dot(delta,ray) > .25 ? delta : ray;
   const horizontal = Math.hypot(direction[0],direction[2]);
-  player.aim = Math.atan2(direction[0],direction[2]);
-  const desired = aimElevation(direction[1],horizontal,WEAPONS[player.weapon],PLAYER_GUN_LENGTH);
-  player.elevation = clampIS09Depression(player,desired);
-  session.aimLimited = player.elevation>desired+1e-5;
+  const aim = Math.atan2(direction[0],direction[2]);
+  const weapon = activeCoop?.actions.weapon ?? player.weapon;
+  const desired = aimElevation(direction[1],horizontal,WEAPONS[weapon],PLAYER_GUN_LENGTH);
+  const elevation = clampIS09Depression({...player,aim},desired);
+  if (apply) Object.assign(player,{aim,elevation});
+  session.aimLimited = elevation>desired+1e-5;
   if (session.aimLimited) session.focus = null;
+  return {aim,elevation:desired};
 }
 
-function updateEnemies(dt) {
-  const {player,enemies,time} = session;
-  for (const unit of enemies) {
-    if (unit.hp <= 0) continue;
-    const {profile,weave} = unit;
-    const mobility = chilled(unit) ? .52 : 1;
-    unit.cooldown -= dt;
-    const range = distance(unit,player);
-    if (range > profile.range+16) {
-      unit.warning = null;
-      unit.lastSpeed = 0;
-      continue;
-    }
-    const at = Math.atan2(player.x-unit.x,player.z-unit.z);
-    const orbit = profile.tactic === "orbit" && range < profile.spacing+4;
-    const retreat = profile.tactic === "hold" && range < profile.spacing*.75;
-    const advance = range > profile.spacing+4 || profile.tactic === "rush" && range > profile.spacing;
-    const path = at+(orbit ? weave*Math.PI*.48 : retreat ? Math.PI : Math.sin(time+unit.x)*.15);
-    const speed = unit.warning || !(orbit || retreat || advance) ? 0 : profile.speed*mobility*(retreat ? .66 : 1);
-    if (!unit.warning) unit.angle += angleDelta(path,unit.angle)*Math.min(1,dt*5*mobility);
-    const [fx,fz] = forward(unit.angle);
-    const traveled = speed ? move(unit,fx*dt*speed,fz*dt*speed,false) : 0;
-    unit.lastSpeed = traveled/dt;
-    unit.track = (unit.track ?? 0)+traveled;
-    updateRide(unit,dt);
-    if (range < 40) session.particles.wake(unit,traveled,speed,time);
-
-    if (unit.warning) {
-      if (time >= unit.warning.firesAt) {
-        shoot(unit,true);
-        unit.warning = null;
-      }
-      continue;
-    }
-    const firing = enemyFiringPose(unit,time);
-    const base = firing.base;
-    const dx = player.x-base[0], dz = player.z-base[2];
-    const bearing = Math.atan2(dx,dz);
-    unit.aim += angleDelta(bearing,unit.aim)*Math.min(1,dt*6*mobility);
-    unit.elevation = aimElevation(tankRideHeight(player,time)+.83-base[1],Math.max(1,Math.hypot(dx,dz)),WEAPONS[unit.weapon],firing.length);
-    if (range >= profile.range || unit.cooldown > 0 || Math.abs(angleDelta(bearing,unit.aim)) >= .16 ||
-      !visibleTo(unit,player)) continue;
-    if (profile.windup) unit.warning = {firesAt:time+profile.windup};
-    else shoot(unit,true);
-  }
+function readPlayerInput() {
+  const pressed = (...codes) => Number(codes.some(code => keys.has(code)));
+  return {
+    turn: pressed("KeyD", "ArrowRight") - pressed("KeyA", "ArrowLeft"),
+    drive: pressed("KeyW", "ArrowUp") - pressed("KeyS", "ArrowDown"),
+    fire: keys.has("KeyF") || pointer.firing
+  };
 }
 
-function visibleTo(from, to) {
-  const steps = Math.ceil(distance(from, to) / 2);
-  for (let i = 1; i < steps; i++) {
-    const t = i / steps;
-    const x=lerp(from.x,to.x,t),z=lerp(from.z,to.z,t);
-    const y=lerp(tankRideHeight(from,session.time)+1.40,tankRideHeight(to,session.time)+.85,t);
-    if (renderer.surface.heightAt(x,z)>y || blocked(x,z,0,y)) return false;
+function presentEffect(type, ...args) {
+  if (type === "sound") play(...args);
+  else if (type === "wreck") {
+    const [unit, point] = args;
+    session.wrecks.burst(unit,session.time,entityLod(unit,renderer.eye,23,65),point);
+    delete unit.vehicleMeshes;
+  } else if (type === "sceneryWreck") session.wrecks.burstScenery(...args);
+  else if (type === "grenadeTrail") {
+    const [position,velocity] = args;
+    session.particles.add("smoke",position,velocity,.11,.44,FX_SMOKE,.49);
   }
-  return true;
+  else session.particles[type](...args);
 }
 
 function update(dt) {
-  session.time += dt;
-  session.damage = Math.max(0, session.damage - dt * 1.4);
-  updatePlayer(dt);
-  if (session.player.drowned) {
-    endMission(false);
-    return;
+  const result = session.step(dt, [readPlayerInput()], () => {
+    updateCamera(dt);
+    updateAim();
+  });
+  if (!session.player.drowned) {
+    session.wrecks.update(dt,renderer.surface,session.particles,renderer.solidIndex);
+    session.particles.update(dt);
+    updateVehicleAudio();
   }
-  updateEnemies(dt);
-  updateShots(dt);
-  const {player, supplies, exit} = session;
-  for (const supply of supplies) {
-    if (!supply.used && near(supply, player, 2.65)) {
-      if (player.hp >= 100 && player.ammo >= 15) continue;
-      supply.used = true;
-      player.hp = Math.min(100, player.hp + 27);
-      player.ammo = Math.min(15, player.ammo + 4);
-      play("supply");
-      hint("Zebrano zestaw naprawczy i ładunki broni specjalnych.");
-    }
+  if (result) endMission(result === "success");
+}
+
+function coopPlayerPose(player) {
+  const view = activeCoop?.view;
+  if (!view) return player;
+  return player === session.player && player.hp > 0 ? view.localPose() : view.remotePose(player,"players",player.id);
+}
+
+function cameraPlayer() {
+  const {player,players} = session;
+  const followed = activeCoop && player.hp <= 0 ? players.find(unit => unit.hp > 0) ?? player : player;
+  return coopPlayerPose(followed);
+}
+
+function prepareCoopMission(room) {
+  activeCoop = {room,actions:{},inputs:[],effects:[],acknowledged:[],sequence:0,lastInput:-Infinity};
+  if (!prepareMission(COOP_MISSION,room)) return false;
+  session.player = session.players[room.slot];
+  return true;
+}
+
+function startCoopMission() {
+  activeCoop.lastTick = performance.now();
+  if (!activeCoop.room.host) activeCoop.view = new CoopPresentation(session,activeCoop.lastTick);
+  beginMission();
+}
+
+function clearMatchInput() {
+  resetInput();
+  if (!activeCoop || activeCoop.room.phase !== "playing") return;
+  activeCoop.actions = {};
+  sendCoopInput(performance.now(),true);
+}
+
+function sendCoopInput(now, neutral = false, aim = {}) {
+  const match = activeCoop;
+  if (!neutral && now-match.lastInput < COOP_STEP*1000-.5) return;
+  match.lastInput = now;
+  const input = {
+    sequence:++match.sequence,
+    ...(neutral ? {} : {...readPlayerInput(),...aim,...match.actions})
+  };
+  if (match.room.host) receiveCoopInput(0,input);
+  else {
+    match.view.predict(input);
+    match.room.send("input",{input});
   }
+  match.actions = {};
+}
+
+function receiveCoopInput(slot,input) {
+  const now = performance.now();
+  acceptCoopInput(activeCoop,slot,input,now);
+  if (slot !== 0) advanceCoop(now);
+}
+
+function advanceCoop(now) {
+  const match = activeCoop;
+  if (!match?.room.host || match.room.phase !== "playing") return;
+  stepCoopAuthority(match,session,now,snapshot => match.room.send("snapshot",{snapshot}));
+}
+
+function eliminateCoopPlayer(slot) {
+  if (session.result) return;
+  session.players[slot].hp = 0;
+  activeCoop.inputs[slot] = undefined;
+}
+
+function presentCoopEffect(type, ...args) {
+  presentEffect(type,...args);
+  collectCoopEffect(session,activeCoop.effects,type,...args);
+}
+
+function receiveCoopSnapshot(snapshot) {
+  const hp = session.player.hp;
+  if (!applyCoopState(session,snapshot)) return;
+  activeCoop.view.reconcile(snapshot,performance.now());
+  if (session.player.hp < hp) {
+    session.damage = .46;
+    play("damage");
+  }
+  for (const [type,...args] of snapshot.effects) {
+    if (type === "trackThrust") args[0] = session.players[args[0]];
+    else if (type === "wreck") args[0] = session.enemies[args[0]];
+    else if (type === "sceneryWreck") args[0] = session.terrain.destructibles[args[0]];
+    presentEffect(type,...args);
+  }
+}
+
+function updateCoop(now,dt) {
+  activeCoop.view?.sample(now,dt);
+  updateCamera(dt);
+  if (session.player.hp > 0) sendCoopInput(now,false,updateAim(false));
+  else {
+    session.focus = null;
+    sendCoopInput(now);
+  }
+  advanceCoop(now);
+  if (!activeCoop.room.host) session.damage = Math.max(0,session.damage-dt*1.4);
   session.wrecks.update(dt,renderer.surface,session.particles,renderer.solidIndex);
   session.particles.update(dt);
   updateVehicleAudio();
-  if (player.hp <= 0) endMission(false);
-  else if (session.targets.every(t => t.hp <= 0) && near(exit, player, 4.7)) endMission(true);
+  if (session.result) {
+    const success = session.result === "success";
+    if (success) play("success");
+    openDialog(session.result,"MULTIPLAYER", success ? "Udana ewakuacja" : "Misja nieudana",
+      success ? "Drużyna zniszczyła cele i dotarła do strefy ewakuacji." : "Żaden pojazd drużyny nie przetrwał.",
+      "WRÓĆ DO MENU",showMenu);
+  }
 }
 
 function renderScene() {
-  const {player, targets, enemies, supplies, exit, shots, particles, time, mesh, effects} = session;
+  const {targets,supplies,exit,shots,particles,time,mesh,effects} = session;
+  const players = session.players.map(coopPlayerPose);
+  const view = activeCoop?.view;
+  const enemies = view ? session.enemies.map((unit,i) => view.remotePose(unit,"enemies",i)) : session.enemies;
+  const player = cameraPlayer();
   const cockpit = cockpitView();
   mesh.clear();
   effects.clear();
   if (!renderer.hasShadows) {
-    const shadow = unit => {
-      if (inHazard(unit.x,unit.z)) return;
+    const shadow = (unit,friendly) => {
+      if (session.inHazard(unit.x,unit.z)) return;
       const {mission} = session;
       const base = mapMaterial(mission,unit.x,unit.z) === "pavement" ? colorScale(mission.wall,.77) : mission.ground;
       const color = base.map((value,i) => value*(mission.ambient[i]+mission.sunlight[i]*renderer.sun[1]));
-      const [w,,l] = unit.vehicle?.scale ?? [1,1,unit===player ? 1 : .57];
+      const [w,,l] = unit.vehicle?.scale ?? [1,1,friendly ? 1 : .57];
       drawShadow(effects,unit.x-renderer.sun[0]*1.15,unit.z-renderer.sun[2]*1.15,2.2*w,4.45*l,
         unit.angle,color,renderer.surface);
     };
-    shadow(player);
+    for (const ally of players) if (ally.hp > 0 || !activeCoop) shadow(ally,true);
     for (const enemy of enemies) if (enemy.hp > 0 && near(enemy,player,90)) shadow(enemy);
   }
-  if (!cockpit || renderer.hasShadows) drawTank(mesh,player,time,true,cockpit ? 1 : 0);
-  else drawIS09Guns(mesh,player,time,false);
+  for (const ally of players) {
+    if (activeCoop && (ally.hp <= 0 || !near(ally,player,150))) continue;
+    const followed = ally.id === player.id;
+    if (!followed || !cockpit || renderer.hasShadows) {
+      drawTank(mesh,ally,time,true,followed && !cockpit ? 0 : 1);
+    } else drawIS09Guns(mesh,ally,time,false);
+  }
   for (const enemy of enemies) {
     if (enemy.hp > 0 && near(enemy,player,150)) {
       const lod = entityLod(enemy,renderer.eye,23,65);
@@ -889,14 +524,14 @@ function renderScene() {
   for (const unit of enemies) {
     if (!unit.warning || unit.hp <= 0) continue;
     const {base,muzzle} = enemyFiringPose(unit,time), bearing = gunDirection(unit);
-    const hit = traceShot(base,bearing,unit.profile.range,true);
+    const hit = session.traceShot(base,bearing,unit.profile.range,true);
     const end = hit?.point ?? base.map((v,i) => v+bearing[i]*unit.profile.range);
     if (dot(sub(end,muzzle),bearing) > 0) {
       drawBeam(effects,muzzle,end,[1,.15,.28],.022+.017*Math.sin(time*28)**2);
     }
   }
-  for (const unit of [player,...enemies]) {
-    if (unit.hp <= 0 || !chilled(unit) || !near(unit,player,85)) continue;
+  for (const unit of [...players,...enemies]) {
+    if (unit.hp <= 0 || !session.chilled(unit) || !near(unit,player,85)) continue;
     const floor = tankRideHeight(unit,time);
     for (let i=0;i<4;i++) {
       const phase = i*TAU/4+time*1.8;
@@ -917,7 +552,8 @@ function nextObjective() {
 }
 
 function drawRadar(next) {
-  const {player,enemies,targets,mission,supplies,exit,fullMap} = session;
+  const {players,enemies,targets,mission,supplies,exit,fullMap} = session;
+  const player = cameraPlayer();
   const world = missionRadius(mission);
   const scale = fullMap ? 72/world : .99;
   const cx = fullMap ? 0 : player.x, cz = fullMap ? 0 : player.z;
@@ -956,7 +592,7 @@ function drawRadar(next) {
   }
   radar.strokeStyle = "#43536b71";
   radar.lineWidth = .65;
-  const interval = fullMap ? (mission.worldRadius ? 250 : 50) : 24;
+  const interval = fullMap ? (world > WORLD ? 250 : 50) : 24;
   const gridMin = Math.max(-world,Math.min(cx,cz)-80/scale);
   const gridMax = Math.min(world,Math.max(cx,cz)+80/scale);
   for (let i=Math.ceil(gridMin/interval)*interval;i<=gridMax;i+=interval) {
@@ -981,6 +617,7 @@ function drawRadar(next) {
     radar.restore();
   };
   for (const e of enemies) if (e.hp > 0 && near(e,player,73)) mark(e,"#ff654e",4);
+  for (const ally of players) if (ally.id !== player.id && ally.hp > 0) mark(coopPlayerPose(ally),"#50d7ff",5,true);
   for (const p of supplies) if (!p.used) mark(p,"#75cf9d",2.8);
   for (const t of targets) if (t.hp > 0) mark(t,"#ffcb66",t === next ? 6.3 : 4.5,true);
   if (next === exit) mark(exit,"#75ff9c",7.7,true);
@@ -1028,14 +665,15 @@ function updateHud() {
   get("health").textContent = `${Math.ceil(player.hp)}%`;
   get("health-bar").style.width = `${player.hp}%`;
   get("health-bar").style.background = player.hp > 25 ? "" : "#ff5739";
-  get("mode").textContent = player.drowned ? "ZATONĄŁ" : player.hover ? "PODUSZKOWIEC" :
-    player.sinkDepth>.12 ? "TONIESZ" : player.jump.stage === "air" ? "SKOK" : "GĄSIENICE";
-  get("speed").textContent = `${Math.round(Math.abs(player.speed) * 3.6)} km/h`;
+  const pose = coopPlayerPose(player);
+  get("mode").textContent = activeCoop && player.hp <= 0 ? "OBSERWATOR" : player.drowned ? "ZATONĄŁ" : pose.hover ? "PODUSZKOWIEC" :
+    pose.sinkDepth>.12 ? "TONIESZ" : pose.jump.stage === "air" ? "SKOK" : "GĄSIENICE";
+  get("speed").textContent = `${Math.round(Math.abs(pose.speed) * 3.6)} km/h`;
   get("ammo").textContent = player.ammo;
   const activeWeapon = WEAPONS[player.weapon];
   get("weapon-info").textContent = activeWeapon.info;
   get("damage").style.opacity = damage;
-  get("chill").style.opacity = chilled(player) ? .8 : 0;
+  get("chill").style.opacity = session.chilled(player) ? .8 : 0;
   const reticle = get("reticle");
   reticle.style.top = `${renderer.reticleY*100}%`;
   reticle.classList.toggle("limited",session.aimLimited);
@@ -1076,33 +714,40 @@ function frame(now) {
   sampleFps(now);
   const dt = clamp((now - previousTime) / 1000, .001, .035);
   previousTime = now;
-  update(dt);
+  if (activeCoop) updateCoop(now,dt);
+  else update(dt);
   renderScene();
   updateHud();
   if (state === "playing") raf = requestAnimationFrame(frame);
 }
 
 function chooseWeapon(index) {
-  if (state !== "playing" || !WEAPONS[index]) return;
-  session.player.weapon = index;
-  if (session.player.ammo < WEAPONS[index].cost) hint("Brak ładunków. Poszukaj zielonej skrzynki.");
+  if (state !== "playing") return;
+  if (activeCoop) activeCoop.actions.weapon = index;
+  else session.chooseWeapon(index);
 }
 
 function fireWhenReady() {
+  if (activeCoop) {
+    activeCoop.actions.firePressed = true;
+    return;
+  }
   if (session.player.cooldown > 0) return;
   updateAim();
-  shoot(session.player);
+  session.shoot(session.player);
 }
 
 function action(code) {
-  if (code === "Space") jumpFromTracks();
+  if (code === "Space") {
+    if (activeCoop) activeCoop.actions.jump = true;
+    else session.jumpFromTracks();
+  }
   if (code === "KeyM") toggleMap();
   if (code === "KeyF") fireWhenReady();
   if (/^Digit[1-6]$/.test(code)) chooseWeapon(Number(code.at(-1))-1);
-  if (code === "KeyQ" && session.player.jump.stage === "ground") {
-    session.player.hover = !session.player.hover;
-    play("hover",gunPivot(session.player,session.time));
-    hint(session.player.hover ? "Tryb poduszkowca aktywny." : "Tryb gąsienicowy aktywny.");
+  if (code === "KeyQ") {
+    if (activeCoop) activeCoop.actions.toggleHover = !activeCoop.actions.toggleHover;
+    else session.toggleHover();
   }
   if (code === "KeyC") session.cockpit = !session.cockpit;
 }
@@ -1120,8 +765,14 @@ document.addEventListener("keydown", event => {
   if (!event.repeat) action(event.code);
 });
 document.addEventListener("keyup", event => keys.delete(event.code));
-window.addEventListener("blur", () => { if (state === "playing") pause(); });
-document.addEventListener("visibilitychange", () => { if (document.hidden && state === "playing") pause(); });
+function gameLostFocus() {
+  if (state !== "playing") return;
+  if (activeCoop) clearMatchInput();
+  else pause();
+}
+
+window.addEventListener("blur",gameLostFocus);
+document.addEventListener("visibilitychange",() => { if (document.hidden) gameLostFocus(); });
 
 function releasePointer(event) {
   if (pointer.drag?.id === event.pointerId) pointer.drag = null;
@@ -1170,7 +821,7 @@ document.addEventListener("pointerlockchange", () => {
   const locked = document.pointerLockElement === canvas;
   if (!locked && pointer.locked && state === "playing") {
     pointer.unlockedAt = performance.now();
-    pause();
+    gameLostFocus();
   }
   pointer.locked = locked;
   pointer.lastMouse = null;
