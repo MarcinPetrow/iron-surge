@@ -50,3 +50,25 @@ Test blokują brak startu, wymaganego celu lub ewakuacji, nieprawidłowe odwoła
 4. Zmierzyć responsywność edycji na mapie wielkości Pasa przemysłowego i sprawdzić granice fragmentów terenu podczas zmiany LOD.
 
 Wersja sieciowa używa dokładnie tego samego pliku i wersji generatora. Zasady potwierdzania zgodności wersji opisuje [projekt multiplayera](multiplayer.md).
+
+## Generowanie mapy miasta
+
+W edytorze wybierz **Generuj z mapy miasta**, wyszukaj miejscowość albo wklej link z widocznymi w adresie współrzędnymi. Możesz również wpisać współrzędne w kolejności szerokość, długość. Przesuń środek ramki i ustaw jej bok od 200 m do 10 km. Wyniki wyszukiwania pokazują region i kraj, żeby rozróżnić miejscowości o tej samej nazwie.
+
+1. **Wybór obszaru.** Podkład pochodzi z OpenFreeMap. Wyszukiwanie po zatwierdzeniu formularza korzysta z publicznego Photon i pamięta wyniki w trakcie sesji. Współrzędne i link do mapy działają też przy braku dostępu do wyszukiwarki. Usługi są odpytywane z przeglądarki. Hosting gry pozostaje na GitHub Pages. [OpenFreeMap](https://openfreemap.org/quick_start/) · [Photon](https://github.com/komoot/photon#demo-server)
+2. **Warstwa miejska.** Sprawdzić dostępność i kompletność geometrii Overture dla ulic, obrysów budynków, wody i odcinków oznaczonych jako mosty. Pobierać dane dla wycinka, przeliczać je na lokalne metry i przycinać na krawędzi. Wyświetlać informację o brakujących warstwach. Dzielić geometrię na fragmenty do renderowania i zapytań kolizji. Budynki otrzymują uproszczone bryły. Mosty muszą mieć przejezdny pomost także przy kolizji z obszarem wody. [Kafle Overture](https://docs.overturemaps.org/examples/overture-tiles/) · [Atrybucja i licencje Overture](https://docs.overturemaps.org/attribution/)
+3. **Ukształtowanie terenu.** Z próbek wysokości zbudować siatkę używaną wspólnie przez scenę 3D, fizykę i analizę przejazdu. Dopasować ulice do terenu, a pomosty do dojazdów. Jeżeli wysokości są niedostępne, pokazać komunikat i umożliwić wybór płaskiej mapy. [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)
+4. **Propozycja misji.** Dobrać start, fikcyjne cele gry i ewakuację na podstawie przejezdności. Sprawdzić, czy znajdują się na dostępnym terenie i poza kolizjami. Jeżeli obszar nie pozwala ułożyć całej misji, pokazać powód. W edytorze można przesunąć każdy punkt i ponownie uruchomić analizę.
+5. **Format, test i publikacja.** Dodać wersję formatu z osobną warstwą miejską i obsługą obecnych plików. Eksport ma zawierać geometrię, wysokości i wymagane oznaczenia źródeł, żeby otwarcie mapy i test działały również offline. Sprawdzić rozmiar pliku i zgodność z multiplayerem. Przetestować gęstą zabudowę, miasto z rzeką i mostami, obszar górzysty oraz maksymalną ramkę przed publikacją.
+
+Podczas generowania widać postęp pobierania poszczególnych warstw. Przerwanie pobierania zachowuje ramkę. Gdy zawiedzie wyłącznie warstwa wysokości, przycisk **Użyj płaskiego terenu** wykorzystuje już pobrane ulice, zabudowę i wodę. Przycisk **Pokaż ramkę** dopasowuje podkład do wycinka.
+
+Warstwa miejska jest zapisywana w formacie 2 i zachowuje lokalną skalę 1:1. Duży wycinek może zostać uproszczony, gdy przekroczy budżet geometrii. Kolizje pojazdów i strzałów korzystają z uproszczonego obrysu budynku. Pomosty powstają z oznaczonych odcinków dróg. Po wygenerowaniu punkty misji można przesuwać w istniejącej scenie 3D. Eksport miejski ma limit 16 MB i zawiera dane potrzebne do ponownego otwarcia offline. Próba mapy miejskiej uruchamia się z edytora. Obecne pokoje multiplayer używają mapy kampanii.
+
+Głębokość wody na mapach miejskich jest szacowana na podstawie odległości od brzegu. Zaczyna się od zera i stopniowo rośnie w głąb koryta. Nakładka **Wysokości** pokazuje szacowaną głębokość i wysokość dna. Analiza przejazdu uwzględnia płytkie brody, a na mostach pojazd porusza się po pomoście.
+
+Przycisk **Północ u góry** ustawia podgląd 3D zgodnie z kierunkami podkładu. Starsze projekty są przy otwarciu przenoszone do poprawnej orientacji wraz z obiektami i wysokościami.
+
+Nowy import zachowuje wyspy i do 8192 punktów na obrys wody. O szczegółowości decydują również źródłowe kafle Overture i budżet geometrii wycinka. Brakujące szczegóły w starszym pliku można uzyskać przez ponowny import wycinka. [Dane wód Overture](https://docs.overturemaps.org/schema/reference/base/water/)
+
+Generator dodaje drzewa, krzewy i kwiaty na odsłoniętym terenie oraz latarnie i ławki przy części ulic. Rozmieszczenie jest powtarzalne dla tej samej mapy i seeda. Roślinność i wyposażenie ulic są generowaną scenerią.

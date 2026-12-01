@@ -236,6 +236,28 @@ kbd { display: inline-grid; place-items: center; color: #d6ddec; background: #1c
 #map-issues:empty, #map-status:empty, #map-analysis-status:empty, #map-warnings:empty { display: none; }
 #map-issues .quiet, #map-warnings .quiet { margin: 2px 0; padding: 5px 8px; text-align: left; }
 #map-warnings { max-height: 9rem; overflow: auto; }
+.city-dialog { width: min(840px, 94vw); max-height: 92dvh; padding: 18px; color: var(--text); background: #141821; border: 1px solid var(--edge); }
+.city-dialog::backdrop { background: #080a10bb; }
+.city-dialog h2 { margin: 0 0 14px; font: 800 24px var(--display); }
+.map-toolbar .map-city-trigger { color: #ffd1a8; border-color: #b66e45; background: #261b20; }
+.city-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 8px 0; }
+.city-controls label { display: grid; flex: 1 1 180px; gap: 4px; color: var(--muted); font: 12px var(--mono); }
+.city-controls .city-check { display: flex; flex: 0 0 auto; align-items: center; min-height: 36px; }
+.city-dialog .quiet, .city-dialog .primary { min-height: 36px; }
+.city-dialog :is(input[type="search"],select) { width: 100%; padding: 8px; background: #0f131c; color: var(--text); border: 1px solid var(--edge); }
+#city-basemap { position: relative; height: clamp(200px, 43dvh, 470px); margin-block: 8px; background: #263745; }
+#city-location { min-height: 1.4em; margin: 8px 0; }
+#city-progress-panel { margin: 12px 0; color: var(--muted); font: 12px/1.5 var(--mono); }
+#city-progress { width: 100%; height: 10px; accent-color: var(--accent); }
+#city-progress-detail { margin: 4px 0 0; }
+.city-dialog[data-loading] #city-basemap { pointer-events: none; }
+.city-frame-pin { width: 26px; height: 26px; border: 3px solid #fff3d4; border-radius: 50%; background: #d65b18; cursor: grab; box-shadow: 0 2px 6px #0009; }
+.city-frame-pin:active { cursor: grabbing; }
+.city-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+#city-status, #city-summary { color: #ffba97; font: 12px/1.5 var(--mono); }
+#city-status:empty, #city-summary:empty { display: none; }
+#city-attribution a { color: inherit; }
+#city-game-attribution { position: absolute; inset: auto auto 4px 5px; z-index: 3; color: #e4e6ed; background: #101520bf; padding: 3px 5px; font: 10px var(--mono); pointer-events: auto; }
 @media (max-width: 760px) {
   .map-layout { grid-template-columns: minmax(0, 1fr); }
   .map-toolbar .primary { margin-left: 0; }

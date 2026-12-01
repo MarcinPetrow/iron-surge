@@ -53,6 +53,10 @@ class MapPreview {
     return !get("editor-panel").hidden && !get("launcher").hidden;
   }
 
+  get viewRange() {
+    return this.editor.map.city ? 320 : MAP_PREVIEW_RANGE;
+  }
+
   setDefinition(definition) {
     const old = this.definition;
     this.definition = definition;
@@ -68,6 +72,7 @@ class MapPreview {
       this.focusZ = clamp(this.focusZ,-definition.radius,definition.radius);
     }
     get("map-preview-focus").disabled = !this.editor.selected;
+    get("map-preview-north").hidden = !definition.city;
     this.requestRender();
   }
 
@@ -76,9 +81,9 @@ class MapPreview {
     const start = this.editor.map.objects.find(object => object.kind === "start");
     this.focusX = start?.x ?? 0;
     this.focusZ = start?.z ?? 0;
-    this.yaw = .25;
+    this.yaw = this.editor.map.city ? 0 : .25;
     this.pitch = .60;
-    this.distance = 65;
+    this.distance = this.editor.map.city ? 120 : 65;
   }
 
   focusSelected() {
@@ -90,7 +95,7 @@ class MapPreview {
     this.focusX = (minX+maxX)*.5;
     this.focusZ = (minZ+maxZ)*.5;
     const fit = Math.hypot(maxX-minX,maxZ-minZ)*1.3;
-    this.distance = clamp(Math.max(fit,Math.min(this.distance,80)),24,170);
+    this.distance = clamp(Math.max(fit,Math.min(this.distance,80)),24,this.editor.map.city ? 260 : 170);
     this.requestRender();
   }
 
@@ -116,7 +121,7 @@ class MapPreview {
   }
 
   dolly(factor) {
-    this.distance = clamp(this.distance*factor,5,170);
+    this.distance = clamp(this.distance*factor,5,this.editor.map.city ? 260 : 170);
     this.requestRender();
   }
 
@@ -160,6 +165,7 @@ class MapPreview {
     });
     for (const [id,action] of [
       ["map-preview-reset",() => { this.resetCamera(); this.requestRender(); }],
+      ["map-preview-north",() => { this.yaw = 0; this.pitch = 1.52; this.requestRender(); }],
       ["map-preview-focus",() => this.focusSelected()],
       ["map-preview-in",() => this.dolly(.82)],["map-preview-out",() => this.dolly(1.22)]
     ]) get(id).addEventListener("click",action);
@@ -183,7 +189,7 @@ class MapPreview {
   groundPoint(screen) {
     const ray = this.ray(screen);
     const {eye,surface} = this.renderer;
-    const depth = surface.hit(eye,ray,MAP_PREVIEW_RANGE);
+    const depth = surface.hit(eye,ray,this.viewRange);
     return depth === null ? null : eye.map((value,i) => value+ray[i]*depth);
   }
 
@@ -191,7 +197,7 @@ class MapPreview {
     const {eye} = this.renderer;
     const ray = this.ray(screen);
     const depth = (height-eye[1])/ray[1];
-    return depth > 0 && depth < MAP_PREVIEW_RANGE*1.5 ? eye.map((value,i) => value+ray[i]*depth) : null;
+    return depth > 0 && depth < this.viewRange*1.5 ? eye.map((value,i) => value+ray[i]*depth) : null;
   }
 
   marker(object) {
@@ -201,7 +207,7 @@ class MapPreview {
       kind === "start" || kind === "enemy" ? 2.4 : 1.15;
     const world = [x,ground+lift,z];
     const distance = Math.hypot(...sub(world,this.renderer.eye));
-    if (distance > MAP_PREVIEW_RANGE) return null;
+    if (distance > this.viewRange) return null;
     const point = this.renderer.project(world);
     if (!point) return null;
     return {object,world,distance,x:point[0]*this.canvas.clientWidth,y:point[1]*this.canvas.clientHeight};
@@ -386,7 +392,7 @@ class MapPreview {
     if (!this.source) return true;
     const a = this.source, b = this.definition;
     return a.radius !== b.radius || a.profile !== b.profile || a.template !== b.template ||
-      a.seed !== b.seed || a.hazard !== b.hazard || a.objects !== b.objects;
+      a.seed !== b.seed || a.hazard !== b.hazard || a.city !== b.city || a.objects !== b.objects;
   }
 
   prepare() {
@@ -436,7 +442,7 @@ class MapPreview {
   drawEntities() {
     const {renderer,simulation,entities,objects} = this;
     const eye = renderer.eye;
-    const inView = unit => Math.hypot(unit.x-eye[0],unit.z-eye[2]) < MAP_PREVIEW_RANGE;
+    const inView = unit => Math.hypot(unit.x-eye[0],unit.z-eye[2]) < this.viewRange;
     const draw = (kind,units,model) => {
       for (const [i,unit] of units.entries()) {
         const object = objects[kind]?.[i];
@@ -465,7 +471,7 @@ class MapPreview {
     const {renderer,entities} = this;
     const moves = renderer.editorMoves;
     if (!moves.size) return;
-    const planes = cameraPlanes(renderer,MAP_PREVIEW_RANGE);
+    const planes = cameraPlanes(renderer,this.viewRange);
     for (const object of this.drag.objects) {
       const offset = moves.get(object.id);
       if (["road","crossing","island","relief"].includes(object.kind)) {
@@ -513,19 +519,26 @@ class MapPreview {
 
   drawCollision() {
     const {renderer,overlays} = this;
-    const planes = cameraPlanes(renderer,MAP_PREVIEW_RANGE);
+    const planes = cameraPlanes(renderer,this.viewRange);
     const color = [1,.62,.20], radius = Math.max(.035,this.distance*.0019);
     for (const solid of renderer.ballisticSolids) {
       const offset = renderer.editorMoves.get(solid.editorId);
       const bounds = offset ? {min:solid.min.map((value,i) => value+offset[i]),max:solid.max.map((value,i) => value+offset[i])} : solid;
       if (!boundsInPlanes(bounds,planes)) continue;
       const [x,y,z] = bounds.min, [w,h,d] = bounds.max;
-      const points = [[x,y,z],[w,y,z],[w,y,d],[x,y,d],[x,h,z],[w,h,z],[w,h,d],[x,h,d]];
-      for (let i=0;i<4;i++) {
-        const next = (i+1)%4;
-        mapPreviewLine(overlays,points[i],points[next],radius,color);
-        mapPreviewLine(overlays,points[i+4],points[next+4],radius,color);
-        mapPreviewLine(overlays,points[i],points[i+4],radius,color);
+      const perimeter = solid.footprint ?? [[x,z],[w,z],[w,d],[x,d]];
+      const top = ([x,z]) => [x,solid.roof ? cityRoofHeight(solid,x,z) : h,z];
+      for (let i=0;i<perimeter.length;i++) {
+        const [a,b] = perimeter[i], [c,d] = perimeter[(i+1)%perimeter.length];
+        const ridge = solid.roof?.ends.get(i);
+        mapPreviewLine(overlays,[a,y,b],[c,y,d],radius,color);
+        mapPreviewLine(overlays,top([a,b]),ridge ?? top([c,d]),radius,color);
+        if (ridge) mapPreviewLine(overlays,ridge,top([c,d]),radius,color);
+        mapPreviewLine(overlays,[a,y,b],top([a,b]),radius,color);
+      }
+      if (solid.roof) {
+        const [start,end] = [...solid.roof.ends.values()];
+        mapPreviewLine(overlays,start,end,radius,color);
       }
     }
   }
@@ -533,6 +546,25 @@ class MapPreview {
   drawHazard() {
     const {simulation,overlays,distance} = this;
     const {mission} = simulation;
+    if (mission.city) {
+      const extent = Math.min(this.viewRange,distance*1.6+45);
+      const bounds = [this.focusX-extent,this.focusZ-extent,this.focusX+extent,this.focusZ+extent];
+      const surface = this.renderer.surface, thickness = Math.max(.055,distance*.0018);
+      const line = (a,b,color) => {
+        const edge = cityClipEdge(a,b,bounds);
+        if (!edge) return;
+        const position = ([x,z]) => [x,surface.heightAt(x,z)+.42,z];
+        mapPreviewLine(overlays,position(edge[0]),position(edge[1]),thickness,color);
+      };
+      for (const [,outer,holes] of mission.city.water) {
+        for (const ring of [outer,...(holes ?? [])]) {
+          for (let i=0;i<ring.length;i++) line(ring[i],ring[(i+1)%ring.length],[.26,.78,1]);
+        }
+      }
+      for (const [a,b,c,d] of mission.city.streams) line([a,b],[c,d],[.26,.78,1]);
+      for (const [a,b,c,d] of mission.city.bridges) line([a,b],[c,d],[.98,.83,.49]);
+      return;
+    }
     if (!mission.hazard) return;
     const [south,north] = mission.hazard;
     const radius = missionRadius(mission);
@@ -575,9 +607,10 @@ class MapPreview {
         const projected = renderer.project(point);
         if (!projected || projected.some(value => value < .02 || value > .98)) continue;
         const delta = sub(point,renderer.eye), range = Math.hypot(...delta);
-        if (range > MAP_PREVIEW_RANGE || renderer.surface.hit(renderer.eye,normalized(delta),range-.35) !== null) continue;
+        if (range > this.viewRange || renderer.surface.hit(renderer.eye,normalized(delta),range-.35) !== null) continue;
         const [px,py] = projected.map((value,i) => value*(i === 0 ? labels.width : labels.height));
-        const text = `${height.toFixed(1)} m`;
+        const depth = this.definition.city ? renderer.surface.waterDepthAt(x,z) : 0;
+        const text = depth>.02 ? `↓ ${depth.toFixed(1)} m · dno ${renderer.surface.bedHeightAt(x,z).toFixed(1)} m` : `${height.toFixed(1)} m`;
         const width = ctx.measureText(text).width+8;
         ctx.fillStyle = "#101820d9";
         ctx.fillRect(px-width*.5,py-16,width,15);

@@ -46,7 +46,7 @@ class MapRouteGrid {
         status = MAP_ROUTE_EDGE.blocked;
         break;
       }
-      if (hazardAt(mission,px,pz)) status = MAP_ROUTE_EDGE.liquid;
+      if (mission.city ? surface.waterDepthAt(px,pz)>CITY_WADING_DEPTH : hazardAt(mission,px,pz)) status = MAP_ROUTE_EDGE.liquid;
     }
     this.edges[axis][index] = status;
     return status;
@@ -91,7 +91,7 @@ class MapRouteGrid {
         const ray = normalized(delta);
         if (surface.hit(origin,ray,distance) !== null) continue;
         const solids = solidsOnPath(solidIndex,origin,ray,distance);
-        if (![...solids].some(({min,max}) => rayBox(origin,ray,min,max,distance) < distance-.05)) return true;
+        if (![...solids].some(solid => raySolid(origin,ray,solid,distance) < distance-.05)) return true;
       }
     }
     return false;

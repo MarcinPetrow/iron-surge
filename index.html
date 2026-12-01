@@ -6,26 +6,30 @@
   <meta name="theme-color" content="#0b0e14">
   <title>Iron Surge — gra czołgowa 3D</title>
   <meta name="description" content="Cztery misje, jeden czołg. Gra akcji 3D w przeglądarce.">
-  <link rel="stylesheet" href="style.css?v=e3a09fa9a1df">
-  <script defer src="world.js?v=3947559e6e2f"></script>
+  <link rel="stylesheet" href="style.css?v=8409d2e67ae5">
+  <script defer src="world.js?v=58b0cc861e9e"></script>
   <script defer src="spatial.js?v=ebe137febeff"></script>
-  <script id="map-script" data-sha256="4de1095fd1b89bf12fb744623a3f714f59019c1706daea5f5dd6c3ad3697bff6" defer src="maps.js?v=4de1095fd1b8"></script>
-  <script defer src="particles.js?v=414c0de79c1b"></script>
-  <script defer src="render.js?v=9464305ec1b2"></script>
+  <script id="map-script" data-sha256="5693c42f557b062fcf1cf112a0b110062df9294fd3b51548a442cc21135377d1" defer src="maps.js?v=5693c42f557b"></script>
+  <script defer src="particles.js?v=2261e7c60de3"></script>
+  <script defer src="render.js?v=43f0aef95dfc"></script>
   <script defer src="audio.js?v=0b63b3890460"></script>
   <script defer src="combat.js?v=6e132bf99b42"></script>
   <script defer src="vehicle-model.js?v=9549e3c677e7"></script>
   <script defer src="wrecks.js?v=cc8ebf009836"></script>
-  <script defer src="map-definition.js?v=401da567c595"></script>
-  <script defer src="simulation.js?v=7a59e03614cf"></script>
-  <script defer src="game.js?v=361599b40973"></script>
+  <script defer src="city-earcut.js?v=0166384a7bc3"></script>
+  <script defer src="city-map.js?v=671040a20c50"></script>
+  <script defer src="map-definition.js?v=ec25c6e9bae9"></script>
+  <script defer src="simulation.js?v=68b4a0cff5ae"></script>
+  <script defer src="game.js?v=9e075131987d"></script>
   <script defer src="coop-state.js?v=c73cee720af4"></script>
   <script defer src="coop-peer.js?v=736946d5c119"></script>
   <script defer src="coop.js?v=aa8c351e3de7"></script>
   <script defer src="gallery.js?v=90972ed3513b"></script>
-  <script defer src="map-preview.js?v=ecf6d4aee94e"></script>
-  <script defer src="map-analysis.js?v=b3e3189d0299"></script>
-  <script defer src="map-editor.js?v=350e71e1d5f6"></script>
+  <script defer src="map-preview.js?v=ffeddcce1c76"></script>
+  <script defer src="map-analysis.js?v=40e88be30f17"></script>
+  <script defer src="city-source.js?v=a25180565c69"></script>
+  <script defer src="city-editor.js?v=0820c8830c08"></script>
+  <script defer src="map-editor.js?v=7fa3b709288c"></script>
   <script defer src="generator.js?v=24fa94da95c4"></script>
 </head>
 <body>
@@ -183,6 +187,7 @@
         <div class="map-toolbar">
           <label>Szablon<select id="map-template"></select></label>
           <button id="map-new" type="button" class="quiet">Otwórz szablon</button>
+          <button id="map-city" type="button" class="quiet map-city-trigger">Generuj z mapy miasta</button>
           <button id="map-undo" type="button" class="quiet">Cofnij</button>
           <button id="map-import" type="button" class="quiet">Importuj</button>
           <input id="map-file" type="file" accept=".json,application/json" hidden>
@@ -191,6 +196,12 @@
           <button id="map-test" type="button" class="primary">Testuj mapę</button>
         </div>
         <p id="map-status" role="status"></p>
+        <p id="city-summary" role="status"></p>
+        <p id="city-attribution" class="preview-help" hidden>
+          <a href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener">© Overture Maps Foundation</a> ·
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors (ODbL)</a> ·
+          <a id="city-elevation-credit" href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>
+        </p>
         <ul id="map-issues" aria-label="Błędy mapy"></ul>
         <p id="map-analysis-status" role="status"></p>
         <ul id="map-warnings" aria-label="Ostrzeżenia o przejeździe"></ul>
@@ -206,6 +217,7 @@
                 <button id="map-preview-pan" class="quiet" type="button" aria-pressed="false">Przesuwanie kamery</button>
                 <button id="map-preview-focus" class="quiet" type="button">Pokaż zaznaczenie</button>
                 <button id="map-preview-reset" class="quiet" type="button">Widok startowy</button>
+                <button id="map-preview-north" class="quiet" type="button" hidden>Północ u góry</button>
               </div>
             </div>
             <div class="map-preview-options" role="group" aria-label="Nakładki">
@@ -254,6 +266,35 @@
             </div>
           </div>
         </div>
+        <dialog id="city-dialog" class="city-dialog" aria-labelledby="city-title">
+          <h2 id="city-title">Generuj z mapy miasta</h2>
+          <form id="city-search" class="city-controls">
+            <label>Miejscowość, link lub współrzędne<input id="city-query" type="search" placeholder="np. Wrocław" maxlength="400"></label>
+            <button type="submit" class="quiet">Szukaj</button>
+          </form>
+          <select id="city-results" aria-label="Wyniki wyszukiwania" hidden></select>
+          <div id="city-basemap" aria-label="Mapa wyboru wycinka"></div>
+          <p id="city-location" class="preview-help"></p>
+          <div class="city-controls">
+            <label>Rozmiar wycinka <output id="city-size-output" for="city-size">1 × 1 km</output>
+              <input id="city-size" type="range" min="0.2" max="10" value="1" step="0.1">
+            </label>
+            <button id="city-use-center" type="button" class="quiet">Użyj środka widoku</button>
+            <button id="city-fit" type="button" class="quiet">Pokaż ramkę</button>
+            <label class="city-check"><input id="city-elevation" type="checkbox" checked> Wysokości terenu</label>
+          </div>
+          <p class="preview-help">Przeciągnij pomarańczowy uchwyt, aby przesunąć ramkę.</p>
+          <div id="city-progress-panel" hidden>
+            <progress id="city-progress" aria-describedby="city-progress-detail" aria-label="Postęp importu"></progress>
+            <p id="city-progress-detail"></p>
+          </div>
+          <p id="city-status" role="status"></p>
+          <div class="city-actions">
+            <button id="city-close" type="button" class="quiet">Zamknij</button>
+            <button id="city-flat" type="button" class="quiet" hidden>Użyj płaskiego terenu</button>
+            <button id="city-generate" type="button" class="primary">Generuj planszę</button>
+          </div>
+        </dialog>
       </section>
     </main>
   </div>
@@ -264,6 +305,7 @@
       <div class="hud-options"><button id="pause" class="quiet instrument" type="button">Ⅱ <span>PAUZA</span></button><button class="quiet audio instrument" type="button" aria-pressed="false"><span>DŹWIĘK WŁ.</span></button><button class="quiet music instrument" type="button" aria-pressed="false"><span>MUZYKA WŁ.</span></button><div class="hud-fps instrument"><span id="fps">—</span> FPS</div></div>
       <div id="reticle" aria-hidden="true"></div>
       <div id="target-label"></div>
+      <a id="city-game-attribution" href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener" hidden>© Overture Maps Foundation · © OpenStreetMap contributors</a>
       <div class="status instrument"><div><small>PANCERZ</small><b id="health"></b></div><div class="meter"><i id="health-bar"></i></div><div><small id="mode"></small><span id="speed"></span></div></div>
       <div class="weapons instrument" aria-label="Uzbrojenie">
         <div id="weapon-bank"></div>

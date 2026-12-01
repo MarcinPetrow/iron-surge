@@ -9,7 +9,7 @@ const MAP_KINDS = {
   road:"Droga", crossing:"Most", island:"Wyspa", relief:"Wzniesienie", scenery:"Sceneria", sector:"Sektor"
 };
 const MAP_RECTANGLES = new Set(["road","crossing","island","relief","scenery"]);
-const MAP_FIELDS = ["schemaVersion","generatorVersion","mapId","title","seed","radius","profile","template","hazard","objects"];
+const MAP_FIELDS = ["schemaVersion","generatorVersion","mapId","title","seed","radius","profile","template","hazard","objects","city"];
 const MAP_OBJECT_FIELDS = {
   start:[], exit:[], target:["model","core"], enemy:["model"], supply:[],
   road:["width","depth"], crossing:["width","depth"], island:["width","depth"],
@@ -27,13 +27,17 @@ function validateMapDefinition(map) {
   if (!map || typeof map !== "object" || Array.isArray(map)) return [{message:"Plik musi zawierać obiekt mapy."}];
   const add = (message,id) => issues.push({message,id});
   if (Object.keys(map).some(key => !MAP_FIELDS.includes(key))) add("Plik zawiera nieznane pola mapy.");
-  if (map.schemaVersion !== MAP_SCHEMA_VERSION || map.generatorVersion !== MAP_GENERATOR_VERSION) {
+  const urban = map.schemaVersion === 2;
+  if ((!urban && map.schemaVersion !== MAP_SCHEMA_VERSION) || map.generatorVersion !== MAP_GENERATOR_VERSION) {
     add("Wersja schematu lub generatora mapy jest nieobsługiwana.");
   }
   if (!mapText(map.mapId,80) || !/^[\w-]+$/.test(map.mapId)) add("Identyfikator mapy jest nieprawidłowy.");
   if (!mapText(map.title,80)) add("Tytuł mapy musi mieć od 1 do 80 znaków.");
   if (!Number.isInteger(map.seed) || !mapNumber(map.seed,0,0xffffffff)) add("Seed musi być liczbą całkowitą od 0 do 4294967295.");
-  if (!mapNumber(map.radius,60,1250)) add("Promień mapy musi mieć od 60 do 1250 m.");
+  if (!mapNumber(map.radius,60,urban ? CITY_MAX_RADIUS : 1250)) add("Nieprawidłowy promień mapy.");
+  if (urban ? !validCityLayer(map.city,map.radius) || map.template !== null || map.hazard !== null : Object.hasOwn(map,"city")) {
+    add("Nieprawidłowa warstwa mapy miasta.");
+  }
   if (!Number.isInteger(map.profile) || !Object.hasOwn(MAP_PROFILES,map.profile)) add("Profil wizualny jest nieznany.");
   if (map.template !== null && (!Number.isInteger(map.template) || !Object.hasOwn(MAP_PROFILES,map.template))) {
     add("Szablon kampanii jest nieznany.");
@@ -85,7 +89,12 @@ function readMapDefinition(text) {
   try { map = JSON.parse(text); } catch { throw new Error("Plik nie jest poprawnym JSON-em."); }
   const issues = validateMapDefinition(map);
   if (issues.length) throw new Error(issues[0].message);
-  return map;
+  return normalizeMapOrientation(map);
+}
+
+function normalizeMapOrientation(map) {
+  if (!map.city || map.city.orientation===CITY_NORTH_UP) return map;
+  return {...map,city:cityNorthUp(map.city),objects:map.objects.map(object => ({...object,z:-object.z}))};
 }
 
 function campaignMapDefinition(index) {
@@ -123,6 +132,7 @@ function emptyMapDefinition() {
 }
 
 function missionFromMapDefinition(map) {
+  map = normalizeMapOrientation(map);
   const profile = missions[map.profile];
   const template = missions[map.template];
   const objects = kind => map.objects.filter(object => object.kind === kind);
@@ -134,9 +144,16 @@ function missionFromMapDefinition(map) {
   const exits = objects("exit");
   return {
     ...profile,
+    ...(map.city && map.profile === 0 ? {
+      sky:["#263945","#81959d"],fog:[.47,.53,.55],mist:[.003,.002,26],ground:[.31,.37,.31],
+      sun:[-.42,.76,.35],sunlight:[.86,.86,.81],ambient:[.53,.56,.58],rock:[.37,.39,.39]
+    } : {}),
     name:map.title, terrainProfile:map.profile, generationSeed:map.seed,
     landmarkSet:map.template === 0 ? "railway" : map.template === 2 ? "caldera" : null,
-    worldRadius:map.radius === WORLD ? undefined : map.radius, gridPitch:large ? 22 : undefined, chunkSize:large ? 96 : undefined,
+    worldRadius:map.radius === WORLD ? undefined : map.radius,
+    gridPitch:map.city ? Math.max(12,map.radius/100) : large ? 22 : undefined,
+    chunkSize:map.city ? Math.max(80,map.radius/28) : large ? 96 : undefined,
+    city:map.city, cityGeography:map.city ? cityRuntime(map.city,map.radius) : undefined,
     goal:template?.goal ?? "Zniszcz cele misji.", hint:template?.hint ?? "Żółty romb wskazuje najbliższy cel.",
     start:starts.length ? point(starts[0]) : [0,0], exit:exits.length ? point(exits[0]) : [0,0],
     hazard:map.hazard ? [map.hazard.south,map.hazard.north] : undefined, lava:map.hazard?.type === "lava",
@@ -152,6 +169,7 @@ function missionFromMapDefinition(map) {
 function mapTestIssues(map) {
   const issues = validateMapDefinition(map);
   if (issues.length) return issues;
+  map = normalizeMapOrientation(map);
   for (const [kind,message] of [["start","Dodaj punkt startowy."],["target","Dodaj co najmniej jeden cel."],["exit","Dodaj punkt ewakuacji."]]) {
     if (!map.objects.some(object => object.kind === kind)) issues.push({message});
   }

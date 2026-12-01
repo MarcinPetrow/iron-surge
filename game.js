@@ -57,8 +57,8 @@ function soundBlocked(source) {
   const probe = eye.map((v,i) => v+direction[i]*.55);
   const range = length-1.45;
   if (renderer.surface.hit(probe,direction,range) !== null) return true;
-  return [...solidsOnPath(renderer.solidIndex,probe,direction,range)].some(({min,max}) =>
-    rayBox(probe,direction,min,max,range) < range);
+  return [...solidsOnPath(renderer.solidIndex,probe,direction,range)].some(solid =>
+    raySolid(probe,direction,solid,range) < range);
 }
 
 function play(effect,source) {
@@ -151,6 +151,7 @@ function prepareMission(index,room,{mission = missions[index],mapTest = false} =
   });
   get("radar").classList.toggle("expanded",false);
   get("hud-mission").textContent = mission.name;
+  get("city-game-attribution").hidden = !mission.city;
   get("pause").querySelector("span").textContent = room ? "MECZ" : "PAUZA";
   try {
     if (!renderer) {
@@ -572,6 +573,7 @@ function drawRadar(next) {
   radar.save();
   radar.beginPath(); radar.rect(4,4,152,152); radar.clip();
   square([0,0,world*2,world*2],"#191f2c");
+  if (mission.city) radar.drawImage(cityRadarImage(mission.city,world),xAt(-world),zAt(world),world*2*scale,world*2*scale);
   for (const [x,z,rx,rz,lift] of mission.relief) {
     const px=xAt(x),py=zAt(z),w=rx*scale,h=rz*scale;
     if (px+w<4 || px-w>156 || py+h<4 || py-h>156) continue;
@@ -644,6 +646,7 @@ function drawRadar(next) {
   radar.fillStyle = "#d9e4f1";
   radar.font = "bold 7px monospace";
   radar.fillText(fullMap ? "SEKTOR" : "RADAR",8,13);
+  if (mission.city) radar.fillText("N",145,13);
 }
 
 function toggleMap() {
@@ -653,7 +656,7 @@ function toggleMap() {
 }
 
 function updateHud() {
-  const {player, targets, exit, damage, focus} = session;
+  const {player, targets, exit, damage, focus, mission} = session;
   const n = targets.filter(t => t.hp <= 0).length;
   const next = nextObjective();
   const meters = Math.round(distance(player,next));
@@ -666,7 +669,9 @@ function updateHud() {
   get("health-bar").style.width = `${player.hp}%`;
   get("health-bar").style.background = player.hp > 25 ? "" : "#ff5739";
   const pose = coopPlayerPose(player);
+  const wading = mission.city && pose.jump.stage !== "air" && session.inHazard(pose.x,pose.z);
   get("mode").textContent = activeCoop && player.hp <= 0 ? "OBSERWATOR" : player.drowned ? "ZATONĄŁ" : pose.hover ? "PODUSZKOWIEC" :
+    wading ? (pose.sinkDepth>CITY_WADING_DEPTH ? "TONIESZ" : "BRODZISZ") :
     pose.sinkDepth>.12 ? "TONIESZ" : pose.jump.stage === "air" ? "SKOK" : "GĄSIENICE";
   get("speed").textContent = `${Math.round(Math.abs(pose.speed) * 3.6)} km/h`;
   get("ammo").textContent = player.ammo;

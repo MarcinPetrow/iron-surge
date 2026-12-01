@@ -17,6 +17,11 @@ function rayBox(start, ray, min, max, range) {
   return near;
 }
 
+function raySolid(start,ray,solid,range) {
+  if (solid.footprint) return cityRayPrism(start,ray,solid,range)?.distance ?? Infinity;
+  return rayBox(start,ray,solid.min,solid.max,range);
+}
+
 const COOP_STEP = 1 / 30;
 
 class MissionSimulation {
@@ -151,8 +156,12 @@ class MissionSimulation {
   }
 
   blocked(x,z,pad = 0,y = 1) {
-    return nearbySolids(this.terrain.solidIndex,x,z).some(({min,max,prop}) => (!prop || prop.hp > 0) && x > min[0]-pad && x < max[0]+pad &&
-      z > min[2]-pad && z < max[2]+pad && y > min[1]-.08 && y < max[1]);
+    return nearbySolids(this.terrain.solidIndex,x,z).some(solid => {
+      const {min,max,prop,footprint} = solid;
+      return (!prop || prop.hp > 0) &&
+      x > min[0]-pad && x < max[0]+pad && z > min[2]-pad && z < max[2]+pad && y > min[1]-.08 && y < max[1] &&
+      (!footprint || cityNearRing(citySolidSection(solid,y),x,z,pad));
+    });
   }
 
   playerHullBlocked(x,y,z,angle) {
@@ -163,13 +172,15 @@ class MissionSimulation {
     const extentX = cx*halfWidth+sz*halfLength;
     const extentZ = sz*halfWidth+cx*halfLength;
     const solids = solidsOnPath(this.terrain.solidIndex,[x-extentX,y,z-extentZ],[2*extentX,0,2*extentZ],1);
-    for (const {min,max} of solids) {
+    for (const solid of solids) {
+      const {min,max,footprint} = solid;
       if (y < min[1]-.08 || y >= max[1]) continue;
       const a = (max[0]-min[0])*.5, b = (max[2]-min[2])*.5;
       const dx = min[0]+a-x, dz = min[2]+b-z;
       if (Math.abs(dx) < extentX+a && Math.abs(dz) < extentZ+b &&
           Math.abs(dx*cos-dz*sin) < halfWidth+a*cx+b*sz &&
-          Math.abs(dx*sin+dz*cos) < halfLength+a*sz+b*cx) return true;
+          Math.abs(dx*sin+dz*cos) < halfLength+a*sz+b*cx &&
+          (!footprint || cityHullIntersects(citySolidSection(solid,y),x,z,cos,sin,halfWidth,halfLength))) return true;
     }
     return false;
   }
@@ -180,10 +191,12 @@ class MissionSimulation {
       if (Math.abs(x) > edge || Math.abs(z) > edge) return true;
       const floor = this.terrain.surface.heightAt(x,z);
       const air = isPlayer && unit.jump.stage === "air";
-      const altitude = air ? unit.jump.altitude : floor;
+      const depth = this.mission.city && !unit.hover && !air ? this.terrain.surface.waterDepthAt(x,z) : 0;
+      const altitude = air ? unit.jump.altitude : floor-Math.min(unit.sinkDepth ?? 0,depth);
       if (air && floor > altitude+.25) return true;
       if (isPlayer ? this.playerHullBlocked(x,altitude+.08,z,unit.angle) : this.blocked(x,z,1.24,altitude+.08)) return true;
-      if (!isPlayer && !unit.hover && this.inHazard(x,z) && !this.inHazard(unit.x,unit.z)) return true;
+      if (!isPlayer && !unit.hover && (this.mission.city ? depth>CITY_WADING_DEPTH :
+        this.inHazard(x,z) && !this.inHazard(unit.x,unit.z))) return true;
       const targets = this.targets.some(target => target.hp > 0 && near({x, z}, target, 2.63));
       if (targets) return true;
       if (isPlayer) {
@@ -318,8 +331,11 @@ class MissionSimulation {
       const x = start[0]+ray[0]*floor, z = start[2]+ray[2]*floor;
       accept(floor,mapMaterial(this.mission,x,z),this.terrain.surface.normalAt(x,z));
     }
-    for (const {min,max,prop} of solidsOnPath(this.terrain.solidIndex,start,ray,range)) {
-      box(start,ray,min,max,null,false,undefined,prop);
+    for (const solid of solidsOnPath(this.terrain.solidIndex,start,ray,range)) {
+      if (solid.footprint) {
+        const hit = cityRayPrism(start,ray,solid,best);
+        if (hit) accept(hit.distance,"metal",hit.normal);
+      } else box(start,ray,solid.min,solid.max,null,false,undefined,solid.prop);
     }
     if (!enemy) {
       for (const t of this.targets) {
@@ -400,8 +416,8 @@ class MissionSimulation {
       if (range >= shot.weapon.splash) return 0;
       const direction = normalized(offset);
       if (range > .22 && (this.terrain.surface.hit(origin,direction,range) !== null ||
-        [...solidsOnPath(this.terrain.solidIndex,origin,direction,range)].some(({min,max}) =>
-          rayBox(origin,direction,min,max,range) < range-.035))) return 0;
+        [...solidsOnPath(this.terrain.solidIndex,origin,direction,range)].some(solid =>
+          raySolid(origin,direction,solid,range) < range-.035))) return 0;
       return shot.power*.78*(1-range/shot.weapon.splash);
     };
     for (const unit of candidates) {
@@ -534,6 +550,7 @@ class MissionSimulation {
 
   updateSinking(player,dt,authoritative) {
     const {mission} = this;
+    const surface = this.terrain.surface;
     const water = !mission.lava && this.inHazard(player.x,player.z);
     const sinking = water && !player.hover && player.jump.stage!=="air";
     const depth = player.sinkDepth ?? 0;
@@ -541,15 +558,20 @@ class MissionSimulation {
       player.sinkDepth = water ? Math.max(0,depth-dt*3.35) : 0;
       return;
     }
-    if (authoritative && depth===0) {
-      const contact = [player.x,-.075,player.z];
+    const target = mission.city ? surface.waterDepthAt(player.x,player.z) :
+      .24+3.08*smoothMotion((-liquidDistanceAt(mission,player.x,player.z)-.10)/3.2);
+    if (authoritative && depth===0 && (!mission.city || target>.015)) {
+      const contact = [player.x,mission.city ? surface.heightAt(player.x,player.z)+.025 : -.075,player.z];
       this.emit("splash",contact,[0,1,0],21,1.37);
       this.emit("sound","water",contact);
-      this.setHint("Czołg tonie. Włącz poduszkowiec klawiszem Q albo zawróć.",3.1);
+      if (!mission.city) this.setHint("Czołg tonie. Włącz poduszkowiec klawiszem Q albo zawróć.",3.1);
     }
-    const shore = -liquidDistanceAt(mission,player.x,player.z);
-    const target = .24+3.08*smoothMotion((shore-.10)/3.2);
-    player.sinkDepth = depth < target ? Math.min(target,depth+dt*(.91+depth*.37)) : Math.max(target,depth-dt*2.35);
+    const increment = mission.city ? dt*(.34+Math.min(target,3.8)*.21+depth*.28) : dt*(.91+depth*.37);
+    player.sinkDepth = depth < target ? Math.min(target,depth+increment) :
+      mission.city ? target : Math.max(target,depth-dt*2.35);
+    if (mission.city && authoritative && depth<=CITY_WADING_DEPTH && player.sinkDepth>CITY_WADING_DEPTH) {
+      this.setHint("Głęboka woda. Włącz poduszkowiec klawiszem Q albo zawróć.",3.1);
+    }
     player.groundPitch = lerp(player.groundPitch,Math.min(.22,player.sinkDepth*.084),Math.min(1,dt*7));
     if (authoritative && player.sinkDepth>=3.16) {
       player.drowned = true;
@@ -576,7 +598,9 @@ class MissionSimulation {
     const [fx,fz] = forward(player.angle);
     let vx = jump.vx, vz = jump.vz;
     if (!airborne) {
-      const top = flooded ? lerp(3.2,1.03,clamp((player.sinkDepth ?? 0)/2.4,0,1)) : player.hover ? 24 : 17;
+      const wetTop = lerp(3.2,1.03,clamp((player.sinkDepth ?? 0)/2.4,0,1));
+      const immersion = flooded && this.mission.city ? this.terrain.surface.waterDepthAt(player.x,player.z) : 0;
+      const top = flooded ? (this.mission.city ? lerp(17,wetTop,smoothMotion(immersion/1.9)) : wetTop) : player.hover ? 24 : 17;
       const grade = player.hover ? 1 : clamp(1+Math.sin(player.groundPitch)*drive*.72,.70,1.10);
       const desired = drive*top*grade*mobility*(drive < 0 ? .64 : 1);
       player.speed = lerp(player.speed,desired,Math.min(1,dt*(player.hover ? 3.25 : 6)));

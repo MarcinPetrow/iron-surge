@@ -203,12 +203,15 @@ const CHUNK = 40;
 const insideRect = (x,z,[cx,cz,w,d]) => Math.abs(x-cx) < w*.5 && Math.abs(z-cz) < d*.5;
 
 function hazardAt(mission,x,z) {
+  if (mission.city) return mission.cityGeography.wet(x,z) &&
+    !mission.crossings.some(rect => insideRect(x,z,rect)) && !mission.islands.some(rect => insideRect(x,z,rect));
   const strip = mission.hazard;
   if (!strip || z <= strip[0] || z >= strip[1] || Math.abs(x) >= missionRadius(mission)) return false;
   return !(mission.crossings ?? []).some(rect => insideRect(x,z,rect)) && !(mission.islands ?? []).some(rect => insideRect(x,z,rect));
 }
 
 function liquidDistanceAt(mission,x,z) {
+  if (mission.city) return hazardAt(mission,x,z) ? -mission.cityGeography.shoreDistance(x,z) : 0;
   const distanceToBox = (cx,cz,halfWidth,halfDepth) => {
     const dx = Math.abs(x-cx)-halfWidth, dz = Math.abs(z-cz)-halfDepth;
     return Math.hypot(Math.max(0,dx),Math.max(0,dz))+Math.min(Math.max(dx,dz),0);
@@ -223,6 +226,7 @@ function liquidDistanceAt(mission,x,z) {
 
 function mapMaterial(mission,x,z) {
   if (hazardAt(mission,x,z)) return mission.lava ? "lava" : "water";
+  if (mission.city && mission.cityGeography.road(x,z)) return "pavement";
   return mission.roads.some(rect => insideRect(x,z,rect)) ||
     (mission.crossings ?? []).some(rect => insideRect(x,z,rect)) ? "pavement" : "earth";
 }
@@ -245,6 +249,10 @@ function terrainLines(mission,axis) {
 }
 
 function gradeTerrain(mission,index) {
+  if (mission.city) return (x,z) => mission.relief.reduce((height,[cx,cz,rx,rz,lift]) => {
+    const distance = ((x-cx)/rx)**2+((z-cz)/rz)**2;
+    return distance<1 ? height+lift*(1-distance)**2 : height;
+  },cityElevation(mission.city,missionRadius(mission),x,z));
   const {hazard} = mission;
   const world = missionRadius(mission);
   const landforms = terrainFields(index);
@@ -350,7 +358,22 @@ class GroundGrid {
   }
 
   heightAt(x,z) {
-    if (hazardAt(this.mission,x,z)) return -.10;
+    if (this.mission.hazard && hazardAt(this.mission,x,z)) return -.10;
+    const ground = this.rawHeightAt(x,z);
+    if (!this.mission.city) return ground;
+    return ground+(hazardAt(this.mission,x,z) ? .09 : this.mission.cityGeography.deckLift(x,z));
+  }
+
+  waterDepthAt(x,z) {
+    if (!this.mission.city || !hazardAt(this.mission,x,z)) return 0;
+    return cityWaterDepth(this.mission.cityGeography.shoreDistance(x,z));
+  }
+
+  bedHeightAt(x,z) {
+    return this.heightAt(x,z)-this.waterDepthAt(x,z);
+  }
+
+  rawHeightAt(x,z) {
     const i = this.lowerAxis(this.x,x), j = this.lowerAxis(this.z,z);
     const u = clamp((x-this.x[i])/(this.x[i+1]-this.x[i]),0,1);
     const v = clamp((z-this.z[j])/(this.z[j+1]-this.z[j]),0,1);
@@ -408,6 +431,12 @@ function groundAppearance(mission,index,surface,normals) {
   const profile = terrainProfiles[index] ?? terrainProfiles[0];
   const fields = terrainFields(index), {ground,rock,hazard} = mission;
   const earth = surface.z.map((z,j) => surface.x.map((x,i) => {
+    if (mission.city) {
+      const slope = clamp((1-normals[j][i][1])*6.5,0,1);
+      const meadow = smoothMotion(clamp(.52+Math.sin(x*.027+z*.016)*Math.cos(z*.024-x*.012)*.49,0,1));
+      const tint = ground.map((value,k) => lerp(lerp(value*.79,[.315,.376,.247][k],meadow),rock[k]*.94,slope));
+      return {color:tint,soil:[meadow*(1-slope),.36+(1-meadow)*.30,.16+slope*.37]};
+    }
     const soil = [...profile.soil];
     for (const field of fields) {
       const [u,v] = landformPosition(field,x,z);
@@ -1138,7 +1167,8 @@ function makeTerrain(mission,index,catalog,editorObjects) {
       const [x0,x1,z0,z1] = [xLines[i-1],xLines[i],zLines[j-1],zLines[j]];
       const x = (x0+x1)*.5, z = (z0+z1)*.5;
       const ridge = Math.max(Math.abs(x),Math.abs(z)) > world;
-      const kind = ridge ? "stone" : mapMaterial(mission,x,z);
+      const kind = ridge ? "stone" : mission.city ?
+        (mission.roads.some(rect => insideRect(x,z,rect)) ? "pavement" : "earth") : mapMaterial(mission,x,z);
       const water = kind === "water" || kind === "lava";
       const color = kind === "water" ? [.115,.27,.322] : kind === "lava" ? [.82,.31,.11] :
         ridge ? rock : kind === "pavement" ? colorScale(wall,.77) : ground;
@@ -1154,6 +1184,13 @@ function makeTerrain(mission,index,catalog,editorObjects) {
       emit(mesh,cell,[[i-1,j-1],[i-1,j],[i,j]]);
       emit(mesh,cell,[[i-1,j-1],[i,j],[i,j-1]]);
     }
+  }
+
+  if (mission.city && !catalog) {
+    const city = cityGeometry(mission,surface,chunkSize);
+    terrain.chunks.push(...city.chunks);
+    solids.push(...city.solids);
+    markers.push(...city.markers);
   }
 
   for (const [i,[cx,cz,w,d]] of mission.roads.entries()) {
@@ -1624,7 +1661,7 @@ function makeTerrain(mission,index,catalog,editorObjects) {
     }
   }
 
-  for (const side of [-1,1]) {
+  for (const side of mission.city ? [] : [-1,1]) {
     for (let i=0;i<15;i++) {
       const along = (missionRadius(mission) > WORLD ? lerp(-world*.94,world*.94,i/14) : -205+i*28)+random()*16;
       const x = i%2 ? side*(world+8+random()*19) : along;
@@ -1649,7 +1686,8 @@ function makeTerrain(mission,index,catalog,editorObjects) {
     write(x,z,"details",false,mesh => drawBoulder(mesh,surface,x,z,size,color,debrisRandom));
     finishExhibit();
   };
-  for (let i=0;i<(missionRadius(mission) > WORLD ? 1100 : index === 2 ? 470 : 340);i++) {
+  const debrisCount = mission.city ? 0 : missionRadius(mission) > WORLD ? 1100 : index === 2 ? 470 : 340;
+  for (let i=0;i<debrisCount;i++) {
     const span = (world-8)*2;
     looseStone((debrisRandom()-.5)*span,(debrisRandom()-.5)*span,.17+debrisRandom()*(index === 2 ? .97 : .63));
   }
@@ -1663,7 +1701,7 @@ function makeTerrain(mission,index,catalog,editorObjects) {
       looseStone(px-.75+debrisRandom()*1.5,pz-.75+debrisRandom()*1.5,.12+debrisRandom()*.21);
     }
   }
-  for (const field of terrainFields(index)) {
+  for (const field of mission.city ? [] : terrainFields(index)) {
     const count = missionRadius(mission) > WORLD ? 34 : 20;
     for (let i=0;i<count;i++) {
       const u = (debrisRandom()-.5)*1.43, v = (debrisRandom()-.5)*1.43;
@@ -1679,7 +1717,7 @@ function makeTerrain(mission,index,catalog,editorObjects) {
 
   if (catalog) return terrain;
   const plantTiles = new Map(), plantTileSize = missionRadius(mission) > WORLD ? 32 : 24;
-  scatterFlora(mission,index,surface,clearOf,solids,plant => {
+  const plantAt = plant => {
     const key = Math.floor(plant.x/plantTileSize)+"/"+Math.floor(plant.z/plantTileSize);
     const tile = plantTiles.get(key) ?? [];
     if (!plantTiles.has(key)) plantTiles.set(key,tile);
@@ -1688,12 +1726,16 @@ function makeTerrain(mission,index,catalog,editorObjects) {
       tile[lod] ??= new Mesh(512);
       drawFlora(tile[lod],plant,lod);
     }
+  };
+  if (mission.city) scatterCityDecoration(mission,surface,clearOf,solids,plantAt,prop => {
+    drawCityStreetFurniture(piece(prop.x,prop.z,prop.kind==="bench" ? "details" : "props"),prop);
   });
+  else scatterFlora(mission,index,surface,clearOf,solids,plantAt);
   const empty = new Float32Array();
   for (const tile of pieces.values()) {
     const high = tile.ground?.vertices ?? empty;
-    let medium = high.length ? simplifyGround(surface,cells,emit,tile,8,.12) : empty;
-    let low = high.length ? simplifyGround(surface,cells,emit,tile,16,.38) : empty;
+    let medium = !mission.city && high.length ? simplifyGround(surface,cells,emit,tile,8,.12) : high;
+    let low = !mission.city && high.length ? simplifyGround(surface,cells,emit,tile,16,.38) : high;
     if (medium.length === high.length) medium = high;
     if (low.length >= medium.length) low = medium;
     const props = tile.props?.vertices ?? empty;
@@ -1721,9 +1763,11 @@ function makeTerrain(mission,index,catalog,editorObjects) {
     bounds.max[2] += .16;
     terrain.chunks.push({...bounds,ground:[empty,empty,empty],props:empty,details:empty,vegetation});
   }
-  const plantSolids = indexSolids(solids);
-  terrain.grassField = new GrassCoverField(mission,index,surface,plantSolids);
-  terrain.grassBlades = new GrassCoverField(mission,index,surface,plantSolids,true);
+  if (!mission.city) {
+    const plantSolids = indexSolids(solids);
+    terrain.grassField = new GrassCoverField(mission,index,surface,plantSolids);
+    terrain.grassBlades = new GrassCoverField(mission,index,surface,plantSolids,true);
+  }
   return terrain;
 }
 

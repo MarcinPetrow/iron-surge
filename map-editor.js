@@ -84,10 +84,10 @@ class MapEditor {
     this.preview = new MapPreview(this);
     get("map-template").replaceChildren(mapOption("empty","Pusta mapa"),...missions.map((mission,i) => mapOption(i,mission.name)));
     get("map-template").value = "0";
-    get("map-profile").replaceChildren(...MAP_PROFILES.map((title,i) => mapOption(i,title)));
     get("map-kind").replaceChildren(...Object.entries(MAP_KINDS).map(([kind,title]) => mapOption(kind,title)));
     for (const [id,action] of [
       ["map-new",() => this.loadTemplate()],["map-undo",() => this.undo()],["map-add",() => this.add()],
+      ["map-city",() => openCityMap(this)],
       ["map-place",() => this.preview.startPlacement(get("map-kind").value || "start")],
       ["map-analyze",() => this.analyze()],
       ["map-remove",() => this.remove()],["map-rotate",() => this.rotate()],["map-export",() => this.export()],["map-test",() => this.test()],
@@ -122,10 +122,11 @@ class MapEditor {
     this.database.then(readMapDraft).then(draft => {
       if (this.revision) return;
       if (draft && !validateMapDefinition(draft).length) {
-        this.map = draft;
+        this.map = normalizeMapOrientation(draft);
         get("map-template").value = draft.template ?? "empty";
         this.render();
-        this.status("Przywrócono zapisany projekt.");
+        if (this.map === draft) this.status("Przywrócono zapisany projekt.");
+        else this.persist();
       } else if (draft) this.status("Zapisany projekt ma nieobsługiwany format.");
     }).catch(() => this.status("Zapis lokalny jest niedostępny. Możesz wyeksportować plik."));
   }
@@ -220,7 +221,7 @@ class MapEditor {
     }
     this.history.push({map:this.map,selection:this.selection});
     if (this.history.length > 50) this.history.shift();
-    this.map = map;
+    this.map = normalizeMapOrientation(map);
     this.selection = new Set(selection);
     this.render();
     this.persist();
@@ -393,10 +394,18 @@ class MapEditor {
 
   render() {
     const {map} = this;
+    if (!this.preview.definition || Boolean(this.preview.definition.city) !== Boolean(map.city)) {
+      get("map-profile").replaceChildren(...MAP_PROFILES.map((title,i) => mapOption(i,map.city && i===0 ? "Miasto · dzień" : title)));
+    }
     for (const [field,id] of [["title","map-title"],["seed","map-seed"],["radius","map-radius"],["profile","map-profile"]]) {
       get(id).value = map[field];
     }
     const hazard = map.hazard;
+    get("map-radius").disabled = !!map.city;
+    get("map-hazard").disabled = !!map.city;
+    get("city-attribution").hidden = !map.city;
+    get("city-elevation-credit").hidden = !map.city?.elevation;
+    if (this.preview.definition?.city !== map.city) get("city-summary").textContent = "";
     get("map-hazard").value = hazard?.type ?? "";
     get("map-hazard-range").hidden = !hazard;
     get("map-hazard-south").value = hazard?.south ?? "";
@@ -419,8 +428,9 @@ class MapEditor {
 
   async import(file) {
     try {
-      if (file.size > MAP_MAX_BYTES) throw new Error("Plik mapy przekracza 256 kB.");
+      if (file.size > CITY_MAX_BYTES) throw new Error("Plik mapy przekracza 16 MB.");
       const map = readMapDefinition(await file.text());
+      if (!map.city && file.size > MAP_MAX_BYTES) throw new Error("Standardowa mapa przekracza 256 kB.");
       if (this.commit(map,[])) get("map-template").value = map.template ?? "empty";
     } catch (error) {
       this.status(error.message);
@@ -428,7 +438,7 @@ class MapEditor {
   }
 
   export() {
-    const blob = new Blob([JSON.stringify(this.map,null,2)+"\n"],{type:"application/json"});
+    const blob = new Blob([JSON.stringify(this.map,null,this.map.city ? 0 : 2)+"\n"],{type:"application/json"});
     const url = URL.createObjectURL(blob);
     const download = document.createElement("a");
     download.href = url;

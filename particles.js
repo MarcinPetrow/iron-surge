@@ -94,7 +94,8 @@ class ParticleSystem {
 
   splash(point, direction, amount, scale) {
     this.spray("droplet",point,direction,amount,8*scale,FX_WATER,.96);
-    this.add("ripple",[point[0],-.075,point[2]],[0,0,0],.17*scale,.76,FX_WATER,.49);
+    const level = this.mission.city ? this.floorAt(point[0],point[2])+.025 : -.075;
+    this.add("ripple",[point[0],level,point[2]],[0,0,0],.17*scale,.76,FX_WATER,.49);
     this.add("vapor",point,[direction[0],1.15,direction[2]],.30*scale,.64,FX_WATER,.32);
   }
 
@@ -135,7 +136,7 @@ class ParticleSystem {
         const type = this.surface(x,z);
         const drift = [end*fx + side*fz*.72,.46,end*fz - side*fx*.72];
         if (type === "water") {
-          this.splash([x,-.06,z],normalized([drift[0],1.2,drift[2]]),6,.82);
+          this.splash([x,this.mission.city ? this.floorAt(x,z)+.04 : -.06,z],normalized([drift[0],1.2,drift[2]]),6,.82);
         } else if (type === "lava") {
           this.spray("ember",[x,-.05,z],drift,6,5.2,FX_HEAT);
         } else {

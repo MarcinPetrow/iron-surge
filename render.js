@@ -39,12 +39,13 @@ const SCENE_VERTEX = `
   uniform vec3 eye, right, up, front;
   uniform vec2 zoom;
   uniform float windTime;
+  uniform float clipNear;
   varying vec3 worldPoint, tint, surfaceNormal, texturePoint;
   varying float kind, depth;
   void main() {
     vec3 position = point;
     vec3 shadeNormal = normal;
-    if ((material > 21.5 && material < 22.5) || material > 25.5) {
+    if ((material > 21.5 && material < 22.5) || (material > 25.5 && material < 27.5)) {
       float gust = sin(dot(point.xz,vec2(.23,.18))+windTime*1.67);
       float flutter = sin(dot(point.xz,vec2(.51,-.39))+windTime*3.19);
       float flex = material > 25.5 ? surfacePoint.z : surfacePoint.y;
@@ -58,7 +59,8 @@ const SCENE_VERTEX = `
     }
     vec3 delta = position - eye;
     depth = dot(delta, front);
-    gl_Position = vec4(dot(delta,right)*zoom.x, dot(delta,up)*zoom.y, depth*1.0006-0.32, depth);
+    gl_Position = vec4(dot(delta,right)*zoom.x, dot(delta,up)*zoom.y,
+      depth*(1.0+clipNear*.00375)-2.0*clipNear, depth);
     worldPoint = position;
     texturePoint = surfacePoint;
     surfaceNormal = shadeNormal;
@@ -113,6 +115,7 @@ const LIGHTING_FRAGMENT = `
   uniform float time, shadowTexel, shadowsEnabled, reflectionPass, reflectionsEnabled;
   uniform vec2 viewportSize;
   uniform float mirrorHeight;
+  uniform float cityMap;
   uniform vec4 liquidBounds, dryRects[4];
   varying vec3 worldPoint, tint, surfaceNormal, texturePoint;
   varying float kind, depth;
@@ -131,7 +134,9 @@ const LIGHTING_FRAGMENT = `
     vec3 ls = lightPosition(p + n*.055)*0.5 + 0.5;
     float edge = min(min(ls.x,ls.y),min(1.0-ls.x,1.0-ls.y));
     if (edge < 0.004 || ls.z <= 0.0 || ls.z >= 1.0) return vec2(1.0);
-    float depth = ls.z-mix(.00067,.00027,facing);
+    bool cityGround = cityMap>.5 && kind>.5 && kind<1.5;
+    float pavingBias = (kind>29.5 && kind<31.5) || cityGround ? .0010 : 0.0;
+    float depth = ls.z-mix(.00067,.00027,facing)-pavingBias;
     vec2 slope = vec2(dot(n,lightRight),dot(n,lightUp))*(116.0/248.0)/max(.25,facing);
     float center = storedDepth(ls.xy);
     float separation = max(0.0,(depth-center)*248.0);
@@ -186,7 +191,7 @@ const LIGHTING_FRAGMENT = `
     return vec3(travel*(cos(phase)*frequency*amplitude),sin(phase)*amplitude);
   }
 
-  vec3 waterColor(vec3 p, vec3 view, float shore, float range) {
+  vec3 waterColor(vec3 p, vec3 view, float shore, float range, float estimatedDepth) {
     vec2 flow = p.xz;
     float fineFade = 1.0-smoothstep(8.0,36.0,range);
     vec2 wind = vec2(-time*.027,time*.012);
@@ -201,7 +206,7 @@ const LIGHTING_FRAGMENT = `
     float incidence = clamp(dot(normal,view),0.0,1.0);
     float fresnel = .024+.976*pow(1.0-incidence,5.0);
     float sediment = noiseAt(flow*.082+vec2(-time*.008,time*.003));
-    float column = mix(.20,4.3,smoothstep(0.0,10.5,shore));
+    float column = estimatedDepth >= 0.0 ? max(.025,estimatedDepth) : mix(.20,4.3,smoothstep(0.0,10.5,shore));
     vec3 transmission = exp(-column*vec3(1.17,.54,.43)/max(.48,incidence));
     vec3 bed = mix(vec3(.13,.18,.16),vec3(.33,.35,.252),sediment);
     float pattern = noiseAt(ripples*.64+waves.xy*.51);
@@ -224,7 +229,7 @@ const LIGHTING_FRAGMENT = `
     float shoreBand = 1.0-smoothstep(.12,.65+wash*.56,shore+waves.z*.86);
     float broken = smoothstep(.43,.77,wash+waves.z*1.7);
     float crests = smoothstep(.057,.087,waves.z)*smoothstep(.59,.81,wash)*fineFade;
-    float foam = clamp(shoreBand*broken*.79+crests*.27,0.0,.75);
+    float foam = clamp(shoreBand*broken*(estimatedDepth >= 0.0 ? .50 : .79)+crests*.27,0.0,.75);
     return mix(color,mix(vec3(.37,.49,.49),vec3(.63,.71,.68),shadow),foam);
   }
 
@@ -310,21 +315,27 @@ const LIGHTING_FRAGMENT = `
     bool trackSteel = kind > 19.5 && kind < 20.5;
     bool optics = kind > 20.5 && kind < 21.5;
     bool grassCarpet = kind > 25.5 && kind < 26.5;
-    bool grassBlade = kind > 26.5;
+    bool grassBlade = kind > 26.5 && kind < 27.5;
+    bool cityWall = kind > 27.5 && kind < 28.5;
+    bool cityRoof = kind > 28.5 && kind < 29.5;
+    bool asphalt = kind > 29.5 && kind < 30.5;
+    bool sidewalk = kind > 30.5 && kind < 31.5;
+    bool cityWater = kind > 31.5;
     bool grass = kind > 21.5 && kind < 22.5;
     bool foliage = kind > 22.5 && kind < 23.5;
     bool bark = kind > 23.5 && kind < 24.5;
     bool leaves = kind > 24.5 && kind < 25.5;
     bool plated = (kind > 13.5 && kind < 14.5) || checkerPlate || fracture || castArmor || trackSteel;
     bool facade = kind > 14.5 && kind < 15.5;
-    if (reflectionPass > 0.5 && (p.y < mirrorHeight + .012 || (kind > 3.5 && kind < 5.5))) discard;
-    if (kind < 3.5 || pavement || armor || solar || paint || crate || plated || facade || concrete) {
+    if (reflectionPass > 0.5 && (p.y < mirrorHeight + .012 || (kind > 3.5 && kind < 5.5) || cityWater)) discard;
+    if (kind < 3.5 || pavement || armor || solar || paint || crate || plated || facade || concrete ||
+        cityWall || cityRoof || asphalt || sidewalk) {
       vec3 weights = abs(n);
       weights *= weights;
       weights *= weights;
       weights /= dot(weights,vec3(1.0));
       vec3 t = texturePoint;
-      vec2 surfaceUV = kind > .5 && kind < 1.5 ? p.xz : t.xz;
+      vec2 surfaceUV = (kind > .5 && kind < 1.5) || cityWall ? p.xz : t.xz;
       float coarse = noiseAt(surfaceUV * 0.053);
       float fine = noiseAt(surfaceUV * 0.51 + vec2(0.2));
       float roughness = 0.58;
@@ -332,7 +343,78 @@ const LIGHTING_FRAGMENT = `
       float soilSheen = 0.0;
       float micro = 1.0-smoothstep(23.0,104.0,depth);
       float wornMetal = 0.0;
-      if (plated) {
+      if (cityWall) {
+        vec2 bay = fract(t.xy);
+        float glassTower = step(1.0,t.z)* (1.0-step(2.0,t.z));
+        float masonry = step(2.0,t.z);
+        float age = fract(t.z);
+        float groundFloor = 1.0-step(1.0,t.y);
+        float storefront = groundFloor*step(.40,age);
+        vec2 halfPane = mix(vec2(.28,.29),vec2(.435,.37),glassTower);
+        halfPane = mix(halfPane,vec2(.37,.34),storefront*.74);
+        vec2 edge = abs(bay-vec2(.5,.56))-halfPane;
+        float border = max(edge.x,edge.y);
+        float panel = noiseAt(floor(t.xy)*.19+age);
+        float entrance = (1.0-step(1.0,mod(floor(t.x)+floor(age*5.0),5.0)))*groundFloor;
+        float doorway = max(abs(bay.x-.5)-.22,abs(bay.y-.38)-.37);
+        float trimEdge = mix(border,min(border,doorway),entrance);
+        float opening = 1.0-smoothstep(-.008,.023,trimEdge);
+        float frame = (1.0-smoothstep(.018,.056,trimEdge))-opening;
+        vec3 textureGrain = texture2D(grain,t.xy*vec2(1.8,2.4)).rgb;
+        float course = floor(t.y*8.0);
+        float bedJoint = smoothstep(.442,.49,abs(fract(t.y*8.0)-.5));
+        float headJoint = smoothstep(.456,.50,abs(fract(t.x*5.0+mod(course,2.0)*.5)-.5));
+        float joint = max(bedJoint,headJoint*.74)*masonry;
+        float base = 1.0-smoothstep(.16,.29,t.y);
+        float story = 1.0-smoothstep(.015,.052,abs(bay.y-.06));
+        float sill = storefront*(1.0-smoothstep(.019,.046,abs(bay.y-.13)));
+        color *= (.82+textureGrain.r*.39*micro)*(1.0-joint*.19*micro-base*.22-story*.13-sill*.28);
+        float ledge = (1.0-smoothstep(.013,.031,abs(bay.y-.22)))*
+          (1.0-smoothstep(halfPane.x+.05,halfPane.x+.09,abs(bay.x-.5)))*micro*(1.0-glassTower);
+        color = mix(color,tint*1.23,ledge*.37);
+        color += tint*frame*.34*micro;
+        float reflectionSky = clamp(reflect(-view,n).y*.55+.46,0.0,1.0);
+        vec3 glazing = mix(vec3(.045,.065,.080),vec3(.31,.44,.49),reflectionSky);
+        glazing *= .70+panel*.58+glassTower*.13;
+        float blind = step(.67,panel)*(1.0-smoothstep(.5,.53,bay.y))*(1.0-entrance);
+        glazing = mix(glazing,vec3(.40,.37,.31),blind*.58);
+        glazing = mix(glazing,vec3(.125,.17,.17),storefront*.48);
+        glazing = mix(glazing,vec3(.206,.22,.205),entrance*(1.0-smoothstep(.33,.51,bay.y))*.68);
+        glazing *= .88+.12*smoothstep(.03,.07,abs(bay.x-.5)*2.0);
+        float detail = 1.0-smoothstep(38.0,126.0,depth);
+        color = mix(color,glazing,opening*(.28+detail*.72));
+        roughness = mix(.77,.23,opening*.78);
+      } else if (cityRoof || asphalt || sidewalk) {
+        vec3 grit = texture2D(grain,p.xz*(sidewalk ? 1.6 : 1.12)).rgb;
+        float wear = noiseAt(p.xz*.19+.35);
+        float patch = smoothstep(.43,.64,noiseAt(p.xz*.071+.19));
+        color *= .85+coarse*.20+(grit.r-.5)*(asphalt ? .29 : .51)*micro-patch*(asphalt ? .055 : .10);
+        if (sidewalk) {
+          vec2 tile = p.xz*vec2(.85,1.35);
+          tile.x += mod(floor(tile.y),2.0)*.5;
+          vec2 slab = abs(fract(tile)-.5);
+          float seam = smoothstep(.447,.495,max(slab.x,slab.y));
+          float shade = noiseAt(floor(tile)*.33);
+          color *= (1.0-seam*.24*micro)*(.86+wear*.16+shade*.10);
+        } else if (cityRoof) {
+          vec2 roofPanel = abs(fract(p.xz*vec2(.22,.74))-.5);
+          float seam = smoothstep(.46,.498,max(roofPanel.x,roofPanel.y));
+          color *= 1.0-seam*.3*micro+(wear-.5)*.17;
+        } else {
+          float repair = smoothstep(.48,.52,wear+grit.g*.08)*patch;
+          color *= 1.0-repair*.105+(grit.b-.5)*.10*micro;
+          float sealedEdge = (1.0-smoothstep(.009,.028,abs(wear+grit.g*.045-.50)))*patch*micro;
+          color *= 1.0-sealedEdge*.095;
+          vec2 serviceCell = floor((p.xz+vec2(4.0,2.0))/12.0);
+          vec2 servicePoint = mod(p.xz+vec2(4.0,2.0),12.0)-6.0;
+          float serviceRadius = length(servicePoint);
+          float cover = step(.71,noiseAt(serviceCell*.37))*(1.0-smoothstep(.31,.39,serviceRadius))*micro;
+          float rim = smoothstep(.27,.31,serviceRadius);
+          float grooves = smoothstep(.42,.48,abs(fract(servicePoint.x*24.0)-.5))*.17;
+          color = mix(color,vec3(.195,.204,.20)*(1.0-rim*.41-grooves),cover*.87);
+        }
+        roughness = .71+grit.g*.19;
+      } else if (plated) {
         vec2 uv = abs(n.y)>.63 ? t.xz : vec2(t.x+t.z,t.y);
         vec3 grainSteel = texture2D(grain,uv*vec2(1.31,.68)).rgb;
         vec3 striations = texture2D(grain,uv*vec2(.45,4.6)+.21).rgb;
@@ -602,8 +684,9 @@ const LIGHTING_FRAGMENT = `
           color += vec3(.138,.045,.010)*glow;
         }
       }
-    } else if (kind < 4.5) {
-      color = waterColor(p,view,max(0.0,-liquidDistance(p.xz)),depth);
+    } else if (kind < 4.5 || cityWater) {
+      float shore = cityWater ? texturePoint.y : max(0.0,-liquidDistance(p.xz));
+      color = waterColor(p,view,shore,depth,cityWater ? texturePoint.z : -1.0);
     } else if (kind < 5.5) {
       color = lavaColor(p,max(0.0,-liquidDistance(p.xz)),depth);
     } else if (grassCarpet || grassBlade) {
@@ -724,6 +807,7 @@ const PARTICLE_VERTEX = `
   attribute vec2 variation;
   uniform vec3 eye, right, up, front;
   uniform vec2 zoom;
+  uniform float clipNear;
   varying vec2 coord, detail;
   varying vec4 diffuse;
   varying float depth, altitude, viewerDistance;
@@ -732,7 +816,7 @@ const PARTICLE_VERTEX = `
     depth = dot(delta,front);
     altitude = point.y;
     viewerDistance = length(delta);
-    gl_Position = vec4(dot(delta,right)*zoom.x,dot(delta,up)*zoom.y,depth*1.0006-0.32,depth);
+    gl_Position = vec4(dot(delta,right)*zoom.x,dot(delta,up)*zoom.y,depth*(1.0+clipNear*.00375)-2.0*clipNear,depth);
     coord = uv;
     diffuse = shade;
     detail = variation;
@@ -1065,14 +1149,14 @@ class Renderer extends Camera {
     const high = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT)?.precision > 0;
     const precision = high ? "highp" : "mediump";
     this.scene = gpuProgram(gl, SCENE_VERTEX, LIGHTING_FRAGMENT, ["point", "color", "normal", "material","surfacePoint"],
-      [...CAMERA_UNIFORMS, ...LIGHT_UNIFORMS, "fog", "mist", "sunlight", "ambient", "shadowMap", "grain", "surfaceDetail", "leafMask",
+      [...CAMERA_UNIFORMS, ...LIGHT_UNIFORMS, "clipNear", "fog", "mist", "sunlight", "ambient", "shadowMap", "grain", "surfaceDetail", "leafMask",
         "time", "windTime", "shadowTexel", "shadowsEnabled", "flashPosition", "flashColor",
         "reflectionPass", "reflectionsEnabled", "reflectionMap", "viewportSize", "mirrorHeight",
-        "fixture[0]", "glowColor[0]", "headlamp", "lampDir", "liquidBounds", "dryRects[0]", "flood[0]"], precision);
+        "fixture[0]", "glowColor[0]", "headlamp", "lampDir", "liquidBounds", "dryRects[0]", "flood[0]","cityMap"], precision);
     this.sky = gpuProgram(gl, SCREEN_VERTEX, SKY_FRAGMENT, ["corner"],
       [...CAMERA_UNIFORMS,"sun","sunlight","zenith","fog","grain","time","flood[0]","mirrorSky"],precision);
     this.particleProgram = gpuProgram(gl,PARTICLE_VERTEX,PARTICLE_FRAGMENT,["point","uv","shade","variation"],
-      [...CAMERA_UNIFORMS,"grain","fog","mist","time","mirrorClip"],precision);
+      [...CAMERA_UNIFORMS,"clipNear","grain","fog","mist","time","mirrorClip"],precision);
     this.bloom = gpuProgram(gl,SCREEN_VERTEX,BLOOM_FRAGMENT,["corner"],["source","stepUV","extract"],precision);
     this.composite = gpuProgram(gl,SCREEN_VERTEX,COMPOSITE_FRAGMENT,["corner"],["source","glow"],precision);
     this.grain = grainTexture(gl);
@@ -1239,6 +1323,12 @@ class Renderer extends Camera {
     gl.uniform1f(uniforms.lightDepthCenter,this.lightDepthCenter);
   }
 
+  depthNear() {
+    if (!this.mission.city) return .16;
+    const [x,y,z] = this.eye;
+    return clamp((y-this.surface.rawHeightAt(x,z))*.04,.16,9);
+  }
+
   drawParticles(particles,time,camera = this,mirrored = false) {
     if (!particles.length) return;
     const {gl,particleProgram:program,particleData:data} = this;
@@ -1251,6 +1341,7 @@ class Renderer extends Camera {
     gl.uniform3fv(program.uniforms.up,up);
     gl.uniform3fv(program.uniforms.front,front);
     gl.uniform2fv(program.uniforms.zoom,this.zoom);
+    gl.uniform1f(program.uniforms.clipNear,this.depthNear());
     gl.uniform3fv(program.uniforms.fog,this.mission.fog);
     gl.uniform3fv(program.uniforms.mist,this.mission.mist);
     gl.uniform1f(program.uniforms.time,time);
@@ -1556,6 +1647,7 @@ class Renderer extends Camera {
     const {uniforms} = scene;
     for (const name of ["eye","right","up","front"]) gl.uniform3fv(uniforms[name],camera[name]);
     gl.uniform2fv(uniforms.zoom,this.zoom);
+    gl.uniform1f(uniforms.clipNear,this.depthNear());
     for (const name of ["fog","mist","sunlight","ambient"]) gl.uniform3fv(uniforms[name],mission[name]);
     this.lightUniforms(uniforms);
     gl.uniform1f(uniforms.time,time);
@@ -1580,6 +1672,7 @@ class Renderer extends Camera {
     gl.uniform2f(uniforms.viewportSize,width,height);
     gl.uniform1f(uniforms.mirrorHeight,this.mirrorHeight);
     gl.uniform4fv(uniforms.liquidBounds,this.liquidBounds);
+    gl.uniform1f(uniforms.cityMap,Number(Boolean(this.mission.city)));
     gl.uniform4fv(uniforms["dryRects[0]"],this.dryRects);
     gl.uniform4fv(uniforms["flood[0]"],this.floodData);
     gl.uniform3fv(uniforms["fixture[0]"],this.lightPoints);

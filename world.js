@@ -2,7 +2,8 @@
 
 const WORLD = 220;
 const VERTEX_SIZE = 13;
-const MATERIAL = Object.freeze({stone: 0, earth: 1, metal: 2, rubber: 3, water: 4, lava: 5, glow: 6, shadow: 7, pavement: 8, armor: 9, solar: 10, beacon: 11, paint: 12, crate: 13, platedSteel: 14, facade: 15, checkerPlate: 16, fracture: 17, concrete: 18, castArmor: 19, trackSteel: 20, optics: 21, grass: 22, foliage: 23, bark: 24, leaves: 25, grassCarpet: 26, grassBlade: 27});
+const MATERIAL = Object.freeze({stone: 0, earth: 1, metal: 2, rubber: 3, water: 4, lava: 5, glow: 6, shadow: 7, pavement: 8, armor: 9, solar: 10, beacon: 11, paint: 12, crate: 13, platedSteel: 14, facade: 15, checkerPlate: 16, fracture: 17, concrete: 18, castArmor: 19, trackSteel: 20, optics: 21, grass: 22, foliage: 23, bark: 24, leaves: 25, grassCarpet: 26, grassBlade: 27,
+  cityWall: 28, cityRoof: 29, asphalt: 30, sidewalk: 31, cityWater: 32});
 const FRIENDLY_LIGHT = [.40, .87, 1];
 const HOSTILE_LIGHT = [1, .085, .14];
 const TAU = Math.PI * 2;
@@ -1336,11 +1337,11 @@ class Camera {
 }
 
 function canvasLiquid(mission,material,x,z,range,time) {
-  const shore = -liquidDistanceAt(mission,x,z);
+  const shore = material === MATERIAL.cityWater ? mission.cityGeography.shoreDistance(x,z) : -liquidDistanceAt(mission,x,z);
   const close = clamp(1-range/123,0,1);
-  if (material === MATERIAL.water) {
+  if (material === MATERIAL.water || material === MATERIAL.cityWater) {
     const wave = Math.sin(x*.6+z*.9+time*1.87+Math.cos(z*.27-time*.49)*2.5);
-    const shallow = clamp(1-shore/11,0,1);
+    const shallow = material === MATERIAL.cityWater ? Math.exp(-cityWaterDepth(shore)*.70) : clamp(1-shore/11,0,1);
     return [.065+.14*shallow,.13+.12*shallow,.165+.074*shallow]
       .map(channel => channel*(1+wave*.22*close));
   }
@@ -1426,12 +1427,12 @@ class CanvasRenderer extends Camera {
         const surfaceHeight = (vertices[i+1]+vertices[i+VERTEX_SIZE+1]+vertices[i+2*VERTEX_SIZE+1])/3;
         const haze = mistAmount(range,eye[1],surfaceHeight,mist)*(material === MATERIAL.beacon ? .78 : 1);
         const normal = vertices.slice(i + 6, i + 9);
-        const unlit = material >= MATERIAL.water && material <= MATERIAL.shadow || material === MATERIAL.beacon;
+        const unlit = material >= MATERIAL.water && material <= MATERIAL.shadow || material === MATERIAL.beacon || material === MATERIAL.cityWater;
         const direct = material === MATERIAL.grass || material === MATERIAL.foliage || material === MATERIAL.leaves ?
           .28+.64*Math.abs(dot(normal,this.sun)) : Math.max(0,dot(normal,this.sun))*1.04;
         const indirect = .64+.48*clamp((normal[1]+.44)/1.28,0,1);
         let fluid;
-        if (material === MATERIAL.water || material === MATERIAL.lava) {
+        if (material === MATERIAL.water || material === MATERIAL.lava || material === MATERIAL.cityWater) {
           const coordinate = j => (vertices[i+j]+vertices[i+VERTEX_SIZE+j]+vertices[i+2*VERTEX_SIZE+j])/3;
           fluid = canvasLiquid(this.mission,material,coordinate(0),coordinate(2),range,time);
         }
