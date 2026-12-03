@@ -2,7 +2,7 @@
 
 const MAP_COLORS = {
   start:"#8aeaff", exit:"#86f7ae", target:"#ffbb69", enemy:"#f78177", supply:"#a3cf9a",
-  road:"#555f6a", crossing:"#b6bfc7", island:"#526b54", relief:"#9b8e63", scenery:"#ab8999", sector:"#aeb5bf"
+  road:"#555f6a", crossing:"#b6bfc7", island:"#526b54", relief:"#9b8e63", scenery:"#ab8999", light:"#fbe693", sector:"#aeb5bf"
 };
 const MAP_SCENERY_NAMES = {crane:"Żuraw",basalt:"Formacja bazaltowa",gantry:"Suwnica",dam:"Zapora",hangar:"Hangar"};
 
@@ -10,7 +10,7 @@ const MAP_EDITOR_LAYERS = {
   heights:["relief"],
   roads:["road"],
   hazards:["crossing","island"],
-  scenery:["scenery"],
+  scenery:["scenery","light"],
   mission:["sector","start","exit","target","enemy","supply"]
 };
 function mapEditorLayer(kind) {
@@ -101,6 +101,23 @@ class MapEditor {
     for (const [field,id] of [["title","map-title"],["seed","map-seed"],["radius","map-radius"],["profile","map-profile"]]) {
       get(id).addEventListener("change",event => this.commit({...this.map,[field]:field === "title" ? event.target.value.trim() : mapFieldNumber(event.target)}));
     }
+    const changeLighting = () => {
+      const profile = get("map-lighting").value;
+      const exposure = mapFieldNumber(get("map-exposure"));
+      this.setLighting({profile,exposure,panorama:this.map.lighting?.panorama});
+    };
+    get("map-lighting").addEventListener("change",changeLighting);
+    get("map-exposure").addEventListener("change",changeLighting);
+    get("map-hdr-file").addEventListener("change",event => {
+      const file = event.target.files[0];
+      if (file) this.importPanorama(file,mapFieldNumber(get("map-hdr-exposure")));
+      event.target.value = "";
+    });
+    get("map-hdr-remove").addEventListener("click",() => {
+      this.panoramaRequest = null;
+      const {profile,exposure} = this.map.lighting ?? {};
+      this.setLighting({profile,exposure});
+    });
     get("map-hazard").addEventListener("change",event => {
       const type = event.target.value;
       const hazard = type ? {...this.map.hazard,south:this.map.hazard?.south ?? -15,north:this.map.hazard?.north ?? 15,type} : null;
@@ -262,6 +279,7 @@ class MapEditor {
     if (position) Object.assign(object,position);
     if (kind === "relief") object.height = 8;
     if (kind === "scenery") Object.assign(object,{height:5,model:"container"});
+    if (kind === "light") Object.assign(object,{height:3,tone:"neutral",strength:1.5});
     if (kind === "enemy") object.model = "scout";
     if (kind === "target") Object.assign(object,{model:map.profile,core:false});
     if (kind === "sector") Object.assign(object,{title:"Nowy sektor",radius:35});
@@ -389,6 +407,10 @@ class MapEditor {
       field("model","Model celu","number",[[0,"Przekaźnik"],[1,"Generator"],[2,"Zasilanie"],[3,"Przekaźnik przemysłowy"]]);
       field("core","Rdzeń","checkbox");
     }
+    if (object.kind === "light") {
+      field("tone","Barwa","text",Object.entries(MAP_LIGHT_TONES).map(([key,{name}]) => [key,name]));
+      field("strength","Natężenie","number");
+    }
     if (object.kind === "sector") field("title","Nazwa sektora","text");
   }
 
@@ -400,6 +422,13 @@ class MapEditor {
     for (const [field,id] of [["title","map-title"],["seed","map-seed"],["radius","map-radius"],["profile","map-profile"]]) {
       get(id).value = map[field];
     }
+    get("map-lighting").value = map.lighting?.profile ?? "default";
+    get("map-exposure").value = map.lighting?.exposure ?? 0;
+    const panorama = map.lighting?.panorama;
+    const hdrLabel = get("map-hdr-label");
+    hdrLabel.hidden = !panorama;
+    hdrLabel.textContent = panorama ? `${panorama.name} · ${panorama.width} × ${panorama.height} · ${panorama.exposure} EV` : "";
+    get("map-hdr-remove").hidden = !panorama;
     const hazard = map.hazard;
     get("map-radius").disabled = !!map.city;
     get("map-hazard").disabled = !!map.city;
@@ -424,6 +453,35 @@ class MapEditor {
     const moved = new Set(objects.map(object => object.id));
     this.commit({...this.map,objects:this.map.objects.map(object => moved.has(object.id) ?
       {...object,x:object.x+delta.x,z:object.z+delta.z} : object)});
+  }
+
+  setLighting({profile = "default",exposure = 0,panorama} = {}) {
+    const map = {...this.map};
+    if (profile === "default" && exposure === 0 && !panorama) delete map.lighting;
+    else map.lighting = {profile,exposure,...(panorama ? {panorama} : {})};
+    if (map.city && panorama && panorama !== this.map.lighting?.panorama &&
+        new Blob([JSON.stringify(map)+"\n"]).size > CITY_MAX_BYTES) {
+      this.status("Mapa miasta z panoramą HDR przekracza 16 MB.");
+      return false;
+    }
+    return this.commit(map);
+  }
+
+  async importPanorama(file,exposure) {
+    const request = {};
+    this.panoramaRequest = request;
+    const mapId = this.map.mapId;
+    this.status("Wczytuję panoramę HDR…");
+    try {
+      if (file.size > HDR_MAX_BYTES) throw new Error("Plik HDR przekracza 40 MiB.");
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (this.panoramaRequest !== request || this.map.mapId !== mapId) return;
+      const panorama = packMapPanorama(importHdrEnvironment(bytes,exposure),file.name);
+      const {profile,exposure:mapExposure} = this.map.lighting ?? {};
+      this.setLighting({profile,exposure:mapExposure,panorama});
+    } catch (error) {
+      if (this.panoramaRequest === request && this.map.mapId === mapId) this.status(error.message);
+    }
   }
 
   async import(file) {

@@ -2,18 +2,18 @@
 
 const FX_LIMIT = 760;
 const FX = Object.freeze({
-  dust: {shape:0, drag:1.7, lift:.16, growth:1.9},
+  dust: {shape:0, drag:1.7, lift:.16, growth:1.9, ambient:true},
   smoke: {shape:0, drag:.83, lift:.51, growth:1.4},
   thickSmoke: {shape:0, drag:.62, lift:1.03, growth:1.12},
   blast: {shape:6, glow:true, drag:1.1, lift:.83, growth:.94},
-  vapor: {shape:0, drag:2.5, lift:.81, growth:1.85},
+  vapor: {shape:0, drag:2.5, lift:.81, growth:1.85, ambient:true},
   flash: {shape:1, glow:true, light:true, growth:.76},
   muzzle: {shape:1, glow:true, light:true, oriented:true, growth:.61},
   spark: {shape:2, glow:true, streak:true, gravity:14, drag:.69, bounce:.36},
-  droplet: {shape:2, streak:true, gravity:15, drag:.72, splash:true},
+  droplet: {shape:2, streak:true, gravity:15, drag:.72, splash:true, ambient:true},
   debris: {shape:3, gravity:17, drag:.41, bounce:.32},
-  ripple: {shape:4, surface:true, growth:4.1},
-  wake: {shape:7, surface:true, advected:true, drag:.39, growth:1.17},
+  ripple: {shape:4, surface:true, growth:4.1, ambient:true},
+  wake: {shape:7, surface:true, advected:true, drag:.39, growth:1.17, ambient:true},
   scorch: {shape:5, surface:true, growth:.08},
   ember: {shape:2, glow:true, streak:true, gravity:3.9, drag:1.27, bounce:.24},
   fire: {shape:1, glow:true, growth:.66, lift:1.7},

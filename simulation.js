@@ -1,10 +1,12 @@
 "use strict";
 
+const PARALLEL_RAY_EPSILON = 1e-6;
+
 function rayBox(start, ray, min, max, range) {
   let near = 0;
   let far = range;
   for (let i = 0; i < 3; i++) {
-    if (Math.abs(ray[i]) < 1e-6) {
+    if (Math.abs(ray[i]) < PARALLEL_RAY_EPSILON) {
       if (start[i] < min[i] || start[i] > max[i]) return Infinity;
       continue;
     }
@@ -23,6 +25,13 @@ function raySolid(start,ray,solid,range) {
 }
 
 const COOP_STEP = 1 / 30;
+
+function tankHitRadius(unit,player) {
+  // The spheres enclose the collision boxes around the basis origin, including turret yaw.
+  if (player) return 5;
+  const scale = unit.vehicle?.scale;
+  return scale ? .55+5.1*Math.max(...scale) : 3;
+}
 
 class MissionSimulation {
   constructor(index, {playerCount = 1, onEffect = null, mission = missions[index]} = {}) {
@@ -96,16 +105,23 @@ class MissionSimulation {
     this.tick++;
     this.time += dt;
     this.damage = Math.max(0,this.damage-dt*1.4);
+    const sample = this.telemetry;
+    const playerStarted = sample ? performance.now() : 0;
     for (const player of this.players) {
       if (player.hp > 0) this.updatePlayer(dt,inputs[player.id] ?? undefined,player,aimAfterMove);
     }
+    if (sample) sample.cpu.physics = (sample.cpu.physics ?? 0)+performance.now()-playerStarted;
 
     if (this.players.every(player => player.drowned)) {
       this.result = "failure";
       return this.result;
     }
+    const aiStarted = sample ? performance.now() : 0;
     this.updateEnemies(dt);
+    if (sample) sample.cpu.ai = (sample.cpu.ai ?? 0)+performance.now()-aiStarted;
+    const shotsStarted = sample ? performance.now() : 0;
     this.updateShots(dt);
+    if (sample) sample.cpu.physics += performance.now()-shotsStarted;
 
     // Campaign pickups keep their original place in the damage and mission-end order.
     const recipients = this.players.length === 1 ? this.players : this.players.filter(player => player.hp > 0);
@@ -171,7 +187,8 @@ class MissionSimulation {
     const cx = Math.abs(cos), sz = Math.abs(sin);
     const extentX = cx*halfWidth+sz*halfLength;
     const extentZ = sz*halfWidth+cx*halfLength;
-    const solids = solidsOnPath(this.terrain.solidIndex,[x-extentX,y,z-extentZ],[2*extentX,0,2*extentZ],1);
+    const solids = solidsInRectangle(this.terrain.solidIndex,x-extentX,z-extentZ,
+      (x-extentX)+2*extentX,(z-extentZ)+2*extentZ);
     for (const solid of solids) {
       const {min,max,footprint} = solid;
       if (y < min[1]-.08 || y >= max[1]) continue;
@@ -303,6 +320,16 @@ class MissionSimulation {
   traceShot(start, ray, range, enemy = false, excluded) {
     let best = range;
     let contact = null;
+    const [sx,sy,sz] = start, [dx,dy,dz] = ray;
+    const inverseLengthSquared = 1/(dx*dx+dy*dy+dz*dz || 1);
+    // The box test treats very small local direction components as parallel.
+    const padding = (2*range+1)*PARALLEL_RAY_EPSILON;
+    const overlapsSweep = (x,y,z,radius) => {
+      const ox = x-sx, oy = y-sy, oz = z-sz;
+      const at = clamp((ox*dx+oy*dy+oz*dz)*inverseLengthSquared,0,best);
+      const gapX = ox-dx*at, gapY = oy-dy*at, gapZ = oz-dz*at;
+      return gapX*gapX+gapY*gapY+gapZ*gapZ<=(radius+padding)**2;
+    };
     const accept = (d, surface, normal, unit = null, structure = false, prop = null) => {
       best = d;
       contact = {point: start.map((value,i) => value + ray[i]*d),unit,structure,surface,normal,prop};
@@ -317,7 +344,7 @@ class MissionSimulation {
         const p = origin[i] + direction[i]*d;
         const sign = direction[i] > 0 ? -1 : 1;
         const gap = Math.abs(p - (sign < 0 ? min[i] : max[i]));
-        if (gap < shortest && Math.abs(direction[i]) > 1e-6) {
+        if (gap < shortest && Math.abs(direction[i]) > PARALLEL_RAY_EPSILON) {
           shortest = gap;
           axis = i;
           side = sign;
@@ -331,26 +358,46 @@ class MissionSimulation {
       const x = start[0]+ray[0]*floor, z = start[2]+ray[2]*floor;
       accept(floor,mapMaterial(this.mission,x,z),this.terrain.surface.normalAt(x,z));
     }
-    for (const solid of solidsOnPath(this.terrain.solidIndex,start,ray,range)) {
-      if (solid.footprint) {
-        const hit = cityRayPrism(start,ray,solid,best);
-        if (hit) accept(hit.distance,"metal",hit.normal);
-      } else box(start,ray,solid.min,solid.max,null,false,undefined,solid.prop);
+    const staticContacts = solids => {
+      let acceptedSolid = false, tied = false;
+      for (const solid of solids) {
+        const previous = contact, previousDistance = best;
+        if (solid.footprint) {
+          const hit = cityRayPrism(start,ray,solid,best);
+          if (hit) accept(hit.distance,"metal",hit.normal);
+        } else box(start,ray,solid.min,solid.max,null,false,undefined,solid.prop);
+        if (contact!==previous) {
+          tied = acceptedSolid && best===previousDistance;
+          acceptedSolid = true;
+        }
+      }
+      return tied;
+    };
+    const floorContact = contact, floorDistance = best;
+    const cells = this.terrain.solidIndex;
+    if (staticContacts(solidsAlongRay(cells,start,ray,range))) {
+      // Coincident surfaces keep the winner from the original rectangle traversal.
+      contact = floorContact;
+      best = floorDistance;
+      staticContacts(solidsInRectangle(cells,start[0],start[2],start[0]+ray[0]*range,start[2]+ray[2]*range));
     }
     if (!enemy) {
       for (const t of this.targets) {
         if (t.hp <= 0 || excluded?.has(t)) continue;
+        const base = t.groundY ?? 0;
+        if (!overlapsSweep(t.x,base+2.6,t.z,4.2)) continue;
         const radius = t.core ? 1.62 : t.type === 0 ? 1.15 : 1.1;
         const height = t.core ? 5.05 : t.type === 0 ? 4.51 : 3.41;
-        const base = t.groundY ?? 0;
         box(start,ray,[t.x-2.25,base,t.z-2.25],[t.x+2.25,base+.28,t.z+2.25],t,true);
         box(start,ray,[t.x-radius,base+.28,t.z-radius],[t.x+radius,base+height,t.z+radius],t,true);
       }
     }
     for (const unit of enemy ? this.players : this.enemies) {
       if (unit.hp <= 0 || excluded?.has(unit)) continue;
+      const y = tankRideHeight(unit,this.time)+.55;
+      if (!overlapsSweep(unit.x,y,unit.z,tankHitRadius(unit,enemy))) continue;
       const basis = tankBasis(unit);
-      const translation = [unit.x,tankRideHeight(unit,this.time)+.55,unit.z];
+      const translation = [unit.x,y,unit.z];
       const local = basis.map(axis => dot(sub(start,translation),axis));
       local[1] += .55;
       const direction = basis.map(axis => dot(ray,axis));
@@ -416,7 +463,7 @@ class MissionSimulation {
       if (range >= shot.weapon.splash) return 0;
       const direction = normalized(offset);
       if (range > .22 && (this.terrain.surface.hit(origin,direction,range) !== null ||
-        [...solidsOnPath(this.terrain.solidIndex,origin,direction,range)].some(solid =>
+        [...solidsAlongRay(this.terrain.solidIndex,origin,direction,range)].some(solid =>
           raySolid(origin,direction,solid,range) < range-.035))) return 0;
       return shot.power*.78*(1-range/shot.weapon.splash);
     };
@@ -664,6 +711,7 @@ class MissionSimulation {
         unit.lastSpeed = 0;
         continue;
       }
+      if (this.telemetry) this.telemetry.counts.aiUpdates = (this.telemetry.counts.aiUpdates ?? 0)+1;
       const at = Math.atan2(player.x-unit.x,player.z-unit.z);
       const orbit = profile.tactic === "orbit" && range < profile.spacing+4;
       const retreat = profile.tactic === "hold" && range < profile.spacing*.75;

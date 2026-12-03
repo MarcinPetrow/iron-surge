@@ -90,7 +90,7 @@ class MapRouteGrid {
         if (distance < 1) return true;
         const ray = normalized(delta);
         if (surface.hit(origin,ray,distance) !== null) continue;
-        const solids = solidsOnPath(solidIndex,origin,ray,distance);
+        const solids = solidsAlongRay(solidIndex,origin,ray,distance);
         if (![...solids].some(solid => raySolid(origin,ray,solid,distance) < distance-.05)) return true;
       }
     }

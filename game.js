@@ -31,6 +31,68 @@ function save(key, value) {
   catch { /* Games can still be played with storage disabled. */ }
 }
 
+function bindRenderSettings() {
+  const preset = get("render-preset"), custom = get("render-custom");
+  const resolution = get("render-resolution"), shadows = get("render-shadows");
+  const reflections = get("render-reflections"), post = get("render-post");
+  const filter = get("render-filter"), forest = get("render-forest"), grass = get("render-grass");
+  const viewDistance = get("render-view-distance"), lod = get("render-lod");
+  const shadowReach = get("render-shadow-reach"), localLights = get("render-local-lights");
+  const particles = get("render-particles"), floodHaze = get("render-flood-haze");
+  const textureSize = get("render-texture-size"), terrainDetail = get("render-terrain-detail"), waterDetail = get("render-water-detail");
+  const environmentLighting = get("render-environment-lighting"), aa = get("render-aa");
+  const hdrScene = get("render-hdr-scene"), environmentMap = get("render-environment-map");
+  const display = quality => {
+    preset.value = quality.preset;
+    custom.hidden = quality.preset!=="custom";
+    resolution.value = String(quality.resolutionScale);
+    shadows.value = String(quality.shadowScale);
+    shadowReach.value = String(quality.shadowReach);
+    localLights.value = String(quality.localLights);
+    reflections.value = String(quality.reflectionScale);
+    filter.value = quality.textureFilter;
+    textureSize.value = String(quality.textureSize);
+    terrainDetail.checked = quality.terrainDetail;
+    waterDetail.checked = quality.waterDetail;
+    environmentLighting.checked = quality.environmentLighting;
+    hdrScene.checked = quality.hdrScene;
+    environmentMap.checked = quality.environmentMap;
+    forest.value = String(quality.forestScale);
+    grass.value = String(quality.grassDensity);
+    viewDistance.value = String(quality.viewDistanceScale);
+    lod.value = String(quality.lodScale);
+    particles.value = String(quality.particleDensity);
+    floodHaze.checked = quality.floodHaze;
+    post.checked = quality.postProcessing;
+    aa.checked = quality.antiAliasing;
+  };
+  const update = () => {
+    const quality = savePlayerRenderQuality({preset:preset.value,resolutionScale:Number(resolution.value),
+      shadowScale:Number(shadows.value),reflectionScale:Number(reflections.value),postProcessing:post.checked,
+      shadowReach:Number(shadowReach.value),localLights:Number(localLights.value),
+      antiAliasing:aa.checked,environmentLighting:environmentLighting.checked,hdrScene:hdrScene.checked,environmentMap:environmentMap.checked,
+      viewDistanceScale:Number(viewDistance.value),lodScale:Number(lod.value),
+      particleDensity:Number(particles.value),floodHaze:floodHaze.checked,
+      textureSize:Number(textureSize.value),terrainDetail:terrainDetail.checked,waterDetail:waterDetail.checked,
+      textureFilter:filter.value,forestScale:Number(forest.value),grassDensity:Number(grass.value)});
+    display(quality);
+    if (state === "paused" && renderer instanceof Renderer) {
+      renderer.applyRenderQuality(quality);
+      renderScene();
+    }
+    modelGallery?.requestRender();
+    vehicleGenerator?.requestRender();
+    mapEditor?.preview?.requestRender();
+  };
+  for (const control of [preset,resolution,shadows,shadowReach,localLights,reflections,filter,forest,grass,viewDistance,lod,
+    particles,floodHaze,textureSize,terrainDetail,waterDetail,environmentLighting,hdrScene,environmentMap,post,aa]) {
+    control.addEventListener("change",update);
+  }
+  display(getPlayerRenderQuality());
+}
+
+bindRenderSettings();
+
 const savedMissions = recall("iron-surge-completed", []);
 const completed = new Set(Array.isArray(savedMissions) ? savedMissions.filter(i => Number.isInteger(i) && missions[i]) : []);
 let muted = recall("iron-surge-muted",false) === true;
@@ -57,7 +119,7 @@ function soundBlocked(source) {
   const probe = eye.map((v,i) => v+direction[i]*.55);
   const range = length-1.45;
   if (renderer.surface.hit(probe,direction,range) !== null) return true;
-  return [...solidsOnPath(renderer.solidIndex,probe,direction,range)].some(solid =>
+  return [...solidsAlongRay(renderer.solidIndex,probe,direction,range)].some(solid =>
     raySolid(probe,direction,solid,range) < range);
 }
 
@@ -153,14 +215,22 @@ function prepareMission(index,room,{mission = missions[index],mapTest = false} =
   get("hud-mission").textContent = mission.name;
   get("city-game-attribution").hidden = !mission.city;
   get("pause").querySelector("span").textContent = room ? "MECZ" : "PAUZA";
+  const telemetry = globalThis.ironPerformance;
+  const started = telemetry?.recording ? performance.now() : null;
   try {
     if (!renderer) {
       const gl = canvas.getContext("webgl", {alpha: true, antialias: true});
       renderer = gl ? new Renderer(canvas, gl) : new CanvasRenderer(canvas);
     }
-    renderer.prepare(mission,index);
+    if (started!==null) {
+      const terrainStarted = performance.now();
+      const terrain = makeTerrain(mission,index);
+      telemetry.event("game.terrain",performance.now()-terrainStarted,{scene:mission.name,chunks:terrain.chunks.length});
+      renderer.prepare(mission,index,terrain);
+    } else renderer.prepare(mission,index);
     session.particles.floor = renderer.surface;
     session.setTerrain(renderer);
+    if (started!==null) telemetry.event("game.prepare",performance.now()-started,{scene:mission.name,mapTest});
     return true;
   } catch (error) {
     console.error(error);
@@ -186,9 +256,22 @@ function startMapTest(definition) {
   return [];
 }
 
+function setPauseRenderSettings(paused) {
+  const panel = get("pause-render-settings");
+  const fields = get("render-settings-fields");
+  const container = paused ? panel : get("launcher-render-settings");
+  if (fields.parentElement !== container) {
+    container.append(fields);
+    if (paused) panel.open = false;
+  }
+  panel.hidden = !paused;
+  get("pause-render-fallback").hidden = !(renderer instanceof CanvasRenderer);
+}
+
 function beginMission() {
   get("launcher").hidden = true;
   get("game").hidden = false;
+  setPauseRenderSettings(false);
   get("overlay").hidden = true;
   updateCamera(1);
   state = "playing";
@@ -211,6 +294,7 @@ function showMenu() {
   cancelAnimationFrame(raf);
   resetInput();
   get("game").hidden = true;
+  setPauseRenderSettings(false);
   get("overlay").hidden = true;
   get("launcher").hidden = false;
   updateMenu();
@@ -228,6 +312,7 @@ function openDialog(kind, kicker, title, description, action, onAction) {
   get("dialog-info").textContent = description;
   get("dialog-action").textContent = action;
   afterDialog = onAction;
+  setPauseRenderSettings(kind === "paused");
   get("overlay").hidden = false;
   get("dialog-action").focus();
 }
@@ -249,6 +334,7 @@ function resume() {
   sound.unlock();
   previousTime = performance.now();
   resetFps();
+  setPauseRenderSettings(false);
   get("overlay").hidden = true;
   canvas.focus();
   raf = requestAnimationFrame(frame);
@@ -472,13 +558,16 @@ function updateCoop(now,dt) {
   }
 }
 
-function renderScene() {
+function renderScene(sample) {
+  const assemblyStarted = sample ? performance.now() : 0;
   const {targets,supplies,exit,shots,particles,time,mesh,effects} = session;
   const players = session.players.map(coopPlayerPose);
   const view = activeCoop?.view;
   const enemies = view ? session.enemies.map((unit,i) => view.remotePose(unit,"enemies",i)) : session.enemies;
   const player = cameraPlayer();
   const cockpit = cockpitView();
+  const views = renderer.modelVisibility(player);
+  let viewRejected = 0;
   mesh.clear();
   effects.clear();
   if (!renderer.hasShadows) {
@@ -497,25 +586,46 @@ function renderScene() {
   for (const ally of players) {
     if (activeCoop && (ally.hp <= 0 || !near(ally,player,150))) continue;
     const followed = ally.id === player.id;
+    if (!followed && !tankVisible(ally,time,views,true)) {
+      viewRejected++;
+      continue;
+    }
     if (!followed || !cockpit || renderer.hasShadows) {
       drawTank(mesh,ally,time,true,followed && !cockpit ? 0 : 1);
     } else drawIS09Guns(mesh,ally,time,false);
   }
   for (const enemy of enemies) {
-    if (enemy.hp > 0 && near(enemy,player,150)) {
+    if (enemy.hp <= 0) continue;
+    if (near(enemy,player,150)) {
+      if (!tankVisible(enemy,time,views)) {
+        viewRejected++;
+        continue;
+      }
       const lod = entityLod(enemy,renderer.eye,23,65);
-      drawTank(mesh,enemy,time,false,renderer instanceof CanvasRenderer ? Math.max(1,lod) : lod);
+      const selectedLod = renderer instanceof CanvasRenderer ? Math.max(1,lod) : lod;
+      if (sample) {
+        const key = "enemyLod"+selectedLod;
+        sample.counts[key] = (sample.counts[key] ?? 0)+1;
+      }
+      drawTank(mesh,enemy,time,false,selectedLod);
+    } else if (sample) {
+      sample.counts.enemyDistanceRejected = (sample.counts.enemyDistanceRejected ?? 0)+1;
     }
   }
   for (const target of targets) {
-    if (near(target,player,220)) drawTarget(mesh,target,time,entityLod(target,renderer.eye,30,88));
+    if (!near(target,player,220)) continue;
+    if (targetVisible(target,views)) {
+      drawTarget(mesh,target,time,entityLod(target,renderer.eye,30,88));
+    } else viewRejected++;
   }
   renderer.drawDestructibles(mesh);
   session.wrecks.draw(mesh,renderer.surface,player);
   if (targets.every(t => t.hp <= 0)) drawExit(mesh, exit, time);
   for (const pack of supplies) {
     if (pack.used || !near(pack,player,130)) continue;
-    drawSupplyCrate(mesh,pack,time,near(pack,player,31));
+    if (supplyVisible(pack,views)) {
+      drawSupplyCrate(mesh,pack,time,near(pack,player,31));
+    } else viewRejected++;
   }
   for (const shot of shots) drawProjectile(effects,shot,time);
   for (const beam of session.beams) {
@@ -540,7 +650,20 @@ function renderScene() {
         .13,.41,[.48,.78,1],phase,MATERIAL.glow);
     }
   }
-  renderer.render(mesh, effects, time, particles.live, player);
+  if (sample) {
+    sample.cpu.assembly = performance.now()-assemblyStarted;
+    sample.counts.livePlayers = players.filter(unit => unit.hp>0).length;
+    sample.counts.liveEnemies = enemies.filter(unit => unit.hp>0).length;
+    sample.counts.projectiles = shots.length;
+    sample.counts.modelsRejectedByViews = viewRejected;
+    sample.counts.liveParticles = particles.live.length;
+    sample.counts.debris = session.wrecks.parts.length;
+    sample.tick = session.tick;
+  }
+  const submitStarted = sample ? performance.now() : 0;
+  // The combat batch contains vehicles, scenery and effects. Reflection receivers live in the terrain.
+  renderer.render(mesh, effects, time, particles.live, player,false);
+  if (sample) sample.cpu.renderer = performance.now()-submitStarted;
 }
 
 function nextObjective() {
@@ -696,6 +819,7 @@ function updateHud() {
 }
 
 function resetFps() {
+  globalThis.ironPerformance?.gap("game");
   fpsStarted = null;
   fpsFrames = 0;
   fpsLabel.textContent = "—";
@@ -719,10 +843,30 @@ function frame(now) {
   sampleFps(now);
   const dt = clamp((now - previousTime) / 1000, .001, .035);
   previousTime = now;
-  if (activeCoop) updateCoop(now,dt);
-  else update(dt);
-  renderScene();
-  updateHud();
+  const telemetry = globalThis.ironPerformance;
+  const sample = telemetry?.begin("game",now,session.mission.name);
+  if (sample) {
+    sample.mode = activeCoop ? "coop" : session.mapTest ? "map-test" : "campaign";
+    sample.seed = session.mission.generationSeed ?? 0;
+    sample.cpu.ai = null;
+    sample.cpu.physics = null;
+    session.telemetry = sample;
+  }
+  try {
+    const updateStarted = sample ? performance.now() : 0;
+    if (activeCoop) updateCoop(now,dt);
+    else update(dt);
+    if (sample) sample.cpu.update = performance.now()-updateStarted;
+    renderScene(sample);
+    const hudStarted = sample ? performance.now() : 0;
+    updateHud();
+    if (sample) sample.cpu.hud = performance.now()-hudStarted;
+  } finally {
+    if (sample) {
+      session.telemetry = null;
+      telemetry.finish(sample);
+    }
+  }
   if (state === "playing") raf = requestAnimationFrame(frame);
 }
 
@@ -777,7 +921,11 @@ function gameLostFocus() {
 }
 
 window.addEventListener("blur",gameLostFocus);
-document.addEventListener("visibilitychange",() => { if (document.hidden) gameLostFocus(); });
+document.addEventListener("visibilitychange",() => {
+  if (!document.hidden) return;
+  globalThis.ironPerformance?.gap("game");
+  gameLostFocus();
+});
 
 function releasePointer(event) {
   if (pointer.drag?.id === event.pointerId) pointer.drag = null;

@@ -3,17 +3,37 @@
 const MAP_SCHEMA_VERSION = 1;
 const MAP_GENERATOR_VERSION = 1;
 const MAP_PROFILES = ["Rafineria","Strefa zalewu","Kaldera","Pas przemysłowy"];
+const MAP_LIGHTING_PRESETS = {
+  clear:{sky:["#526779","#9fb3bb"],fog:[.42,.51,.55],mist:[.003,.002,26],
+    sun:[-.57,.66,.48],sunlight:[.96,.89,.75],ambient:[.45,.49,.53]},
+  overcast:{sky:["#71787c","#a2a7a5"],fog:[.51,.54,.54],mist:[.005,.004,24],
+    sun:[-.57,.66,.48],sunlight:[.50,.52,.52],ambient:[.50,.52,.54]},
+  sunset:{sky:["#485668","#bc8969"],fog:[.43,.34,.29],mist:[.004,.003,24],
+    sun:[-.74,.23,.63],sunlight:[1,.64,.38],ambient:[.35,.37,.45]},
+  night:{sky:["#101b2c","#2d4356"],fog:[.14,.20,.27],mist:[.009,.008,18],
+    sun:[-.67,.39,.63],sunlight:[.26,.32,.46],ambient:[.21,.25,.32]}
+};
+const MAP_EXPOSURE_LIMIT = 1.5;
+const CITY_MAP_LIGHTING = {
+  sky:["#263945","#81959d"],fog:[.47,.53,.55],mist:[.003,.002,26],
+  sun:[-.42,.76,.35],sunlight:[.86,.86,.81],ambient:[.53,.56,.58]
+};
+const MAP_LIGHT_TONES = {
+  neutral:{name:"Neutralna",color:[1,.94,.83]},
+  cool:{name:"Chłodna",color:[.59,.78,1]},
+  warm:{name:"Ciepła",color:[1,.60,.29]}
+};
 const MAP_SCENERY = ["container","wreck","silo","crane","antenna","pylon","basalt","solar","transformer","gantry","bastion","dam","hangar"];
 const MAP_KINDS = {
   start:"Start", exit:"Ewakuacja", target:"Cel", enemy:"Przeciwnik", supply:"Zaopatrzenie",
-  road:"Droga", crossing:"Most", island:"Wyspa", relief:"Wzniesienie", scenery:"Sceneria", sector:"Sektor"
+  road:"Droga", crossing:"Most", island:"Wyspa", relief:"Wzniesienie", scenery:"Sceneria", light:"Światło punktowe", sector:"Sektor"
 };
 const MAP_RECTANGLES = new Set(["road","crossing","island","relief","scenery"]);
-const MAP_FIELDS = ["schemaVersion","generatorVersion","mapId","title","seed","radius","profile","template","hazard","objects","city"];
+const MAP_FIELDS = ["schemaVersion","generatorVersion","mapId","title","seed","radius","profile","template","hazard","objects","city","lighting"];
 const MAP_OBJECT_FIELDS = {
   start:[], exit:[], target:["model","core"], enemy:["model"], supply:[],
   road:["width","depth"], crossing:["width","depth"], island:["width","depth"],
-  relief:["width","depth","height"], scenery:["width","depth","height","model"], sector:["title","radius"]
+  relief:["width","depth","height"], scenery:["width","depth","height","model"], light:["height","tone","strength"], sector:["title","radius"]
 };
 const MAP_MAX_OBJECTS = 220;
 const MAP_MAX_BYTES = 256 * 1024;
@@ -41,6 +61,18 @@ function validateMapDefinition(map) {
   if (!Number.isInteger(map.profile) || !Object.hasOwn(MAP_PROFILES,map.profile)) add("Profil wizualny jest nieznany.");
   if (map.template !== null && (!Number.isInteger(map.template) || !Object.hasOwn(MAP_PROFILES,map.template))) {
     add("Szablon kampanii jest nieznany.");
+  }
+  if (Object.hasOwn(map,"lighting")) {
+    const {lighting} = map;
+    if (!lighting || typeof lighting !== "object" || Array.isArray(lighting) ||
+        Object.keys(lighting).some(key => key !== "profile" && key !== "exposure" && key !== "panorama") ||
+        typeof lighting.profile !== "string" ||
+        (lighting.profile !== "default" && !Object.hasOwn(MAP_LIGHTING_PRESETS,lighting.profile)) ||
+        !mapNumber(lighting.exposure,-MAP_EXPOSURE_LIMIT,MAP_EXPOSURE_LIMIT)) {
+      add("Oświetlenie wymaga znanego profilu i ekspozycji od −1,5 do +1,5 EV.");
+    } else if (Object.hasOwn(lighting,"panorama") && !validMapPanorama(lighting.panorama)) {
+      add("Panorama HDR w pliku mapy ma nieobsługiwany format.");
+    }
   }
   if (map.hazard !== null) {
     const {type,south,north} = map.hazard ?? {};
@@ -71,6 +103,10 @@ function validateMapDefinition(map) {
     }
     if (kind === "relief" && !mapNumber(height,-80,120)) add("Wysokość wzniesienia musi mieć od −80 do 120 m.",id);
     if (kind === "scenery" && (!MAP_SCENERY.includes(model) || !mapNumber(height,.5,90))) add("Nieprawidłowy model lub wysokość scenerii.",id);
+    if (kind === "light" && (!mapNumber(height,.5,30) || !mapNumber(object.strength,.25,4) ||
+        typeof object.tone !== "string" || !Object.hasOwn(MAP_LIGHT_TONES,object.tone))) {
+      add("Światło wymaga barwy, wysokości od 0,5 do 30 m i natężenia od 0,25 do 4.",id);
+    }
     if (kind === "enemy" && (typeof model !== "string" || !Object.hasOwn(ENEMY_TYPES,model))) add("Nieznany profil przeciwnika.",id);
     if (kind === "target" && (!Number.isInteger(model) || !mapNumber(model,0,3) || typeof core !== "boolean")) add("Nieprawidłowy model celu.",id);
     if (kind === "sector" && (!mapText(title,60) || !mapNumber(radius,1,map.radius))) add("Nieprawidłowa nazwa lub promień sektora.",id);
@@ -131,6 +167,18 @@ function emptyMapDefinition() {
     title:"Nowa mapa",seed:0,radius:WORLD,profile:0,template:null,hazard:null,objects:[]};
 }
 
+function mapLightingFor(map) {
+  const lighting = map.lighting;
+  const preset = lighting && MAP_LIGHTING_PRESETS[lighting.profile];
+  const {sky,fog,mist,sun,sunlight,ambient} = preset ?? (map.city && map.profile === 0 ? CITY_MAP_LIGHTING : missions[map.profile]);
+  return {sky,fog,mist,sun,sunlight,ambient,exposure:lighting?.exposure ?? 0,environmentPanorama:lighting?.panorama};
+}
+
+function mapPointLights(objects) {
+  return objects.filter(({kind}) => kind === "light").map(({id,x,z,height,tone,strength}) =>
+    ({id,x,z,height,color:colorScale(MAP_LIGHT_TONES[tone].color,strength)}));
+}
+
 function missionFromMapDefinition(map) {
   map = normalizeMapOrientation(map);
   const profile = missions[map.profile];
@@ -145,9 +193,9 @@ function missionFromMapDefinition(map) {
   return {
     ...profile,
     ...(map.city && map.profile === 0 ? {
-      sky:["#263945","#81959d"],fog:[.47,.53,.55],mist:[.003,.002,26],ground:[.31,.37,.31],
-      sun:[-.42,.76,.35],sunlight:[.86,.86,.81],ambient:[.53,.56,.58],rock:[.37,.39,.39]
+      ground:[.31,.37,.31],rock:[.37,.39,.39]
     } : {}),
+    ...mapLightingFor(map), pointLights:mapPointLights(map.objects),
     name:map.title, terrainProfile:map.profile, generationSeed:map.seed,
     landmarkSet:map.template === 0 ? "railway" : map.template === 2 ? "caldera" : null,
     worldRadius:map.radius === WORLD ? undefined : map.radius,

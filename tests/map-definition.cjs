@@ -6,8 +6,8 @@ const vm = require("node:vm");
 
 const projectRoot = join(__dirname,"..");
 const gameDirectory = existsSync(join(projectRoot,"index.html")) ? projectRoot : join(projectRoot,"dist");
-const context = vm.createContext({assert,console,crypto:webcrypto});
-for (const name of ["world","spatial","maps","combat","vehicle-model","map-definition","simulation","map-editor"]) {
+const context = vm.createContext({assert,console,crypto:webcrypto,btoa,atob});
+for (const name of ["world","spatial","maps","combat","vehicle-model","render","hdr-environment","map-definition","simulation","map-editor"]) {
   const script = readFileSync(join(gameDirectory,name+".js"),"utf8");
   vm.runInContext(script,context,{filename:name+".js"});
 }
@@ -19,6 +19,8 @@ vm.runInContext(`
     assert.deepEqual(mapTestIssues(definition),[]);
     const adapted = missionFromMapDefinition(readMapDefinition(JSON.stringify(definition)));
     assert.equal(missionRadius(adapted),missionRadius(legacy));
+    for (const key of ["sky","fog","mist","sun","sunlight","ambient"]) assert.deepEqual(adapted[key],legacy[key]);
+    assert.equal(adapted.exposure,0);
     for (const key of ["start","exit","targets","supplies","enemies","roads","works","relief","sectors","hazard"]) {
       assert.deepEqual(adapted[key],legacy[key],legacy.name+" "+key);
     }
@@ -41,6 +43,19 @@ vm.runInContext(`
     }
   }
 
+  const refinery = missions[0];
+  const refineryTerrain = makeTerrain(refinery,0);
+  const refineryForest = refineryTerrain.forestField;
+  const camera = new Camera({clientWidth:1000,clientHeight:625});
+  const [x,z] = refinery.start;
+  camera.camera({x,z,hover:false},0,false,.256,null,refineryTerrain.surface.heightAt(x,z));
+  const view = cameraPlanes(camera,70);
+  const inFrame = refineryForest.visibleTiles(view,camera.eye,75).flatMap(tile => tile.plants)
+    .filter(({x,y,z,size}) => boundsInPlanes({min:[x,y+size*.7,z],max:[x,y+size*.7,z]},view));
+  assert.ok(inFrame.length>=30,inFrame.length);
+  assert.ok(inFrame.every(({x,z}) => mapMaterial(refinery,x,z)==="earth" &&
+    Math.hypot(x-refinery.start[0],z-refinery.start[1])>=9));
+
   const blank = emptyMapDefinition();
   assert.equal(mapTestIssues(blank).length,3);
   assert.throws(() => readMapDefinition(JSON.stringify({...blank,schemaVersion:9})),/Wersja/);
@@ -57,6 +72,36 @@ vm.runInContext(`
   const wet = {...generated,objects:[{...generated.objects[0],x:20,z:0},...generated.objects.slice(1)]};
   assert.match(mapTestIssues(wet)[0].message,/w płynie/);
   const custom = missionFromMapDefinition(generated);
+  const lighting = {profile:"night",exposure:.75};
+  const nightMap = readMapDefinition(JSON.stringify({...generated,lighting}));
+  const nightMission = missionFromMapDefinition(nightMap);
+  const panorama = packMapPanorama({...bakeEnvironmentCube(() => [2,1,.5],HDR_RANGE_LOG),
+    width:64,height:32,exposure:-.5},"sunset.hdr");
+  const panoramaMap = readMapDefinition(JSON.stringify({...generated,lighting:{...lighting,panorama}}));
+  assert.deepEqual(panoramaMap.lighting.panorama,panorama);
+  assert.equal(missionFromMapDefinition(panoramaMap).environmentPanorama,panoramaMap.lighting.panorama);
+  assert.equal(unpackMapPanorama(panoramaMap.lighting.panorama).sharp.length,6);
+  assert.throws(() => readMapDefinition(JSON.stringify({...generated,lighting:{...lighting,
+    panorama:{...panorama,cubeData:"invalid"}}})),/Panorama HDR/);
+  assert.deepEqual(nightMap.lighting,lighting);
+  assert.deepEqual(nightMission.sunlight,MAP_LIGHTING_PRESETS.night.sunlight);
+  const light = {id:"test-light",kind:"light",x:4,z:-15,height:3,tone:"warm",strength:2};
+  const litDefinition = readMapDefinition(JSON.stringify({...generated,objects:[...generated.objects,light]}));
+  assert.deepEqual(mapTestIssues(litDefinition),[]);
+  assert.deepEqual(litDefinition.objects.at(-1),light);
+  const litMission = missionFromMapDefinition(litDefinition);
+  assert.deepEqual(litMission.pointLights,[{id:"test-light",x:4,z:-15,height:3,color:[2,1.2,.58]}]);
+  assert.deepEqual(new GroundGrid(litMission,2).samples,new GroundGrid(custom,2).samples);
+  assert.throws(() => readMapDefinition(JSON.stringify({...generated,objects:[{...light,tone:"unknown"}]})),/Światło wymaga/);
+  assert.throws(() => readMapDefinition(JSON.stringify({...generated,objects:[{...light,strength:5}]})),/Światło wymaga/);
+  assert.equal(nightMission.exposure,.75);
+  assert.deepEqual(nightMission.ground,custom.ground);
+  assert.deepEqual(new GroundGrid(nightMission,2).samples,new GroundGrid(custom,2).samples);
+  assert.equal(hazardAt(nightMission,20,0),hazardAt(custom,20,0));
+  for (const invalid of [null,[],{profile:"rain",exposure:0},{profile:"default",exposure:1.6},
+    {profile:"clear",exposure:"0"},{profile:"clear"},{profile:"clear",exposure:0,fog:0}]) {
+    assert.throws(() => readMapDefinition(JSON.stringify({...generated,lighting:invalid})),/Oświetlenie/);
+  }
   assert.equal(hazardAt(custom,0,0),false);
   assert.equal(hazardAt(custom,20,0),true);
   assert.equal(mapMaterial(custom,0,0),"pavement");

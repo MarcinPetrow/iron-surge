@@ -21,7 +21,7 @@ const drawing = new Proxy({}, {get: (_,key) => {
 }});
 let now = 0;
 
-function makeTab({sha256 = mapHash, allowBroadcast = true, href = "file:///iron-surge/index.html", opener = null, RTCPeerConnection = undefined, indexedDB = undefined} = {}) {
+function makeTab({sha256 = mapHash, allowBroadcast = true, href = "file:///iron-surge/index.html", opener = null, RTCPeerConnection = undefined, indexedDB = undefined, localStorage = undefined} = {}) {
   const elements = new Map(), windowEvents = {}, documentEvents = {}, frames = new Map();
   let nextFrame = 0;
   const element = id => {
@@ -30,7 +30,11 @@ function makeTab({sha256 = mapHash, allowBroadcast = true, href = "file:///iron-
       style:{setProperty(){}}, classList:{toggle(){}}, dataset:{}, listeners:{}, children:[],
       addEventListener(type,callback){ this.listeners[type] = callback; },
       click(){ this.listeners.click?.(); },
-      append(child){ this.children.push(child); },
+      append(child){
+        if (child.parentElement) child.parentElement.children = child.parentElement.children.filter(item => item !== child);
+        this.children.push(child);
+        child.parentElement = this;
+      },
       replaceChildren(...children){ this.children = children; },
       setAttribute(key,value){ this[key] = value; },
       querySelector(){ return this; },
@@ -56,8 +60,8 @@ function makeTab({sha256 = mapHash, allowBroadcast = true, href = "file:///iron-
     constructor(){ throw new Error("Opaque file origin"); }
   };
   const context = vm.createContext({
-    console, crypto:webcrypto, BroadcastChannel:allowBroadcast ? BroadcastChannel : DisabledBroadcastChannel,
-    document, location:new URL(href), URL, window, RTCPeerConnection, indexedDB,
+    console, crypto:webcrypto, btoa, atob, BroadcastChannel:allowBroadcast ? BroadcastChannel : DisabledBroadcastChannel,
+    document, location:new URL(href), URL, window, RTCPeerConnection, indexedDB, localStorage,
     performance:{now:() => now},
     requestAnimationFrame(callback) {
       frames.set(++nextFrame,callback);
@@ -477,6 +481,59 @@ async function editorTest() {
   tab.flushFrame();
   assert.equal(tab.element("map-preview-status").hidden,true);
   assert.equal(tab.run("preview.simulation.mission.name"),"Nowa mapa");
+  const surfaceBeforeLighting = tab.run("preview.renderer.surface");
+  tab.element("map-lighting").value = "night";
+  tab.element("map-lighting").listeners.change();
+  tab.element("map-exposure").value = "1";
+  tab.element("map-exposure").listeners.change();
+  tab.flushFrame();
+  assert.equal(tab.run("preview.simulation.mission.sunlight"),tab.run("MAP_LIGHTING_PRESETS.night.sunlight"));
+  assert.equal(tab.run("preview.simulation.mission.exposure"),1);
+  assert.equal(tab.element("map-preview-canvas").style.filter,"brightness(2)");
+  assert.equal(tab.run("preview.renderer.surface"),surfaceBeforeLighting);
+  tab.click("map-undo");
+  tab.click("map-undo");
+  tab.flushFrame();
+  assert.equal(tab.run("editor.map.lighting"),undefined);
+  assert.equal(tab.run("preview.simulation.mission.sunlight"),tab.run("missions[0].sunlight"));
+  assert.equal(tab.element("map-preview-canvas").style.filter,"");
+  assert.equal(tab.run("preview.renderer.surface"),surfaceBeforeLighting);
+  const hdr = Buffer.concat([Buffer.from("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 2\n"),
+    Buffer.from([128,64,32,130,32,64,128,130])]);
+  await tab.run("editor.importPanorama").call(tab.run("editor"),{
+    name:"sunset.hdr",size:hdr.length,arrayBuffer:async () => Uint8Array.from(hdr).buffer
+  },-.5);
+  tab.flushFrame();
+  assert.equal(tab.run("editor.map.lighting.panorama.name"),"sunset.hdr");
+  assert.equal(tab.run("preview.simulation.mission.environmentPanorama.exposure"),-.5);
+  assert.equal(tab.run("preview.renderer.surface"),surfaceBeforeLighting);
+  tab.element("map-lighting").value = "sunset";
+  tab.element("map-lighting").listeners.change();
+  assert.equal(tab.run("editor.map.lighting.panorama.name"),"sunset.hdr");
+  tab.click("map-hdr-remove");
+  assert.equal(tab.run("editor.map.lighting.panorama"),undefined);
+  tab.click("map-undo");
+  assert.equal(tab.run("editor.map.lighting.panorama.name"),"sunset.hdr");
+  tab.click("map-undo");
+  tab.click("map-undo");
+  tab.flushFrame();
+  assert.equal(tab.run("editor.map.lighting"),undefined);
+  tab.element("map-kind").value = "light";
+  tab.click("map-add");
+  tab.flushFrame();
+  assert.equal(tab.run("preview.simulation.mission.pointLights.length"),1);
+  assert.equal(tab.run("editor.selectedObjects[0].tone"),"neutral");
+  assert.equal(tab.run("preview.renderer.surface"),surfaceBeforeLighting);
+  tab.run('editor.changeObject(editor.selected,{x:10,height:6,tone:"cool"})');
+  tab.flushFrame();
+  assert.equal(tab.run("preview.simulation.mission.pointLights[0].x"),10);
+  assert.equal(tab.run("preview.simulation.mission.pointLights[0].height"),6);
+  assert.equal(tab.run("preview.renderer.surface"),surfaceBeforeLighting);
+  tab.click("map-remove");
+  tab.flushFrame();
+  assert.equal(tab.run("preview.simulation.mission.pointLights.length"),0);
+  assert.equal(tab.run("preview.renderer.surface"),surfaceBeforeLighting);
+
 
   tab.run(`
     const drawnTargets = [];
@@ -574,7 +631,7 @@ async function editorTest() {
   tab.click("map-undo");
   assert.equal(tab.run("editor.map.objects.length"),3);
 
-  const changed = tab.run('JSON.stringify({...mapEditor.map,title:"Próba zapisu"})');
+  const changed = tab.run('JSON.stringify({...mapEditor.map,title:"Próba zapisu",lighting:{profile:"sunset",exposure:-.5}})');
   tab.element("map-file").listeners.change({target:{files:[{size:changed.length,text:async () => changed}]}});
   await until(() => tab.run('mapEditor.map.title === "Próba zapisu"'),"Imported a map file");
   await until(() => /Projekt zapisany/.test(tab.element("map-status").textContent),"Draft saved");
@@ -582,10 +639,14 @@ async function editorTest() {
   restored.click("editor-tab");
   await until(() => restored.run('mapEditor.map.title === "Próba zapisu"'),"Draft restored in a fresh page");
   assert.equal(restored.run("mapEditor.map.objects.length"),3);
+  assert.equal(restored.element("map-lighting").value,"sunset");
+  assert.equal(restored.run("mapEditor.map.lighting.exposure"),-.5);
 
   tab.click("map-test");
   assert.equal(tab.run("state"),"playing");
   assert.equal(tab.run("session.mission.name"),"Próba zapisu");
+  assert.equal(tab.run("renderer.mission.sunlight"),tab.run("MAP_LIGHTING_PRESETS.sunset.sunlight"));
+  assert.equal(tab.run("renderer.mission.exposure"),-.5);
   assert.equal(tab.element("menu").textContent,"WRÓĆ DO EDYTORA");
   tab.run("endMission(true)");
   assert.equal(tab.run("completed.size"),0);
@@ -626,7 +687,12 @@ async function editorTest() {
     tab.element(id).checked = true;
     tab.element(id).listeners.change();
   }
+  tab.run("ironPerformance.start({frames:1})");
   tab.flushFrame();
+  const editorSample = tab.run("ironPerformance.report().frames[0]");
+  assert.equal(editorSample.source,"editor");
+  assert.equal(editorSample.backend,"canvas2d");
+  assert.ok(editorSample.counts.canvasFaces>0);
   assert.ok(tab.run("preview.overlays.length") > 0);
   assert.equal(tab.element("map-preview-status").hidden,true);
   assert.equal(tab.run("preview.renderer.surface"),surface,"Camera and overlays reuse existing terrain");
@@ -679,6 +745,12 @@ async function editorTest() {
   tab.click("map-test");
   assert.equal(tab.run("state"),"playing");
   assert.notEqual(tab.run("preview.renderer.surface"),tab.run("renderer.surface"),"Test mission has independent terrain state");
+  tab.run("ironPerformance.start({frames:1})");
+  tab.flushFrame();
+  const gameSample = tab.run("ironPerformance.report().frames[0]");
+  assert.equal(gameSample.mode,"map-test");
+  assert.equal(gameSample.backend,"canvas2d");
+  assert.ok(Number.isFinite(gameSample.cpu.ai) && Number.isFinite(gameSample.cpu.physics));
   tab.click("menu");
   tab.flushFrame();
   assert.equal(tab.element("editor-panel").hidden,false);
@@ -708,10 +780,83 @@ async function editorTest() {
 
 }
 
+function renderSettingsTest() {
+  const values = new Map();
+  const localStorage = {getItem:key => values.get(key),setItem:(key,value) => values.set(key,value)};
+  const tab = makeTab({localStorage});
+  const gl = new Proxy({FRAMEBUFFER_COMPLETE:1}, {get(target,key) {
+    if (key in target) return target[key];
+    if (key==="getShaderPrecisionFormat") return () => ({precision:23});
+    if (key==="getShaderParameter" || key==="getProgramParameter") return () => true;
+    if (key==="checkFramebufferStatus") return () => 1;
+    if (key==="getParameter") return () => 4096;
+    if (key==="getExtension") return () => null;
+    if (key.startsWith("create")) return () => ({});
+    return () => {};
+  }});
+  tab.window.matchMedia = () => ({matches:false});
+  tab.element("scene").getContext = type => type==="webgl" ? gl : null;
+  tab.click("launch");
+  tab.flushFrame();
+  assert.equal(tab.run("renderer.quality.preset"),"high");
+  assert.equal(tab.run("renderer.hasShadows"),true);
+  const surface = tab.run("renderer.surface");
+  const session = tab.run("session");
+  const time = tab.run("session.time");
+  tab.click("pause");
+  assert.equal(tab.element("pause-render-settings").hidden,false);
+  assert.equal(tab.element("pause-render-fallback").hidden,true);
+  assert.equal(tab.element("render-settings-fields").parentElement,tab.element("pause-render-settings"));
+  const preset = tab.element("render-preset");
+  preset.value = "low";
+  preset.listeners.change();
+  assert.equal(tab.run("renderer.quality.preset"),"low");
+  assert.equal(tab.run("renderer.hasShadows"),false);
+  assert.equal(tab.run("renderer.surface"),surface);
+  assert.equal(tab.run("session.time"),time);
+  assert.equal(tab.element("scene").width,Math.round(tab.element("scene").clientWidth*.7));
+
+  preset.value = "custom";
+  preset.listeners.change();
+  const shadows = tab.element("render-shadows");
+  shadows.value = "0.5";
+  shadows.listeners.change();
+  assert.equal(tab.run("renderer.shadow.width"),1024);
+  const environmentLighting = tab.element("render-environment-lighting");
+  environmentLighting.checked = true;
+  environmentLighting.listeners.change();
+  assert.equal(tab.run("renderer.quality.environmentLighting"),true);
+  const environmentProgram = tab.run("renderer.environmentScene");
+  assert.ok(environmentProgram);
+  environmentLighting.checked = false;
+  environmentLighting.listeners.change();
+  environmentLighting.checked = true;
+  environmentLighting.listeners.change();
+  assert.equal(tab.run("renderer.environmentScene"),environmentProgram);
+  assert.equal(tab.run("session.time"),time);
+  tab.click("dialog-action");
+  assert.equal(tab.run("state"),"playing");
+  assert.equal(tab.run("session"),session);
+  assert.equal(tab.element("pause-render-settings").hidden,true);
+  assert.equal(tab.element("render-settings-fields").parentElement,tab.element("launcher-render-settings"));
+  tab.flushFrame();
+  assert.ok(tab.run("session.time")>time);
+
+  tab.click("pause");
+  tab.click("menu");
+  assert.equal(tab.run("state"),"menu");
+  assert.equal(tab.element("render-settings-fields").parentElement,tab.element("launcher-render-settings"));
+  const fresh = makeTab({localStorage});
+  assert.equal(fresh.element("render-preset").value,"custom");
+  assert.equal(fresh.element("render-shadows").value,"0.5");
+  assert.equal(fresh.element("render-environment-lighting").checked,true);
+}
+
 matchTest()
   .then(fileInvitationTest)
   .then(peerMatchTest)
   .then(editorTest)
+  .then(renderSettingsTest)
   .then(() => console.log("Local rooms, four tabs, file invitations, version checks, prediction at 100–180 ms, interpolation, spectators, extraction and four-player WebRTC signaling and editor groups, layers, live model movement, 3D overlays, passage warnings and test play passed."))
   .catch(error => { console.error(error); process.exitCode = 1; })
   .finally(() => tabs.forEach(tab => tab.close()));

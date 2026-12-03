@@ -49,6 +49,15 @@ function boundsInPlanes({min,max}, planes) {
     x*(x >= 0 ? max[0] : min[0])+y*(y >= 0 ? max[1] : min[1])+z*(z >= 0 ? max[2] : min[2])+d >= 0);
 }
 
+function sphereInPlanes(x,y,z,radius,planes) {
+  const radiusSquared = radius*radius;
+  for (const [nx,ny,nz,offset] of planes) {
+    const distance = nx*x+ny*y+nz*z+offset;
+    if (distance<0 && distance*distance>radiusSquared*(nx*nx+ny*ny+nz*nz)) return false;
+  }
+  return true;
+}
+
 function cameraPlanes({eye,right,up,front,zoom}, far = 332) {
   const plane = (normal,offset) => [...normal,offset-dot(normal,eye)];
   const side = (axis,scale) => plane(front.map((v,i) => v+axis[i]*scale),0);

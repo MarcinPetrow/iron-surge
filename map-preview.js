@@ -204,7 +204,7 @@ class MapPreview {
     const {x,z,kind} = object;
     const ground = this.renderer.surface.heightAt(x,z);
     const lift = kind === "scenery" ? (object.height ?? 5)+.45 : kind === "target" ? 5.5 :
-      kind === "start" || kind === "enemy" ? 2.4 : 1.15;
+      kind === "light" ? (object.height ?? 3) : kind === "start" || kind === "enemy" ? 2.4 : 1.15;
     const world = [x,ground+lift,z];
     const distance = Math.hypot(...sub(world,this.renderer.eye));
     if (distance > this.viewRange) return null;
@@ -369,15 +369,15 @@ class MapPreview {
 
   requestRender() {
     if (!this.visible || !this.definition || this.frame) return;
-    const paint = () => {
+    const paint = now => {
       this.frame = 0;
-      if (this.visible) this.render();
+      if (this.visible) this.render(now);
     };
-    this.frame = requestAnimationFrame(() => {
+    this.frame = requestAnimationFrame(now => {
       if (this.visible && this.needsTerrain()) {
         this.status(this.simulation ? "Aktualizuję teren…" : "Przygotowuję teren…",Boolean(this.simulation));
         this.frame = requestAnimationFrame(paint);
-      } else paint();
+      } else paint(now);
     });
   }
 
@@ -391,8 +391,12 @@ class MapPreview {
   needsTerrain() {
     if (!this.source) return true;
     const a = this.source, b = this.definition;
-    return a.radius !== b.radius || a.profile !== b.profile || a.template !== b.template ||
-      a.seed !== b.seed || a.hazard !== b.hazard || a.city !== b.city || a.objects !== b.objects;
+    if (a.radius !== b.radius || a.profile !== b.profile || a.template !== b.template ||
+        a.seed !== b.seed || a.hazard !== b.hazard || a.city !== b.city) return true;
+    if (a.objects === b.objects) return false;
+    const before = a.objects.filter(({kind}) => kind !== "light");
+    const after = b.objects.filter(({kind}) => kind !== "light");
+    return before.length !== after.length || before.some((object,i) => object !== after[i]);
   }
 
   prepare() {
@@ -405,7 +409,10 @@ class MapPreview {
     const simulation = new MissionSimulation(definition.profile,{mission});
     const objects = {};
     for (const object of definition.objects) (objects[object.kind] ??= []).push(object);
+    const telemetry = globalThis.ironPerformance;
+    const started = telemetry?.frame ? performance.now() : null;
     const terrain = makeTerrain(mission,definition.profile,null,objects);
+    if (started!==null) telemetry.event("editor.terrain",performance.now()-started,{scene:mission.name,chunks:terrain.chunks.length});
     this.renderer.prepare(mission,definition.profile,terrain);
     simulation.setTerrain(this.renderer);
     this.editorAssets = terrain.editorAssets;
@@ -701,25 +708,51 @@ class MapPreview {
     ctx.fillText(text,x,y-13);
   }
 
-  render() {
+  render(now) {
     const {clientWidth:width,clientHeight:height} = this.canvas;
     if (!width || !height) return;
+    const telemetry = globalThis.ironPerformance;
+    const sample = telemetry?.recording ? telemetry.begin("editor",now ?? performance.now(),this.definition.title) : null;
+    if (sample) sample.seed = this.definition.seed;
     try {
+      const buildStarted = sample ? performance.now() : 0;
       if (this.needsTerrain()) this.prepare();
+      else if (this.source !== this.definition) {
+        const {definition} = this;
+        const mission = {...this.simulation.mission,name:definition.title};
+        if (this.source.lighting !== definition.lighting) Object.assign(mission,mapLightingFor(definition));
+        if (this.source.objects !== definition.objects) {
+          mission.pointLights = mapPointLights(definition.objects);
+          this.renderer.setPointLights?.(mission.pointLights);
+        }
+        this.renderer.setEnvironment(mission);
+        this.simulation.mission = mission;
+        this.source = definition;
+      }
+      if (sample) sample.cpu.prepare = performance.now()-buildStarted;
+      const assemblyStarted = sample ? performance.now() : 0;
       this.positionCamera();
       this.renderer.editorMoves = this.mapMoveOffsets();
       this.drawEntities();
       this.overlays.clear();
       if (this.overlayCollision.checked) this.drawCollision();
       if (this.overlayHazard.checked) this.drawHazard();
-      this.renderer.render(this.entities,this.overlays,1,[],null);
+      if (sample) sample.cpu.assembly = performance.now()-assemblyStarted;
+      const renderStarted = sample ? performance.now() : 0;
+      // Dragging a road or crossing can add reflective pavement to the dynamic mesh.
+      this.renderer.render(this.entities,this.overlays,1,[],null,Boolean(this.renderer.editorMoves.size));
+      if (sample) sample.cpu.renderer = performance.now()-renderStarted;
+      const overlayStarted = sample ? performance.now() : 0;
       if (this.labels.width !== width) this.labels.width = width;
       if (this.labels.height !== height) this.labels.height = height;
       this.paintOverlay();
       this.status("");
+      if (sample) sample.cpu.overlay = performance.now()-overlayStarted;
     } catch (error) {
       console.error(error);
       this.status("Nie udało się wyświetlić sceny 3D. Współrzędne możesz zmieniać na liście obiektów.");
+    } finally {
+      if (sample) telemetry.finish(sample);
     }
   }
 }

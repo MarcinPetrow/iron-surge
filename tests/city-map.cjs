@@ -1,12 +1,13 @@
 const assert = require("node:assert/strict");
-const {webcrypto} = require("node:crypto");
+const {createHash,webcrypto} = require("node:crypto");
 const {existsSync,readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const vm = require("node:vm");
 
 const projectRoot = join(__dirname,"..");
 const gameDirectory = existsSync(join(projectRoot,"index.html")) ? projectRoot : join(projectRoot,"dist");
-const context = vm.createContext({assert,console,crypto:webcrypto,performance,URL,AbortController});
+const hashVertices = vertices => createHash("sha256").update(vertices).digest("hex");
+const context = vm.createContext({assert,console,crypto:webcrypto,performance,URL,AbortController,hashVertices});
 for (const name of ["world","spatial","maps","combat","vehicle-model","city-earcut","city-map","map-definition","simulation",
   "map-analysis","city-source","city-editor"]) {
   vm.runInContext(readFileSync(join(gameDirectory,name+".js"),"utf8"),context,{filename:name+".js"});
@@ -81,6 +82,22 @@ vm.runInContext(`
   assert.ok(Math.abs(sidewalk[0][1]-.24)<.008 && Math.abs(sidewalk[1][0]-.59)<.008);
   equal(cityFeatureSpans(18,() => true),[[0,1]]);
 
+  {
+    const large = {id:"large",bounds:[-20*CITY_CELL,-20*CITY_CELL,20*CITY_CELL,20*CITY_CELL]};
+    const west = {id:"west",bounds:[-2*CITY_CELL,-2*CITY_CELL,-CITY_CELL,-CITY_CELL]};
+    const east = {id:"east",bounds:[-CITY_CELL,-2*CITY_CELL,0,0]};
+    const search = cityFeatureIndex([large,west,east],feature => feature.bounds);
+    const seen = [];
+    assert.equal(search(-CITY_CELL,-CITY_CELL,feature => {
+      seen.push(feature.id);
+      return feature===east;
+    }),true);
+    equal(seen,["west","east"]);
+    assert.equal(search(2*CITY_CELL,CITY_CELL,feature => feature===large),true);
+    assert.equal(search(21*CITY_CELL,0,() => true),false);
+    assert.equal(cityFeatureIndex([],feature => feature.bounds)(0,0,() => true),false);
+  }
+
   const city = {release:CITY_RELEASE,orientation:CITY_NORTH_UP,center:[17,51],roads:[[-450,-60,-8,120,7]],
     streams:[[260,-500,260,500,12]], bridges:[[0,-35,0,35,12]],
     water:[[0,[[-500,-16],[500,-16],[500,16],[-500,16]]]],
@@ -114,12 +131,47 @@ vm.runInContext(`
   assert.throws(() => readMapDefinition(JSON.stringify({...map,city:{...city,roads:[[501,0,0,0,8]]}})));
 
   const mission = missionFromMapDefinition(reopened);
+  assert.equal(mission.exposure,0);
+  equal(mission.sky,["#263945","#81959d"]);
+  const nightCity = readMapDefinition(JSON.stringify({...legacy,lighting:{profile:"night",exposure:1}}));
+  equal(nightCity.objects,northUp.objects);
+  equal(nightCity.lighting,{profile:"night",exposure:1});
+  equal(missionFromMapDefinition(nightCity).sky,MAP_LIGHTING_PRESETS.night.sky);
   const terrain = makeTerrain(mission,map.profile,null,{});
   const meadow = terrain.grassBlades.makeTile(5,5,10);
+  const carpet = terrain.grassField.makeTile(3,3,terrain.grassField.lod.tile);
+  // Expected packed output from the original mesh builder for both grass LODs.
+  assert.equal(hashVertices(meadow.vertices),"df41d9f00363ee9e624b2dbb821068ca96ea053360fed3d3de1a5c1e551d70be");
+  assert.equal(hashVertices(carpet.vertices),"be565b35bbea772a27e6ad27e13391f41f99c13aefc2ed85ead2679673fb40bd");
   assert.ok(meadow.count>0);
   assert.equal(terrain.grassBlades.makeTile(7,0,10).count,0);
+  {
+    const geography = mission.cityGeography;
+    assert.equal(geography.mayHaveWater(10,16,20,20),true);
+    assert.equal(geography.mayHaveWater(10,16.5,20,20),false);
+    assert.equal(geography.mayHaveWater(255,32,260,36),true);
+    assert.equal(geography.mayHaveRoads(50,50,60,60),false);
+    assert.equal(geography.mayHaveRoads(-18,112,-8,122),true);
+    const largeWater = cityRuntime({...city,streams:[],water:[
+      [0,[[-1200,-1200],[1200,-1200],[1200,1200],[-1200,1200]]]
+    ]},1400);
+    assert.equal(largeWater.mayHaveWater(1180,1180,1210,1210),true);
+    assert.equal(largeWater.mayHaveWater(1201,1180,1210,1210),false);
+    const field = terrain.grassBlades;
+    const reference = new GrassCoverField({...mission,cityGeography:{...geography,
+      mayHaveWater:() => true,mayHaveRoads:() => true}},
+      field.index,field.surface,field.solids,true);
+    for (const [ix,iz,span,dry,checkRoads] of [
+      [5,5,10,true,false],[2,3,5.5,false,false],[7,0,10,false,false],[26,5,10,false,false],[-2,11,10,true,true]
+    ]) {
+      const work = field.startTile(ix,iz,span);
+      assert.equal(work.dryCity,dry);
+      assert.equal(work.checkRoads,checkRoads);
+      assert.deepEqual(field.makeTile(ix,iz,span),reference.makeTile(ix,iz,span));
+    }
+  }
   const grass = new DataView(meadow.vertices.buffer,meadow.vertices.byteOffset,meadow.vertices.byteLength);
-  assert.ok(Array.from({length:meadow.count},(_,i) => i*GRASS_VERTEX_BYTES).every(offset =>
+  assert.ok(Array.from({length:meadow.count},(_,i) => i*PACKED_TERRAIN_VERTEX_BYTES).every(offset =>
     grass.getUint8(offset+15) === MATERIAL.grassBlade &&
     !mission.cityGeography.road(grass.getFloat32(offset,true),grass.getFloat32(offset+8,true))));
   assert.ok(terrain.chunks.some(({vegetation}) => vegetation?.some(vertices => vertices.length>0)));
@@ -132,8 +184,53 @@ vm.runInContext(`
   const decoration = decorate();
   equal(decoration,decorate());
   assert.ok(decoration.plants.some(({kind}) => kind==="tree" || kind==="birch"));
-  assert.ok([...decoration.plants,...decoration.furniture].every(({x,z}) =>
-    !mission.cityGeography.road(x,z) && !mission.cityGeography.wet(x,z) && !mission.cityGeography.blocked(x,z)));
+  const forest = terrain.forestField;
+  for (const conifer of [false,true]) {
+    const [a,b,c,d] = [[2,3,7],[5,4,8],[6,9,10],[4,2,11]];
+    const tint = [.13,.37,.59], normal = normalized([1,.43,-1]);
+    const packed = new Mesh(VERTEX_SIZE*4), reference = new Mesh(VERTEX_SIZE*4);
+    for (const mesh of [packed,reference]) mesh.triangle(a,b,c,tint,MATERIAL.bark);
+    const start = reference.length;
+    reference.quad(a,b,c,d,tint,MATERIAL.leaves,[normal,normal,normal,normal]);
+    const left = conifer ? .503 : .003, right = left+.494;
+    const uv = [[left,0],[right,0],[right,1],[left,0],[right,1],[left,1]];
+    for (const [i,point] of uv.entries()) reference.data.set(point,start+i*VERTEX_SIZE+10);
+    leafSpray(packed,a,b,c,d,tint,normal,conifer);
+    assert.deepEqual(packed.vertices,reference.vertices);
+  }
+  assert.equal(forest.tiles.size,0);
+  const eye = [0,30,65], front = normalized([0,-.16,1]), right = [1,0,0];
+  const planes = cameraPlanes({eye,front,right,up:cross(front,right),zoom:[1.32,1.93]},85);
+  const grove = forest.visibleTiles(planes,eye,85);
+  const inFrame = grove.flatMap(tile => tile.plants).filter(({x,y,z,size}) =>
+    boundsInPlanes({min:[x,y+size*.7,z],max:[x,y+size*.7,z]},planes));
+  assert.ok(inFrame.length>=40,inFrame.length);
+  const forestDetail = [0,1,2].map(lod => {
+    const vertices = forest.mesh(grove[0],lod);
+    assert.ok(vertices.some((value,offset) => offset%VERTEX_SIZE===9 && value===MATERIAL.leaves));
+    assert.ok(!vertices.some((value,offset) => offset%VERTEX_SIZE===9 && value===MATERIAL.foliage));
+    return vertices.length/(VERTEX_SIZE*3);
+  });
+  assert.ok(forestDetail[0]>forestDetail[1] && forestDetail[1]>forestDetail[2]);
+  assert.equal(forestDetail[2],grove[0].plants.length*36);
+  const forestStaging = new Mesh(512);
+  const firstForest = forest.mesh(grove[0],0,true,forestStaging);
+  assert.deepEqual(firstForest,forest.mesh(grove[0],0));
+  const smallerForest = forest.mesh(grove[0],2,true,forestStaging);
+  assert.equal(smallerForest.buffer,firstForest.buffer);
+  assert.deepEqual(smallerForest,forest.mesh(grove[0],2));
+  assert.equal(forest.mesh({plants:[]},2,true,forestStaging).length,0);
+  const nearbyTrees = forest.visibleTiles([],[0,0,0],120).flatMap(tile => tile.plants);
+  assert.ok([...decoration.plants,...decoration.furniture,...nearbyTrees].every(({x,z}) =>
+    !mission.cityGeography.road(x,z) && !mission.cityGeography.wet(x,z) && !mission.cityGeography.blocked(x,z) &&
+    !mission.cityGeography.bridge(x,z)));
+  const flat = {samples:[0],maxHeight:0,heightAt:() => 0,normalAt:() => [0,1,0]};
+  const largeForest = new ForestField({...mission,worldRadius:5000},flat,() => true);
+  const originalGrove = largeForest.visibleTiles([],[3700,0,3700],75);
+  assert.ok(originalGrove.flatMap(tile => tile.plants).length>300);
+  for (let x=-4000;x<=4000;x+=400) largeForest.visibleTiles([],[x,0,-2000],95);
+  assert.ok(largeForest.tiles.size<=256);
+  equal(largeForest.visibleTiles([],[3700,0,3700],75),originalGrove);
   assert.ok(terrain.chunks.every(({ground}) => ground[0]===ground[1] && ground[1]===ground[2]));
   const hillside = {...city,elevation:{size:13,samples:Array.from({length:169},(_,i) =>
     8+Math.sin(i*.62)*2.5+Math.cos(i*.93)*4.1)}};
@@ -164,6 +261,24 @@ vm.runInContext(`
   assert.equal(river.waterDepthAt(70,-16.1),0);
   assert.equal(river.waterDepthAt(0,0),0);
   assert.ok(Math.abs(river.heightAt(70,0)-river.bedHeightAt(70,0)-middle)<.00001);
+  {
+    const crossing = [60,0,8,8], island = [80,0,8,8];
+    const edited = {...mission,crossings:[crossing,[0,0,8,8]],islands:[island]};
+    const surface = new GroundGrid(edited,map.profile);
+    const {cityGeography} = edited;
+    for (const [x,z] of [[0,0],[6,0],[56,0],[60,0],[64,0],[80,0],[70,-16],[70,16],[70,17],[260,220]]) {
+      const wet = hazardAt(edited,x,z);
+      const expected = surface.rawHeightAt(x,z)+(wet ? .09 : cityGeography.deckLift(x,z));
+      assert.equal(surface.heightAt(x,z),expected,x+","+z);
+    }
+    assert.ok(surface.heightAt(0,0)>surface.rawHeightAt(0,0));
+    assert.equal(surface.heightAt(60,0),surface.rawHeightAt(60,0));
+    assert.equal(surface.heightAt(80,0),surface.rawHeightAt(80,0));
+    const flooded = new GroundGrid({...edited,hazard:[-16,16]},map.profile);
+    assert.equal(flooded.heightAt(70,0),-.10);
+    assert.equal(flooded.heightAt(60,0),flooded.rawHeightAt(60,0));
+    assert.equal(flooded.heightAt(0,0),flooded.rawHeightAt(0,0)+cityGeography.deckLift(0,0));
+  }
   const split = cityRuntime({...city,bridges:[],streams:[],water:[
     [0,[[-70,-16],[0,-16],[0,16],[-70,16]]],
     [0,[[0,-16],[70,-16],[70,16],[0,16]]]

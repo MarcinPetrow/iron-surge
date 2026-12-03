@@ -6,30 +6,32 @@
   <meta name="theme-color" content="#0b0e14">
   <title>Iron Surge — gra czołgowa 3D</title>
   <meta name="description" content="Cztery misje, jeden czołg. Gra akcji 3D w przeglądarce.">
-  <link rel="stylesheet" href="style.css?v=8409d2e67ae5">
-  <script defer src="world.js?v=58b0cc861e9e"></script>
-  <script defer src="spatial.js?v=ebe137febeff"></script>
-  <script id="map-script" data-sha256="d02d3d7a81fc352f0a5a3b6b9423946d8429e5bb9326ba18d1b703736a3769a9" defer src="maps.js?v=d02d3d7a81fc"></script>
-  <script defer src="particles.js?v=2261e7c60de3"></script>
-  <script defer src="render.js?v=9bcff5751043"></script>
+  <link rel="stylesheet" href="style.css?v=cec2531639b2">
+  <script defer src="performance.js?v=8c11f70630e1"></script>
+  <script defer src="world.js?v=40a9a03a3d00"></script>
+  <script defer src="spatial.js?v=983a7e892e74"></script>
+  <script id="map-script" data-sha256="2ad45d5574288693baa0cfaf1b864bc37565430664f36edbeb961f6037715678" defer src="maps.js?v=2ad45d557428"></script>
+  <script defer src="particles.js?v=eb58f869b4f2"></script>
+  <script defer src="render.js?v=f0ad979d330c"></script>
   <script defer src="audio.js?v=0b63b3890460"></script>
   <script defer src="combat.js?v=6e132bf99b42"></script>
   <script defer src="vehicle-model.js?v=9549e3c677e7"></script>
-  <script defer src="wrecks.js?v=cc8ebf009836"></script>
+  <script defer src="wrecks.js?v=d324ab2bef55"></script>
   <script defer src="city-earcut.js?v=0166384a7bc3"></script>
-  <script defer src="city-map.js?v=37ae45ee6d19"></script>
-  <script defer src="map-definition.js?v=ec25c6e9bae9"></script>
-  <script defer src="simulation.js?v=68b4a0cff5ae"></script>
-  <script defer src="game.js?v=9e075131987d"></script>
+  <script defer src="city-map.js?v=b2567d090b1e"></script>
+  <script defer src="hdr-environment.js?v=3cf2c70807fb"></script>
+  <script defer src="map-definition.js?v=8743f3a6ad6c"></script>
+  <script defer src="simulation.js?v=5d1c91926eb4"></script>
+  <script defer src="game.js?v=a5e896732ee4"></script>
   <script defer src="coop-state.js?v=c73cee720af4"></script>
   <script defer src="coop-peer.js?v=736946d5c119"></script>
   <script defer src="coop.js?v=aa8c351e3de7"></script>
   <script defer src="gallery.js?v=90972ed3513b"></script>
-  <script defer src="map-preview.js?v=2641c8d505a7"></script>
-  <script defer src="map-analysis.js?v=40e88be30f17"></script>
+  <script defer src="map-preview.js?v=834a610a5557"></script>
+  <script defer src="map-analysis.js?v=4f86e760abb6"></script>
   <script defer src="city-source.js?v=a25180565c69"></script>
   <script defer src="city-editor.js?v=0820c8830c08"></script>
-  <script defer src="map-editor.js?v=7fa3b709288c"></script>
+  <script defer src="map-editor.js?v=9883990fcfe7"></script>
   <script defer src="generator.js?v=24fa94da95c4"></script>
 </head>
 <body>
@@ -47,6 +49,69 @@
         <button id="coop-tab" role="tab" aria-selected="false" aria-controls="coop-panel" type="button" tabindex="-1">Multiplayer</button>
         <button id="editor-tab" role="tab" aria-selected="false" aria-controls="editor-panel" type="button" tabindex="-1">Edytor map</button>
       </nav>
+      <details id="launcher-render-settings" class="render-settings">
+        <summary>Grafika</summary>
+        <div id="render-settings-fields" class="render-settings-fields">
+          <label>Jakość<select id="render-preset">
+            <option value="low">Niska</option><option value="medium">Średnia</option>
+            <option value="high">Wysoka</option><option value="ultra">Ultra</option>
+            <option value="custom">Własna</option>
+          </select></label>
+          <div class="render-settings-fields" id="render-custom" hidden>
+            <label>Skala obrazu<select id="render-resolution">
+              <option value="0.7">70%</option><option value="0.85">85%</option><option value="1">100%</option>
+            </select></label>
+            <label>Cienie<select id="render-shadows">
+              <option value="0">Wyłączone</option><option value="0.5">Średnie</option>
+              <option value="1">Wysokie</option><option value="2">Ultra</option>
+            </select></label>
+            <label>Zasięg cieni<select id="render-shadow-reach">
+              <option value="0.65">65%</option><option value="0.8">80%</option>
+              <option value="1">100%</option><option value="1.15">115%</option>
+            </select></label>
+            <label>Światła otoczenia<select id="render-local-lights">
+              <option value="0">Wyłączone</option><option value="1">Niskie</option>
+              <option value="2">Średnie</option><option value="4">Wysokie</option>
+            </select></label>
+            <label>Odbicia<select id="render-reflections">
+              <option value="0">Wyłączone</option><option value="0.25">Średnie</option>
+              <option value="0.43">Wysokie</option><option value="0.6">Ultra</option>
+            </select></label>
+            <label>Filtrowanie tekstur<select id="render-filter">
+              <option value="bilinear">Bilinearne</option><option value="trilinear">Trilinearne</option>
+              <option value="anisotropic">Anizotropowe</option>
+            </select></label>
+            <label>Rozdzielczość tekstur materiałów<select id="render-texture-size">
+              <option value="128">128 × 128</option><option value="256">256 × 256</option>
+            </select></label>
+            <label>Zasięg drzew<select id="render-forest">
+              <option value="0.55">55%</option><option value="0.8">80%</option>
+              <option value="1">100%</option><option value="1.15">115%</option>
+            </select></label>
+            <label>Gęstość trawy<select id="render-grass">
+              <option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option>
+            </select></label>
+            <label>Zasięg widoku<select id="render-view-distance">
+              <option value="0.7">70%</option><option value="0.85">85%</option><option value="1">100%</option>
+            </select></label>
+            <label>Detal geometrii<select id="render-lod">
+              <option value="0.7">Niski</option><option value="0.85">Średni</option>
+              <option value="1">Wysoki</option><option value="1.15">Ultra</option>
+            </select></label>
+            <label>Cząstki otoczenia<select id="render-particles">
+              <option value="0.4">40%</option><option value="0.7">70%</option><option value="1">100%</option>
+            </select></label>
+            <label><input id="render-flood-haze" type="checkbox"> Poświata reflektorów we mgle</label>
+            <label><input id="render-terrain-detail" type="checkbox"> Detale powierzchni terenu</label>
+            <label><input id="render-water-detail" type="checkbox"> Detale wody</label>
+            <label><input id="render-environment-lighting" type="checkbox"> Oświetlenie hemisferyczne</label>
+            <label><input id="render-environment-map" type="checkbox"> Odbicia pancerza z mapy HDR</label>
+            <label><input id="render-hdr-scene" type="checkbox"> Bufor HDR i tone mapping</label>
+            <label><input id="render-post" type="checkbox"> Bloom i korekcja obrazu</label>
+            <label><input id="render-aa" type="checkbox"> Wygładzanie krawędzi</label>
+          </div>
+        </div>
+      </details>
       <div id="campaign-panel" role="tabpanel" aria-labelledby="campaign-tab">
       <section class="hero" aria-labelledby="title">
         <div class="hero-copy">
@@ -243,6 +308,20 @@
             <div class="map-fields">
               <label>Tytuł<input id="map-title" maxlength="80"></label>
               <label>Profil<select id="map-profile"></select></label>
+              <label>Oświetlenie
+                <select id="map-lighting">
+                  <option value="default">Z profilu mapy</option>
+                  <option value="clear">Dzień</option>
+                  <option value="overcast">Zachmurzenie</option>
+                  <option value="sunset">Zachód słońca</option>
+                  <option value="night">Noc</option>
+                </select>
+              </label>
+              <label>Ekspozycja (EV)<input id="map-exposure" type="number" min="-1.5" max="1.5" step="any"></label>
+              <label>Korekta importu HDR (EV)<input id="map-hdr-exposure" type="number" min="-8" max="8" step="any" value="0"></label>
+              <label>Panorama HDR (.hdr)<input id="map-hdr-file" type="file" accept=".hdr,image/vnd.radiance"></label>
+              <p id="map-hdr-label" class="preview-help" hidden></p>
+              <button id="map-hdr-remove" class="quiet" type="button" hidden>Usuń panoramę HDR</button>
               <label>Promień mapy (m)<input id="map-radius" type="number" min="60" max="1250" step="any"></label>
               <label>Seed<input id="map-seed" type="number" min="0" max="4294967295"></label>
               <label>Pas zagrożenia<select id="map-hazard"><option value="">Brak</option><option value="water">Woda</option><option value="lava">Lawa</option></select></label>
@@ -323,6 +402,10 @@
     <div id="overlay" class="overlay" hidden>
       <section class="dialog instrument" aria-labelledby="dialog-title">
         <p class="eyebrow" id="dialog-kicker"></p><h2 id="dialog-title"></h2><p id="dialog-info"></p>
+        <details id="pause-render-settings" class="render-settings" hidden>
+          <summary>Grafika</summary>
+          <p id="pause-render-fallback" hidden>Ustawienia zostaną zapisane. Presety grafiki działają w trybie WebGL.</p>
+        </details>
         <button id="dialog-action" class="primary" type="button"></button>
         <button id="menu" class="quiet" type="button">WRÓĆ DO MENU</button>
       </section>

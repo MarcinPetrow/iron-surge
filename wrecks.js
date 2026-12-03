@@ -134,19 +134,19 @@ function wreckContacts(body,surface,solids) {
 }
 
 function poseWreck(part, verticalOffset) {
-  const {vertices,pose,axes} = part;
+  const {x:worldX,z:worldZ,vertices,pose,axes} = part;
+  const [[ax,ay,az],[bx,by,bz],[cx,cy,cz]] = axes;
   const scorching = clamp((part.age-.07)/.37,0,1);
   for (let i=0;i<vertices.length;i+=VERTEX_SIZE) {
     const x = vertices[i], y = vertices[i+1], z = vertices[i+2];
     const nx = vertices[i+6], ny = vertices[i+7], nz = vertices[i+8];
-    for (let j=0;j<3;j++) {
-      const [a,b,c] = axes[j];
-      pose[i+j] = a*x+b*y+c*z;
-      pose[i+6+j] = a*nx+b*ny+c*nz;
-    }
-    pose[i] += part.x;
-    pose[i+1] += verticalOffset;
-    pose[i+2] += part.z;
+    // Round the rotated position before applying translation, as in the stored pose.
+    pose[i] = Math.fround(ax*x+ay*y+az*z)+worldX;
+    pose[i+1] = Math.fround(bx*x+by*y+bz*z)+verticalOffset;
+    pose[i+2] = Math.fround(cx*x+cy*y+cz*z)+worldZ;
+    pose[i+6] = ax*nx+ay*ny+az*nz;
+    pose[i+7] = bx*nx+by*ny+bz*nz;
+    pose[i+8] = cx*nx+cy*ny+cz*nz;
     const emissive = vertices[i+9] === MATERIAL.glow;
     const exposed = vertices[i+9] === MATERIAL.fracture;
     const shade = 1-scorching*(emissive ? .81 : exposed ? .32 : .25);
@@ -157,6 +157,7 @@ function poseWreck(part, verticalOffset) {
 
 function clipWreck(mesh,vertices,surface,scratch) {
   const distances = new Float32Array(3);
+  let firstVisible = 0;
   for (let i=0;i<vertices.length;i+=WRECK_TRIANGLE) {
     let count = 0;
     for (let j=0;j<3;j++) {
@@ -164,11 +165,10 @@ function clipWreck(mesh,vertices,surface,scratch) {
       distances[j] = vertices[k+1]-surface.heightAt(vertices[k],vertices[k+2])-.012;
       if (distances[j] >= 0) count++;
     }
+    if (count === 3) continue;
+    if (firstVisible<i) mesh.append(vertices.subarray(firstVisible,i));
+    firstVisible = i+WRECK_TRIANGLE;
     if (count === 0) continue;
-    if (count === 3) {
-      mesh.append(vertices.subarray(i,i+WRECK_TRIANGLE));
-      continue;
-    }
     let size = 0;
     for (let j=0;j<3;j++) {
       const next = (j+1)%3;
@@ -189,6 +189,7 @@ function clipWreck(mesh,vertices,surface,scratch) {
       mesh.append(scratch.subarray(2*VERTEX_SIZE,size));
     }
   }
+  if (firstVisible<vertices.length) mesh.append(vertices.subarray(firstVisible));
 }
 
 // Each cut crosses one convex piece of armor. Close both openings with the fracture surface.

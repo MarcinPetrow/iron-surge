@@ -4,7 +4,7 @@
 
 Zakładka **Edytor map** pozwala rozpocząć od szablonu kampanii albo pustej mapy, ustawić teren i cele, a następnie uruchomić misję testową z poziomu edytora. Mapę można zapisać lokalnie i przekazać jako plik. Gra używa tej samej definicji mapy w podglądzie, próbie i późniejszej rozgrywce sieciowej.
 
-Pierwsza wersja obejmuje obszary wysokości, drogi prostokątne, jeden pas wody lub lawy z mostami i wyspami, scenerię z katalogu, punkty startowe, przeciwników, skrzynki, cele i ewakuację. Parametry mgły, oświetlenia i roślinności pochodzą z wybranego profilu. Pędzel wysokości i dowolne kontury akwenów są kolejnym etapem.
+Pierwsza wersja obejmuje obszary wysokości, drogi prostokątne, jeden pas wody lub lawy z mostami i wyspami, scenerię z katalogu, punkty startowe, przeciwników, skrzynki, cele i ewakuację. Profil mapy określa roślinność, domyślne oświetlenie i mgłę. Pędzel wysokości i dowolne kontury akwenów są kolejnym etapem.
 
 ## Dostępna wersja robocza
 
@@ -17,6 +17,14 @@ Filtry warstw określają, które obiekty można zaznaczyć w scenie i na liści
 **Scena 3D** pokazuje teren i modele z bieżącej definicji. Kamerę można obracać, przesuwać i przybliżać oraz skierować na zaznaczony obiekt. Nakładki pokazują wysokości w metrach, bryły kolizji oraz miejsca zajęte przez wodę lub lawę. Przesuwane modele podążają za kursorem w scenie. Powierzchnie dróg, przepraw, wysp i wzniesień dostają w trakcie gestu tymczasowy podgląd w nowym miejscu. Dokładna geometria terenu przelicza się po upuszczeniu. Po powrocie z próby kamera i zaznaczenie pozostają w edytorze.
 
 **Sprawdź przejazd** podaje osobno dla gąsienic i poduszkowca liczbę celów dostępnych z pozycji strzeleckiej oraz dostępność ewakuacji. Kliknięcie ostrzeżenia kieruje kamerę w odpowiednie miejsce. Po każdej zmianie mapy wyniki są czyszczone.
+
+**Oświetlenie** pozwala wybrać dzień, zachmurzenie, zachód słońca lub noc. Opcja **Z profilu mapy** przywraca oświetlenie i mgłę wynikające z profilu terenu. **Ekspozycja (EV)** rozjaśnia lub przyciemnia obraz w zakresie od −1,5 do +1,5. Podgląd stosuje zmiany bez przeliczania terenu. Wybrane wartości trafiają do projektu roboczego i pliku mapy w opcjonalnym polu `lighting`. Starsze pliki korzystają z profilu mapy i ekspozycji 0 EV.
+
+Aby doświetlić fragment mapy, wybierz nowy obiekt **Światło punktowe** i użyj **Umieść w scenie**. Właściwości lampy obejmują wysokość nad terenem (0,5–30 m), barwę (neutralną, chłodną lub ciepłą) i natężenie (0,25–4). Znacznik należy do warstwy **Sceneria**. W WebGL lampy korzystają z limitu **Światła otoczenia** w ustawieniach grafiki. W trybie Canvas 2D można zmieniać ustawienia i położenie lamp, a ich efekt jest widoczny w WebGL.
+
+W polu **Panorama HDR (.hdr)** można wczytać panoramę Radiance RGBE 2:1, maksymalnie 4096 × 2048 pikseli i 40 MiB. **Korekta importu HDR (EV)** określa jasność odbić podczas przetwarzania panoramy. Edytor zapisuje gotowe tekstury w projekcie roboczym i pliku mapy. Panorama zmienia odbicia na pancerzu. Wyeksportowana mapa zawiera tekstury potrzebne do odtworzenia odbić. **Usuń panoramę HDR** przywraca oświetlenie wynikające z ustawień grafiki i profilu mapy.
+
+Odbicia z zapisanej panoramy działają w WebGL przy jakości **Średniej**, **Wysokiej** i **Ultra**. W ustawieniach **Własnych** włącza je opcja **Odbicia pancerza z mapy HDR**. Preset **Niska** pomija te tekstury.
 
 ## Praca nad mapą
 

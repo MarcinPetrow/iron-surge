@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Iron Surge — benchmark renderera</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: #101419; color: #e8ebee; }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: 1rem; }
+    h1 { margin: 0; font-size: 1.1rem; }
+    button { font: inherit; padding: .35rem .65rem; }
+    a { color: #71ddf2; }
+    #reference-controls:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+    #reference-hdr-file { display: block; max-width: 100%; }
+    #reference-hdr-exposure { width: 5rem; }
+    #benchmark-status { margin: 0; }
+    canvas { display: block; width: min(100%, 1600px); height: auto; margin: auto; background: #05070a; }
+  </style>
+  <script defer src="performance.js?v=8c11f70630e1"></script>
+  <script defer src="world.js?v=40a9a03a3d00"></script>
+  <script defer src="spatial.js?v=983a7e892e74"></script>
+  <script defer src="maps.js?v=2ad45d557428"></script>
+  <script defer src="particles.js?v=eb58f869b4f2"></script>
+  <script defer src="render.js?v=f0ad979d330c"></script>
+  <script defer src="combat.js?v=6e132bf99b42"></script>
+  <script defer src="vehicle-model.js?v=9549e3c677e7"></script>
+  <script defer src="wrecks.js?v=d324ab2bef55"></script>
+  <script defer src="city-earcut.js?v=0166384a7bc3"></script>
+  <script defer src="city-map.js?v=b2567d090b1e"></script>
+  <script defer src="map-definition.js?v=8743f3a6ad6c"></script>
+  <script defer src="simulation.js?v=5d1c91926eb4"></script>
+  <script defer src="benchmark-workload.js?v=6f41eccfcef4"></script>
+  <script defer src="hdr-environment.js?v=3cf2c70807fb"></script>
+  <script defer src="browser-benchmark.js?v=cf47f7d0da2f"></script>
+</head>
+<body>
+  <header>
+    <h1>Benchmark renderera</h1>
+    <button id="benchmark-start" type="button">Rozpocznij pomiar</button>
+    <button id="benchmark-download" type="button" disabled>Pobierz JSON</button>
+    <a href="benchmark.html?case=VIS-REF">Scena referencyjna</a>
+    <div id="reference-controls" hidden>
+      <label>Kamera
+        <select id="reference-camera">
+          <option value="wide">Szeroki plan</option>
+          <option value="gameplay">Rozgrywka</option>
+          <option value="vehicle">Pojazd</option>
+          <option value="forest">Las</option>
+          <option value="industrial">Obiekt przemysłowy</option>
+          <option value="night">Ujęcie nocne</option>
+          <option value="combat">Walka</option>
+        </select>
+      </label>
+      <label>Warunki
+        <select id="reference-environment">
+          <option value="clear">Dzień</option>
+          <option value="overcast">Zachmurzenie</option>
+          <option value="sunset">Zachód słońca</option>
+          <option value="night">Noc</option>
+          <option value="fog">Mgła</option>
+          <option value="rain">Deszcz</option>
+        </select>
+      </label>
+      <label>Ekspozycja (EV)<input id="reference-exposure" type="number" min="-1.5" max="1.5" step="any"></label>
+      <label>Pojazd
+        <select id="reference-vehicle">
+          <option value="tracked">Gąsienice</option>
+          <option value="hover">Poduszkowiec</option>
+        </select>
+      </label>
+      <label><input id="reference-shadow-sweep" type="checkbox"> Próba cieni w ruchu</label>
+      <label><input id="reference-point-light" type="checkbox"> Światło punktowe</label>
+      <label>Panorama HDR (.hdr)<input id="reference-hdr-file" type="file" accept=".hdr,image/vnd.radiance"></label>
+      <label>Korekta panoramy (EV)<input id="reference-hdr-exposure" type="number" min="-8" max="8" step="any" value="0" disabled></label>
+      <button id="reference-png" type="button" disabled>Pobierz PNG</button>
+      <button id="reference-map" type="button">Pobierz mapę do edytora</button>
+    </div>
+    <p id="benchmark-status" role="status"></p>
+  </header>
+  <canvas id="benchmark-scene" aria-label="Scena pomiarowa Iron Surge"></canvas>
+</body>
+</html>

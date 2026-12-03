@@ -291,6 +291,24 @@ function tankRideHeight(tank,time) {
     (tank.hover ? .67+Math.sin(time*10)*.09 : .012+jumpChassis(tank));
 }
 
+function tankVisible(tank,time,views,player = false) {
+  // Include the articulated turret and barrels at any yaw and elevation.
+  const scale = player ? null : tank.vehicle?.scale;
+  const radius = scale ? 12*Math.max(...scale)+1 : 10;
+  const y = tankRideHeight(tank,time)+.55;
+  return views.some(planes => sphereInPlanes(tank.x,y,tank.z,radius,planes));
+}
+
+function targetVisible(target,views) {
+  const y = (target.groundY ?? 0)+3.4;
+  return views.some(planes => sphereInPlanes(target.x,y,target.z,4.7,planes));
+}
+
+function supplyVisible(pack,views) {
+  const y = (pack.groundY ?? 0)+.45;
+  return views.some(planes => sphereInPlanes(pack.x,y,pack.z,1.25,planes));
+}
+
 function tankBasis(tank) {
   const [sy,cy] = forward(tank.angle);
   const p = tank.groundPitch ?? 0, r = tank.groundRoll ?? 0;
@@ -333,8 +351,9 @@ function followSlope(mesh,start,tank,height) {
 }
 
 function scaleTankSection(mesh,start,origin,cos,sin,[width,height,length]) {
-  const {data} = mesh;
-  for (let i=start;i<mesh.length;i+=VERTEX_SIZE) {
+  const {data,length:vertexEnd} = mesh;
+  let previousX = NaN, previousY = NaN, previousZ = NaN, norm;
+  for (let i=start;i<vertexEnd;i+=VERTEX_SIZE) {
     const x = data[i]-origin[0], z = data[i+2]-origin[2];
     const across = (x*cos-z*sin)*width, along = (x*sin+z*cos)*length;
     data[i] = origin[0]+across*cos+along*sin;
@@ -344,7 +363,13 @@ function scaleTankSection(mesh,start,origin,cos,sin,[width,height,length]) {
     const nx = data[i+6], nz = data[i+8];
     const crossNormal = (nx*cos-nz*sin)/width, alongNormal = (nx*sin+nz*cos)/length;
     const ny = data[i+7]/height;
-    const norm = Math.hypot(crossNormal,ny,alongNormal) || 1;
+    // Adjacent vertices on the same face often share their normal.
+    if (crossNormal!==previousX || ny!==previousY || alongNormal!==previousZ) {
+      norm = Math.hypot(crossNormal,ny,alongNormal) || 1;
+      previousX = crossNormal;
+      previousY = ny;
+      previousZ = alongNormal;
+    }
     data[i+6] = (crossNormal*cos+alongNormal*sin)/norm;
     data[i+7] = ny/norm;
     data[i+8] = (-crossNormal*sin+alongNormal*cos)/norm;
@@ -1279,6 +1304,10 @@ class Camera {
     this.surface = terrain.surface;
   }
 
+  modelVisibility() {
+    return [cameraPlanes(this,290)];
+  }
+
   drawDestructibles(mesh) {
     if (!this.destructibles.length) return;
     const planes = cameraPlanes(this,215);
@@ -1324,6 +1353,11 @@ class Camera {
     return normalized(this.front.map((value,i) => value+offset*this.up[i]));
   }
 
+  chaseTarget(player,time) {
+    if (!player || this.reticleY!==CHASE_RETICLE_Y) return null;
+    return [player.x,tankRideHeight(player,time)+1.08,player.z];
+  }
+
   project(point) {
     const delta = point.map((v, i) => v - this.eye[i]);
     const z = dot(delta, this.front);
@@ -1360,6 +1394,12 @@ class CanvasRenderer extends Camera {
   prepare(mission, index, terrain = makeTerrain(mission,index)) {
     this.setTerrain(terrain);
     this.terrain = new TerrainQuadtree(terrain.chunks);
+    this.forestField = terrain.forestField;
+    this.forestMeshes = new WeakMap();
+    this.setEnvironment(mission);
+  }
+
+  setEnvironment(mission) {
     this.mission = mission;
     this.fog = mission.fog;
     this.mist = mission.mist;
@@ -1367,12 +1407,19 @@ class CanvasRenderer extends Camera {
     this.sunlight = mission.sunlight;
     this.sun = normalized(mission.sun);
     paintSky(this.canvas, mission);
+    this.canvas.style.filter = mission.exposure ? `brightness(${2 ** mission.exposure})` : "";
   }
 
-  render(mesh, effects, time, particles = []) {
+  render(mesh, effects, time, particles = [], player) {
     const {canvas, ctx, eye, front, up, right, zoom, fog, mist} = this;
     const width = canvas.clientWidth, height = canvas.clientHeight;
     if (!width || !height) return;
+    const sample = globalThis.ironPerformance?.frame;
+    if (sample) {
+      sample.backend = "canvas2d";
+      sample.viewport = {width,height,dpr:1};
+      sample.camera = {eye:[...eye],front:[...front],zoom:[...zoom]};
+    }
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
@@ -1398,6 +1445,9 @@ class CanvasRenderer extends Camera {
     const faces = [];
     const staticVertices = [];
     const planes = cameraPlanes(this,290);
+    const target = this.chaseTarget(player,time);
+    const sight = target && sub(target,eye);
+    const sightLength = sight ? Math.max(.1,dot(sight,sight)) : 1;
     this.terrain.visit(node => boundsInPlanes(node,planes),chunk => {
       if (this.editorMoves?.has(chunk.editorId)) return;
       const distance = terrainDistanceSquared(chunk,eye);
@@ -1406,9 +1456,25 @@ class CanvasRenderer extends Camera {
       if (level === 0) staticVertices.push(chunk.details);
       if (chunk.vegetation) staticVertices.push(chunk.vegetation[vegetationLod(distance,distance<29**2 ? 0 : 1)]);
     });
+    if (this.forestField) {
+      const center = this.grassFocus ? [this.grassFocus[0],0,this.grassFocus[1]] : eye;
+      for (const tile of this.forestField.visibleTiles(planes,center,95)) {
+        let vertices = this.forestMeshes.get(tile);
+        if (!vertices) {
+          vertices = this.forestField.mesh(tile,2,false);
+          this.forestMeshes.set(tile,vertices);
+        }
+        staticVertices.push(vertices);
+      }
+    }
     for (const vertices of [...staticVertices,mesh.vertices,effects?.vertices ?? []]) {
       for (let i = 0; i < vertices.length; i += VERTEX_SIZE * 3) {
         const material = vertices[i+9];
+        if (sight && (material===MATERIAL.leaves || material===MATERIAL.foliage || material===MATERIAL.bark)) {
+          const middle = eye.map((v,k) => (vertices[i+k]+vertices[i+VERTEX_SIZE+k]+vertices[i+2*VERTEX_SIZE+k])/3-v);
+          const along = dot(middle,sight)/sightLength;
+          if (along>0 && along<1.04 && Math.hypot(...middle.map((v,k) => v-along*sight[k]))<lerp(1,2.4,along)) continue;
+        }
         const a = cameraPoint(vertices, i), b = cameraPoint(vertices, i + VERTEX_SIZE), c = cameraPoint(vertices, i + VERTEX_SIZE * 2);
         if (Math.max(a[2], b[2], c[2]) < .2 || Math.min(a[2], b[2], c[2]) > 290) continue;
         const visible = Math.min(a[2], b[2], c[2]) < .2 ? clipNear([a, b, c]) : [a, b, c];
@@ -1455,6 +1521,7 @@ class CanvasRenderer extends Camera {
       faces.push({depth,color,opacity:particleOpacity(p)*(1-haze*.87),particle:p,x,y,size});
     }
     faces.sort((a, b) => b.depth - a.depth);
+    if (sample) sample.counts.canvasFaces = faces.length;
     ctx.clearRect(0, 0, width, height);
     ctx.lineWidth = .85;
     for (const {points,color,opacity,particle,x,y,size} of faces) {

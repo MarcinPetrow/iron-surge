@@ -292,19 +292,39 @@ function cityFeatureIndex(features,boundsFor) {
       large.push(entry);
       continue;
     }
-    for (let x=a;x<=c;x++) for (let z=b;z<=d;z++) {
-      const key = x+":"+z;
-      if (!cells.has(key)) cells.set(key,[]);
-      cells.get(key).push(entry);
+    for (let x=a;x<=c;x++) {
+      let column = cells.get(x);
+      if (!column) cells.set(x,column = new Map());
+      for (let z=b;z<=d;z++) {
+        let entries = column.get(z);
+        if (!entries) column.set(z,entries = []);
+        entries.push(entry);
+      }
     }
   }
-  return (x,z,visit) => {
-    const local = cells.get(Math.floor(x/CITY_CELL)+":"+Math.floor(z/CITY_CELL));
-    for (const entries of [local,large]) for (const {feature,bounds:[a,b,c,d]} of entries ?? []) {
+  const matches = (entries,x,z,visit) => {
+    for (const {feature,bounds:[a,b,c,d]} of entries) {
       if (x>=a && x<=c && z>=b && z<=d && visit(feature)) return true;
     }
     return false;
   };
+  const query = features.length ? (x,z,visit) => {
+    const local = cells.get(Math.floor(x/CITY_CELL))?.get(Math.floor(z/CITY_CELL));
+    return (local && matches(local,x,z,visit)) || matches(large,x,z,visit);
+  } : () => false;
+  query.overlaps = (minX,minZ,maxX,maxZ) => {
+    const intersects = ({bounds:[a,b,c,d]}) => minX<=c && maxX>=a && minZ<=d && maxZ>=b;
+    if (large.some(intersects)) return true;
+    for (let x=Math.floor(minX/CITY_CELL);x<=Math.floor(maxX/CITY_CELL);x++) {
+      const column = cells.get(x);
+      if (!column) continue;
+      for (let z=Math.floor(minZ/CITY_CELL);z<=Math.floor(maxZ/CITY_CELL);z++) {
+        if (column.get(z)?.some(intersects)) return true;
+      }
+    }
+    return false;
+  };
+  return query;
 }
 
 function cityRuntime(city,radius = Infinity) {
@@ -322,8 +342,7 @@ function cityRuntime(city,radius = Infinity) {
   const bridge = (x,z) => bridges(x,z,line => citySegmentDistance(line,x,z) < line[4]*.5);
   const covered = (x,z) => water(x,z,region => region.contains(x,z));
   let banks;
-  const shoreDistance = (x,z) => {
-    if (!covered(x,z)) return 0;
+  const coveredShoreDistance = (x,z) => {
     banks ??= cityFeatureIndex(channels.flat().flatMap(ring => ring.map(([a,b],i) => {
       const [c,d] = ring[(i+1)%ring.length];
       return [a,b,c,d,CITY_BANK_SEARCH*2];
@@ -346,11 +365,21 @@ function cityRuntime(city,radius = Infinity) {
     });
     return shore;
   };
-  const wet = (x,z) => !bridge(x,z) && covered(x,z);
+  const shoreDistance = (x,z) => covered(x,z) ? coveredShoreDistance(x,z) : 0;
+  const wet = (x,z) => covered(x,z) && !bridge(x,z);
+  const bridgeLift = (x,z) => Math.min(.7,coveredShoreDistance(x,z)*.12);
   const result = {
     wet,
+    mayHaveWater:water.overlaps,
+    mayHaveRoads:roads.overlaps,
+    bridge,
     shoreDistance,
-    deckLift:(x,z) => bridge(x,z) && covered(x,z) ? Math.min(.7,shoreDistance(x,z)*.12) : 0,
+    deckLift:(x,z) => bridge(x,z) && covered(x,z) ? bridgeLift(x,z) : 0,
+    waterLift(x,z,crossings,islands) {
+      if (!covered(x,z)) return 0;
+      if (bridge(x,z)) return bridgeLift(x,z);
+      return dryCityGroundAt(x,z,crossings,islands) ? 0 : .09;
+    },
     road:(x,z) => roads(x,z,line => citySegmentDistance(line,x,z) <= line[4]*.5),
     roadBuffer:(x,z,padding) => roads(x,z,line => citySegmentDistance(line,x,z)<line[4]*.5+padding),
     otherRoad:(x,z,excluded,before,after) => roads(x,z,line =>
@@ -381,7 +410,7 @@ function scatterCityDecoration(mission,surface,clearOf,solids,plantAt,streetAt) 
     occupied.get(key).push([x,z]);
   };
   const clear = (x,z,padding) => {
-    if (Math.max(Math.abs(x),Math.abs(z))>radius-4 || geography.roadBuffer(x,z,padding) ||
+    if (Math.max(Math.abs(x),Math.abs(z))>radius-4 || geography.roadBuffer(x,z,padding) || geography.bridge(x,z) ||
         geography.blocked(x,z) || geography.wet(x,z) ||
         clearOf.some(([a,b]) => Math.hypot(x-a,z-b)<padding+5) ||
         manualRoads.some(([a,b,w,d]) => Math.abs(x-a)<w*.5+padding &&
@@ -389,6 +418,8 @@ function scatterCityDecoration(mission,surface,clearOf,solids,plantAt,streetAt) 
     return !nearbySolids(solidIndex,x,z).some(({min,max}) =>
       x>min[0]-padding && x<max[0]+padding && z>min[2]-padding && z<max[2]+padding);
   };
+  const nearWater = (x,z) => geography.wet(x+2.3,z) || geography.wet(x-2.3,z) ||
+    geography.wet(x,z+2.3) || geography.wet(x,z-2.3);
   const pitch = Math.max(12,radius/27);
   for (let bx=-radius;bx<radius;bx+=pitch) for (let bz=-radius;bz<radius;bz+=pitch) {
     const x = bx+random()*pitch, z = bz+random()*pitch;
@@ -398,7 +429,7 @@ function scatterCityDecoration(mission,surface,clearOf,solids,plantAt,streetAt) 
     const tall = variant<.48, padding = tall ? 4.7 : 2.2;
     if (!clear(x,z,padding) || nearby(x,z,tall ? 6.8 : 3.2) ||
         surface.normalAt(x,z,2)[1]<(tall ? .89 : .76)) continue;
-    if (tall && [[2.3,0],[-2.3,0],[0,2.3],[0,-2.3]].some(([a,b]) => geography.wet(x+a,z+b))) continue;
+    if (tall && nearWater(x,z)) continue;
     const kind = tall ? (variant<.12 ? "birch" : "tree") : variant<.73 ? "shrub" : variant<.93 ? "grass" : "flowers";
     const size = kind==="grass" || kind==="flowers" ? .66+random()*.42 : tall ? 5.7+random()*3.5 : 1.2+random()*1.7;
     claim(x,z);
@@ -419,6 +450,9 @@ function scatterCityDecoration(mission,surface,clearOf,solids,plantAt,streetAt) 
     streetAt({x:px,z:pz,y:surface.heightAt(px,pz),dx,dz,side,kind:random()<.72 ? "lamp" : "bench"});
     placed++;
   }
+
+  return new ForestField(mission,surface,(x,z) => clear(x,z,2.4) &&
+    !nearby(x,z,3.8) && !nearWater(x,z));
 }
 
 function drawCityStreetFurniture(mesh,{x,y,z,dx,dz,side,kind}) {

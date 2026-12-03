@@ -202,9 +202,12 @@ function landformPosition(field,x,z) {
 const CHUNK = 40;
 const insideRect = (x,z,[cx,cz,w,d]) => Math.abs(x-cx) < w*.5 && Math.abs(z-cz) < d*.5;
 
+function dryCityGroundAt(x,z,crossings,islands) {
+  return crossings.some(rect => insideRect(x,z,rect)) || islands.some(rect => insideRect(x,z,rect));
+}
+
 function hazardAt(mission,x,z) {
-  if (mission.city) return mission.cityGeography.wet(x,z) &&
-    !mission.crossings.some(rect => insideRect(x,z,rect)) && !mission.islands.some(rect => insideRect(x,z,rect));
+  if (mission.city) return mission.cityGeography.wet(x,z) && !dryCityGroundAt(x,z,mission.crossings,mission.islands);
   const strip = mission.hazard;
   if (!strip || z <= strip[0] || z >= strip[1] || Math.abs(x) >= missionRadius(mission)) return false;
   return !(mission.crossings ?? []).some(rect => insideRect(x,z,rect)) && !(mission.islands ?? []).some(rect => insideRect(x,z,rect));
@@ -361,7 +364,7 @@ class GroundGrid {
     if (this.mission.hazard && hazardAt(this.mission,x,z)) return -.10;
     const ground = this.rawHeightAt(x,z);
     if (!this.mission.city) return ground;
-    return ground+(hazardAt(this.mission,x,z) ? .09 : this.mission.cityGeography.deckLift(x,z));
+    return ground+this.mission.cityGeography.waterLift(x,z,this.mission.crossings,this.mission.islands);
   }
 
   waterDepthAt(x,z) {
@@ -433,7 +436,7 @@ function groundAppearance(mission,index,surface,normals) {
   const earth = surface.z.map((z,j) => surface.x.map((x,i) => {
     if (mission.city) {
       const slope = clamp((1-normals[j][i][1])*6.5,0,1);
-      const meadow = smoothMotion(clamp(.52+Math.sin(x*.027+z*.016)*Math.cos(z*.024-x*.012)*.49,0,1));
+      const meadow = lerp(.28,.96,smoothMotion(.5+Math.sin(x*.027+z*.016)*Math.cos(z*.024-x*.012)*.49));
       const tint = ground.map((value,k) => lerp(lerp(value*.79,[.315,.376,.247][k],meadow),rock[k]*.94,slope));
       return {color:tint,soil:[meadow*(1-slope),.36+(1-meadow)*.30,.16+slope*.37]};
     }
@@ -477,15 +480,18 @@ const grassLod = {
   near:{tile:10,radius:5,cells:18,fadeStart:34,fadeEnd:48},
   far:{tile:20,radius:4,cells:24,fadeStart:49,fadeEnd:70}
 };
-const GRASS_VERTEX_BYTES = 24;
+const cityGrassLod = {
+  near:{tile:10,radius:4,cells:26,fadeStart:24,fadeEnd:36},
+  far:{tile:16,radius:5,cells:22,fadeStart:57,fadeEnd:76}
+};
+const PACKED_TERRAIN_VERTEX_BYTES = 24;
 
-function packGrassTile(mesh) {
-  const count = mesh.length/VERTEX_SIZE;
-  const vertices = new Uint8Array(count*GRASS_VERTEX_BYTES);
+function packTerrainVertices(data) {
+  const count = data.length/VERTEX_SIZE;
+  const vertices = new Uint8Array(count*PACKED_TERRAIN_VERTEX_BYTES);
   const view = new DataView(vertices.buffer);
-  const {data} = mesh;
   for (let i=0;i<count;i++) {
-    const source = i*VERTEX_SIZE, offset = i*GRASS_VERTEX_BYTES;
+    const source = i*VERTEX_SIZE, offset = i*PACKED_TERRAIN_VERTEX_BYTES;
     for (let axis=0;axis<3;axis++) {
       view.setFloat32(offset+axis*4,data[source+axis],true);
       vertices[offset+12+axis] = Math.round(clamp(data[source+3+axis],0,1)*255);
@@ -494,92 +500,292 @@ function packGrassTile(mesh) {
     }
     vertices[offset+15] = data[source+9];
   }
-  const bounds = chunkBounds([mesh.vertices]);
-  if (count) for (const axis of [0,2]) {
-    bounds.min[axis] -= .30;
-    bounds.max[axis] += .30;
-  }
-  return {vertices,count,bounds};
+  return vertices;
 }
+
+const grassTriangle = [0,1,4];
+const grassBentBlade = [0,1,2,0,2,3,3,2,4];
+const grassVertexWords = PACKED_TERRAIN_VERTEX_BYTES/4;
+const grassRootLength = Math.sqrt(1+.52**2+.19**2);
+const grassShoulderY = .19+.61*.67;
+const grassShoulderLength = Math.sqrt(1+.42**2+grassShoulderY**2);
+const grassTipY = .19+.67;
+const grassTipLength = Math.sqrt(1+grassTipY**2);
+
+function grassByte(value) {
+  return Math.round(clamp(Math.fround(value),0,1)*255);
+}
+
+class GrassTileMesh {
+  constructor(material) {
+    this.material = material;
+    this.words = new Uint32Array(512);
+    this.length = 0;
+    this.corners = new Uint32Array(5*grassVertexWords);
+    this.cornerBytes = new Uint8Array(this.corners.buffer);
+    this.positions = new DataView(this.corners.buffer);
+    this.min = [Infinity,Infinity,Infinity];
+    this.max = [-Infinity,-Infinity,-Infinity];
+  }
+
+  corner(index,x,y,z,nx,ny,nz,normalLength,level,height) {
+    const offset = index*PACKED_TERRAIN_VERTEX_BYTES;
+    x = Math.fround(x);
+    y = Math.fround(y);
+    z = Math.fround(z);
+    this.positions.setFloat32(offset,x,true);
+    this.positions.setFloat32(offset+4,y,true);
+    this.positions.setFloat32(offset+8,z,true);
+    const scaledX = nx/normalLength*127, scaledY = ny/normalLength*127, scaledZ = nz/normalLength*127;
+    let byteX = Math.round(scaledX), byteY = Math.round(scaledY), byteZ = Math.round(scaledZ);
+    // At a byte rounding boundary, preserve the original length and float32 rounding.
+    if (Math.abs(scaledX-byteX)>.49999 || Math.abs(scaledY-byteY)>.49999 || Math.abs(scaledZ-byteZ)>.49999) {
+      const length = Math.hypot(nx,ny,nz);
+      byteX = Math.round(Math.fround(nx/length)*127);
+      byteY = Math.round(Math.fround(ny/length)*127);
+      byteZ = Math.round(Math.fround(nz/length)*127);
+    }
+    this.cornerBytes[offset+16] = byteX;
+    this.cornerBytes[offset+17] = byteY;
+    this.cornerBytes[offset+18] = byteZ;
+    this.cornerBytes[offset+21] = grassByte(level);
+    this.cornerBytes[offset+22] = grassByte(height*level);
+    const {min,max} = this;
+    min[0] = Math.min(min[0],x);
+    min[1] = Math.min(min[1],y);
+    min[2] = Math.min(min[2],z);
+    max[0] = Math.max(max[0],x);
+    max[1] = Math.max(max[1],y);
+    max[2] = Math.max(max[2],z);
+  }
+
+  blade(x,y,z,dx,dz,bend,width,height,color,shade,rank,bent) {
+    // The horizontal normal combines a unit bearing with its perpendicular.
+    this.corner(0,x+dz*width,y,z-dx*width,dx-dz*.52,.19,dz+dx*.52,grassRootLength,0,height);
+    this.corner(1,x-dz*width,y,z+dx*width,dx+dz*.52,.19,dz-dx*.52,grassRootLength,0,height);
+    if (bent) {
+      const shoulderX = x+dx*bend*.61*.61, shoulderZ = z+dz*bend*.61*.61;
+      const shoulderY = y+height*.61, shoulderWidth = width*.63;
+      this.corner(2,shoulderX-dz*shoulderWidth,shoulderY,shoulderZ+dx*shoulderWidth,
+        dx+dz*.42,grassShoulderY,dz-dx*.42,grassShoulderLength,.61,height);
+      this.corner(3,shoulderX+dz*shoulderWidth,shoulderY,shoulderZ-dx*shoulderWidth,
+        dx-dz*.42,grassShoulderY,dz+dx*.42,grassShoulderLength,.61,height);
+    }
+    this.corner(4,x+dx*bend,y+height,z+dz*bend,dx,grassTipY,dz,grassTipLength,1,height);
+    const layout = bent ? grassBentBlade : grassTriangle;
+    const needed = this.length+layout.length*grassVertexWords;
+    if (needed>this.words.length) {
+      const words = new Uint32Array(this.words.length*2);
+      words.set(this.words);
+      this.words = words;
+    }
+    const red = grassByte(color[0]*shade), green = grassByte(color[1]*shade), blue = grassByte(color[2]*shade);
+    const visibility = grassByte(rank);
+    for (const index of layout) {
+      const offset = index*PACKED_TERRAIN_VERTEX_BYTES;
+      this.cornerBytes[offset+12] = red;
+      this.cornerBytes[offset+13] = green;
+      this.cornerBytes[offset+14] = blue;
+      this.cornerBytes[offset+15] = this.material;
+      this.cornerBytes[offset+20] = visibility;
+      const first = index*grassVertexWords;
+      for (let word=0;word<grassVertexWords;word++) this.words[this.length++] = this.corners[first+word];
+    }
+  }
+
+  finish() {
+    const count = this.length/grassVertexWords, {min,max} = this;
+    const vertices = new Uint8Array(this.words.slice(0,this.length).buffer);
+    const center = min.map((v,i) => (v+max[i])*.5);
+    if (count) for (const axis of [0,2]) {
+      min[axis] -= .30;
+      max[axis] += .30;
+    }
+    return {vertices,count,bounds:{min,max,center}};
+  }
+}
+
+const GRASS_RETAINED_TILE_BYTES = 4*1024*1024;
+const GRASS_RETAINED_TILE_LIMIT = 128;
+const GRASS_SLOPE_SAMPLE_SPAN = 1.4;
 
 class GrassCoverField {
   constructor(mission,index,surface,solids,near = false) {
     this.mission = mission;
     this.index = index;
     this.surface = surface;
+    if (mission.cityGeography?.mayHaveWater && surface instanceof GroundGrid) {
+      // The same normal sampler uses the raw height function on known dry tiles.
+      this.drySurface = {heightAt:surface.rawHeightAt.bind(surface),normalAt:surface.normalAt};
+    }
     this.solids = solids;
     this.paths = [...mission.roads,...(mission.crossings ?? [])];
     this.near = near;
-    this.lod = near ? grassLod.near : grassLod.far;
+    this.lod = (mission.city ? cityGrassLod : grassLod)[near ? "near" : "far"];
     this.tiles = new Map();
-    this.buffer = new Uint8Array(0);
+    this.retained = new Map();
+    this.retainedBytes = 0;
     this.count = 0;
-    this.ranges = [];
     this.cell = "";
   }
 
-  get vertices() {
-    return this.buffer.subarray(0,this.count*GRASS_VERTEX_BYTES);
-  }
-
-  update(x,z) {
+  update(x,z,stats) {
     const {tile:span,radius} = this.lod;
     const cx = Math.floor(x/span), cz = Math.floor(z/span), cell = cx+":"+cz;
     if (cell===this.cell) return false;
     this.cell = cell;
+    this.prefetchCell = null;
     this.count = 0;
-    this.ranges.length = 0;
-    const previous = this.tiles;
+    const previous = this.tiles, retained = this.retained;
     this.tiles = new Map();
     for (let iz=cz-radius;iz<=cz+radius;iz++) {
       for (let ix=cx-radius;ix<=cx+radius;ix++) {
         const key = ix+":"+iz;
-        // Keep tiles that can enter the draw radius anywhere within the camera's current cell.
-        const dx = Math.max(0,Math.abs(ix-cx)-1)*span;
-        const dz = Math.max(0,Math.abs(iz-cz)-1)*span;
-        if (dx*dx+dz*dz>=(this.lod.fadeEnd+.5)**2) continue;
-        const tile = previous.get(key) ?? this.makeTile(ix,iz,span);
+        if (!this.coversCell(ix-cx,iz-cz)) continue;
+        let tile = previous.get(key);
+        if (tile) {
+          if (stats) stats.grassTileHits = (stats.grassTileHits ?? 0)+1;
+        } else {
+          tile = retained.get(key);
+          if (tile) {
+            retained.delete(key);
+            this.retainedBytes -= tile.vertices.byteLength;
+            const prefetched = this.prefetched?.delete(key);
+            if (stats) {
+              const kind = prefetched ? "grassTilePrefetched" : "grassTileRestored";
+              stats[kind] = (stats[kind] ?? 0)+1;
+            }
+          } else if (this.prefetchWork?.key===key) {
+            tile = this.fillTileRows(this.prefetchWork,this.lod.cells);
+            this.prefetchWork = null;
+            if (stats) stats.grassTileResumed = (stats.grassTileResumed ?? 0)+1;
+          } else {
+            tile = this.makeTile(ix,iz,span);
+            if (stats) stats.grassTileMisses = (stats.grassTileMisses ?? 0)+1;
+          }
+        }
         this.tiles.set(key,tile);
-        if (!tile.count) continue;
-        this.ranges.push({...tile.bounds,first:this.count,count:tile.count});
         this.count += tile.count;
       }
     }
-    const bytes = this.count*GRASS_VERTEX_BYTES;
-    if (bytes>this.buffer.length) this.buffer = new Uint8Array(Math.ceil(bytes*1.08));
-    let offset = 0;
-    for (const {vertices} of this.tiles.values()) {
-      this.buffer.set(vertices,offset);
-      offset += vertices.length;
+    // Retained tiles belong to this terrain and never enter its active draw window.
+    for (const [key,tile] of previous) {
+      if (this.tiles.has(key)) continue;
+      retained.set(key,tile);
+      this.retainedBytes += tile.vertices.byteLength;
     }
+    this.trimRetained();
     return true;
   }
 
-  visibleRanges(planes,center) {
-    const distance = this.lod.fadeEnd+.5;
-    return this.ranges.filter(range => terrainDistanceSquared(range,center)<distance**2 && boundsInPlanes(range,planes));
+  coversCell(x,z) {
+    const {tile:span,fadeEnd} = this.lod;
+    const dx = Math.max(0,Math.abs(x)-1)*span, dz = Math.max(0,Math.abs(z)-1)*span;
+    if (dx*dx+dz*dz>=(fadeEnd+.5)**2) return false;
+    if (!this.mission.city || this.near) return true;
+    // Omit coarse tiles wholly inside the detailed coverage for the entire camera cell.
+    const farX = (Math.abs(x)+1)*span, farZ = (Math.abs(z)+1)*span;
+    return farX*farX+farZ*farZ>=(cityGrassLod.near.fadeStart-.5)**2;
+  }
+
+  trimRetained() {
+    const retained = this.retained;
+    while (this.retainedBytes>GRASS_RETAINED_TILE_BYTES || retained.size>GRASS_RETAINED_TILE_LIMIT) {
+      const oldest = retained.keys().next().value;
+      this.retainedBytes -= retained.get(oldest).vertices.byteLength;
+      retained.delete(oldest);
+      this.prefetched?.delete(oldest);
+    }
+  }
+
+  cancelPrefetch() {
+    this.prefetchWork = null;
+    this.prefetchCell = null;
+  }
+
+  prefetch(x,z,deadline) {
+    const {tile:span,radius} = this.lod;
+    const cx = Math.floor(x/span), cz = Math.floor(z/span), cell = cx+":"+cz;
+    if (cell===this.cell) {
+      this.cancelPrefetch();
+      return null;
+    }
+    if (cell!==this.prefetchCell) {
+      this.prefetchCell = cell;
+      this.prefetchOffset = 0;
+      const work = this.prefetchWork;
+      if (work && (Math.abs(work.ix-cx)>radius || Math.abs(work.iz-cz)>radius ||
+          !this.coversCell(work.ix-cx,work.iz-cz))) this.prefetchWork = null;
+    }
+    const width = 2*radius+1;
+    // Visit each tile once per prediction, even when the retained cache evicts it.
+    while (!this.prefetchWork && this.prefetchOffset<width*width) {
+      const offset = this.prefetchOffset++;
+      const ix = cx-radius+offset%width, iz = cz-radius+Math.floor(offset/width);
+      if (!this.coversCell(ix-cx,iz-cz)) continue;
+      const key = ix+":"+iz;
+      if (this.tiles.has(key) || this.retained.has(key)) continue;
+      this.prefetchWork = this.startTile(ix,iz,span);
+      this.prefetchWork.key = key;
+    }
+    const work = this.prefetchWork;
+    if (!work) return null;
+    while (deadline.timeRemaining()>=.75) {
+      const tile = this.fillTileRows(work,1);
+      if (tile) {
+        this.retained.set(work.key,tile);
+        this.retainedBytes += tile.vertices.byteLength;
+        (this.prefetched ??= new Set()).add(work.key);
+        this.prefetchWork = null;
+        this.trimRetained();
+        return "ready";
+      }
+    }
+    return "partial";
   }
 
   makeTile(ix,iz,span) {
-    const {mission,index,surface,solids,paths,near} = this;
-    const city = mission.cityGeography;
+    return this.fillTileRows(this.startTile(ix,iz,span),this.lod.cells);
+  }
+
+  startTile(ix,iz,span) {
+    const {mission,index,near} = this;
     const random = randomFrom(mapGenerationSeed(mission,Math.imul(ix+413,73856093)^Math.imul(iz+719,19349663)^Math.imul(index+1,83492791)));
-    const world = missionRadius(mission), mesh = new Mesh(512);
+    const mesh = new GrassTileMesh(near ? MATERIAL.grassBlade : MATERIAL.grassCarpet);
+    const minX = ix*span, minZ = iz*span, maxX = (ix+1)*span, maxZ = (iz+1)*span;
+    const city = mission.cityGeography;
+    const pad = GRASS_SLOPE_SAMPLE_SPAN;
+    const dryCity = Boolean(this.drySurface && !city.mayHaveWater(minX-pad,minZ-pad,maxX+pad,maxZ+pad));
+    // The city road index pads beyond the grass exclusion distance.
+    const checkRoads = city && (city.mayHaveRoads?.(minX,minZ,maxX,maxZ) ?? true);
+    const paths = this.paths.length ? this.paths.filter(([x,z,width,depth]) =>
+      Math.max(minX-x,x-maxX) <= width*.5+.60 && Math.max(minZ-z,z-maxZ) <= depth*.5+.60) : this.paths;
+    const solids = grassTileSolids(this.solids,minX,minZ,maxX,maxZ);
+    return {ix,iz,span,random,mesh,dryCity,checkRoads,paths,solids,row:0};
+  }
+
+  fillTileRows(work,rows) {
+    const {mission,index,near} = this;
+    const {ix,iz,span,random,mesh,dryCity,checkRoads,paths,solids} = work;
+    const minX = ix*span, minZ = iz*span;
+    const surface = dryCity ? this.drySurface : this.surface;
+    const city = mission.cityGeography, world = missionRadius(mission);
     const {cells} = this.lod, step = span/cells;
-    for (let row=0;row<cells;row++) {
+    const end = Math.min(work.row+rows,cells);
+    for (let row=work.row;row<end;row++) {
       for (let column=0;column<cells;column++) {
-        const x=ix*span+(column+random())*step, z=iz*span+(row+random())*step;
-        if (Math.max(Math.abs(x),Math.abs(z))>world-1 || hazardAt(mission,x,z) ||
-          city?.roadBuffer(x,z,2.8) ||
+        const x=minX+(column+random())*step, z=minZ+(row+random())*step;
+        if (Math.max(Math.abs(x),Math.abs(z))>world-1 || (!dryCity && hazardAt(mission,x,z)) ||
+          (checkRoads && city.roadBuffer(x,z,2.8)) ||
           paths.some(([a,b,w,d]) => Math.abs(x-a)<w*.5+.60 && Math.abs(z-b)<d*.5+.60)) continue;
-        const shore = mission.hazard ? liquidDistanceAt(mission,x,z) : Infinity;
+        const shore = mission.hazard ? (dryCity ? 0 : liquidDistanceAt(mission,x,z)) : Infinity;
         if (shore<(mission.lava ? 3 : .48)) continue;
-        const cover = grassCoverAt(mission,index,x,z,surface.normalAt(x,z,1.4)[1],shore);
+        const cover = grassCoverAt(mission,index,x,z,surface.normalAt(x,z,GRASS_SLOPE_SAMPLE_SPAN)[1],shore);
         const cluster = .94+.16*Math.sin(x*.89+z*.36)*Math.sin(z*.72-x*.48);
-        const density = city ? lerp(.20,.64,smoothMotion(cover)) :
+        const density = city ? lerp(.42,.93,smoothMotion(cover)) :
           mission.lava ? smoothMotion((cover-.24)/.65) : smoothMotion((cover-.16)/.54);
         if (random()>density*cluster ||
-          nearbySolids(solids,x,z).some(({min,max}) => x>min[0]-.48 && x<max[0]+.48 && z>min[2]-.48 && z<max[2]+.48)) continue;
+          solids?.some(({min,max}) => x>min[0]-.48 && x<max[0]+.48 && z>min[2]-.48 && z<max[2]+.48)) continue;
         const habitat = city ? "meadow" : index===2 ? "ash" : shore<37 || index===1 ? "marsh" : cover>.75 ? "meadow" : "dry";
         const patch = meadowGrowth(x,z);
         const height = lerp(city ? .29 : .24,city ? .61 : habitat==="marsh" ? .67 : habitat==="ash" ? .43 : .55,patch);
@@ -587,10 +793,12 @@ class GrassCoverField {
         const mature = [.47,.395,.171];
         const mix = smoothMotion((patch-.54)/.43)*.53;
         const color = young.map((v,k) => lerp(v,mature[k],mix));
-        meadowBlades(mesh,surface,x,z,height,color,random,near);
+        meadowBlades(mesh,surface,x,z,height,color,random,near,Boolean(city));
       }
     }
-    return packGrassTile(mesh);
+    work.row = end;
+    if (end===cells) return mesh.finish();
+    return null;
   }
 }
 
@@ -719,44 +927,19 @@ function grassFlex(mesh,start,root,height) {
   }
 }
 
-const grassTriangleLevels = [0,0,1];
-const grassBentBladeLevels = [0,0,.61,0,.61,.61,.61,.61,1];
-
-function meadowBlades(mesh,surface,x,z,height,color,random,near) {
-  const phase = random()*TAU, count = (near ? 6 : 5)+Math.floor(random()*3);
-  const material = near ? MATERIAL.grassBlade : MATERIAL.grassCarpet;
+function meadowBlades(mesh,surface,x,z,height,color,random,near,city) {
+  const phase = random()*TAU, count = (city ? (near ? 3 : 2) : near ? 6 : 5)+Math.floor(random()*3);
   for (let i=0;i<count;i++) {
     const bearing = phase+i*2.399+random()*.43, dx=Math.cos(bearing), dz=Math.sin(bearing);
     const spread = lerp(.05,.23,random());
     const px=x+dx*spread, pz=z+dz*spread;
     const y = surface.heightAt(px,pz)-.027;
     const h = height*lerp(.51,1.31,random()), bend=h*lerp(.25,.78,random());
-    const width = lerp(.013,near ? .031 : .039,random());
-    const edge = (t,w) => [px+dx*bend*t*t-dz*w,y+h*t,pz+dz*bend*t*t+dx*w];
-    const normal = (t,w) => normalized([dx+dz*w,.19+t*.67,dz-dx*w]);
-    const a=edge(0,-width), b=edge(0,width), tip=edge(1,0);
-    const left=normal(0,-.52), right=normal(0,.52), top=normal(1,0);
-    const tint = colorScale(color,lerp(.68,1.23,random()));
+    const width = lerp(.013,near ? .031 : city ? .052 : .039,random());
+    const shade = lerp(.68,1.23,random());
     // Both sides and all segments of a blade share one stable visibility rank.
     const rank = ((Math.imul(Math.round(px*8192),73856093)^Math.imul(Math.round(pz*8192),19349663))>>>0)/4294967296;
-    const first = mesh.length;
-    let levels;
-    if (!near || h<.32) {
-      mesh.triangle(a,b,tip,tint,material,[left,right,top]);
-      levels = grassTriangleLevels;
-    } else {
-      const c=edge(.61,width*.63), d=edge(.61,-width*.63);
-      const shoulderRight=normal(.61,.42), shoulderLeft=normal(.61,-.42);
-      mesh.quad(a,b,c,d,tint,material,[left,right,shoulderRight,shoulderLeft]);
-      mesh.triangle(d,c,tip,tint,material,[shoulderLeft,shoulderRight,top]);
-      levels = grassBentBladeLevels;
-    }
-    for (const [j,v] of levels.entries()) {
-      const offset = first+j*VERTEX_SIZE+10;
-      mesh.data[offset] = rank;
-      mesh.data[offset+1] = v;
-      mesh.data[offset+2] = h*v;
-    }
+    mesh.blade(px,y,pz,dx,dz,bend,width,h,color,shade,rank,near && h>=(city ? .49 : .32));
   }
 }
 
@@ -839,46 +1022,77 @@ function drawUnderstory(mesh,plant,random) {
 
 function leafSpray(mesh,a,b,c,d,tint,normal,conifer) {
   const start = mesh.length;
-  mesh.quad(a,b,c,d,tint,MATERIAL.leaves,[normal,normal,normal,normal]);
+  const second = start+VERTEX_SIZE, third = second+VERTEX_SIZE;
+  const fourth = third+VERTEX_SIZE, fifth = fourth+VERTEX_SIZE, sixth = fifth+VERTEX_SIZE;
+  mesh.length = sixth+VERTEX_SIZE;
+  mesh.reserve(mesh.length);
+  const [nx,ny,nz] = normal, {data} = mesh;
+  mesh.vertex(start,a,tint,nx,ny,nz,MATERIAL.leaves);
+  mesh.vertex(second,b,tint,nx,ny,nz,MATERIAL.leaves);
+  mesh.vertex(third,c,tint,nx,ny,nz,MATERIAL.leaves);
+  mesh.vertex(sixth,d,tint,nx,ny,nz,MATERIAL.leaves);
   const left = conifer ? .503 : .003, right = left+.494;
-  const uv = [[left,0],[right,0],[right,1],[left,0],[right,1],[left,1]];
-  for (const [i,point] of uv.entries()) mesh.data.set(point,start+i*VERTEX_SIZE+10);
+  data[start+10] = left;
+  data[start+11] = 0;
+  data[second+10] = right;
+  data[second+11] = 0;
+  data[third+10] = right;
+  data[third+11] = 1;
+  data[sixth+10] = left;
+  data[sixth+11] = 1;
+  // Triangle order is A, B, C, A, C, D.
+  data.copyWithin(fourth,start,second);
+  data.copyWithin(fifth,third,fourth);
 }
 
 function leafCrown(mesh,center,radius,height,tint,seed,lod,pointed = false) {
+  if (lod===0) {
+    sprayCrown(mesh,center,radius,height,tint,seed,lod,pointed);
+    return;
+  }
   const random = randomFrom(seed);
   const phase = random()*TAU;
   const [x,y,z] = center;
-  if (lod>0) {
-    const facets = lod===1 ? 6 : 5;
-    const rim = [], base = [];
-    const bottom = [x,y-height*.44,z];
-    const top = [x+radius*.09,y+height*(pointed ? .85 : .65),z-radius*.068];
-    for (let i=0;i<facets;i++) {
-      const a = phase+i*TAU/facets, r = radius*(.83+random()*.19);
-      const dx = Math.cos(a)*r, dz = Math.sin(a)*r;
-      rim.push([x+dx,y+height*(random()*.20-.17),z+dz]);
-      base.push([x+dx*.63,y-height*(.26+random()*.12),z+dz*.63]);
-    }
-    const normal = p => normalized([(p[0]-x)/radius,(p[1]-y)/height,(p[2]-z)/radius]);
-    for (let i=0;i<facets;i++) {
-      const j = (i+1)%facets, c = colorScale(tint,.92+random()*.15);
-      const ni=normal(rim[i]), nj=normal(rim[j]), bi=normal(base[i]), bj=normal(base[j]);
-      mesh.triangle(top,rim[j],rim[i],colorScale(c,1.09),MATERIAL.foliage,[[0,1,0],nj,ni]);
-      mesh.quad(rim[i],rim[j],base[j],base[i],colorScale(c,.88),MATERIAL.foliage,[ni,nj,bj,bi]);
-      mesh.triangle(bottom,base[i],base[j],colorScale(c,.69),MATERIAL.foliage,[[0,-1,0],bi,bj]);
-    }
-    return;
+  const facets = lod===1 ? 6 : 5;
+  const rim = [], base = [];
+  const bottom = [x,y-height*.44,z];
+  const top = [x+radius*.09,y+height*(pointed ? .85 : .65),z-radius*.068];
+  for (let i=0;i<facets;i++) {
+    const a = phase+i*TAU/facets, r = radius*(.83+random()*.19);
+    const dx = Math.cos(a)*r, dz = Math.sin(a)*r;
+    rim.push([x+dx,y+height*(random()*.20-.17),z+dz]);
+    base.push([x+dx*.63,y-height*(.26+random()*.12),z+dz*.63]);
   }
-  for (let ring=0;ring<3;ring++) {
-    const count = pointed ? (ring===2 ? 7 : 9) : (ring===2 ? 4 : 6);
+  const normal = p => normalized([(p[0]-x)/radius,(p[1]-y)/height,(p[2]-z)/radius]);
+  for (let i=0;i<facets;i++) {
+    const j = (i+1)%facets, c = colorScale(tint,.92+random()*.15);
+    const ni=normal(rim[i]), nj=normal(rim[j]), bi=normal(base[i]), bj=normal(base[j]);
+    mesh.triangle(top,rim[j],rim[i],colorScale(c,1.09),MATERIAL.foliage,[[0,1,0],nj,ni]);
+    mesh.quad(rim[i],rim[j],base[j],base[i],colorScale(c,.88),MATERIAL.foliage,[ni,nj,bj,bi]);
+    mesh.triangle(bottom,base[i],base[j],colorScale(c,.69),MATERIAL.foliage,[[0,-1,0],bi,bj]);
+  }
+}
+
+const leafSprayCounts = [[6,6,4],[9,9,7]];
+const leafSprayIndices = [
+  [[[0,2,3,4],[0,2,3,4],[0,2]],[[0,2,4],[],[0,2]]],
+  [[[0,3,5,6],[0,3,5,6],[0,3]],[[0,3,6],[],[0,3]]]
+];
+
+function sprayCrown(mesh,[x,y,z],radius,height,tint,seed,lod,pointed) {
+  const phase = randomFrom(seed)()*TAU, species = Number(pointed);
+  const branchWidth = [1,1.15,1.34][lod];
+  for (const [ring,count] of leafSprayCounts[species].entries()) {
     for (let i=0;i<count;i++) {
+      // Lower detail keeps branches in the same position as the full crown.
+      if (lod>0 && !leafSprayIndices[species][lod-1][ring].includes(i)) continue;
+      const random = randomFrom(seed^Math.imul(i+1+ring*11,0x9e3779b1));
       const angle = phase+(i+.42*ring)*TAU/count+(random()-.5)*.40;
       const dx = Math.cos(angle), dz = Math.sin(angle);
       const reach = (ring===2 ? .55 : .99)*lerp(.87,1.20,random());
       const level = -.34+ring*.31+(random()-.5)*.18;
       const lift = pointed ? [-.39,-.17,.35][ring]+random()*.37 : .08+random()*.55+ring*.066;
-      const width = lerp(.39,.63,random())*(ring===2 ? .75 : 1);
+      const width = lerp(.39,.63,random())*(ring===2 ? .75 : 1)*branchWidth;
       const roll = (random()-.5)*.54;
       const point = (r,w,h) => [x+radius*(dx*r-dz*w),y+height*(h+w*roll),z+radius*(dz*r+dx*w)];
       const normal = normalized([dx,.43+ring*.16,dz]);
@@ -886,6 +1100,31 @@ function leafCrown(mesh,center,radius,height,tint,seed,lod,pointed = false) {
         point(reach,width,level+lift),point(reach,-width,level+lift),
         colorScale(tint,lerp(.79,1.31,random())*(.84+ring*.09)),normal,pointed);
     }
+  }
+}
+
+function drawForestTree(mesh,{x,y,z,kind,size,seed,habitat},lod,textured = true) {
+  const random = randomFrom(seed);
+  const pine = kind==="pine", birch = kind==="birch", snag = kind==="snag";
+  const {wood,leaf} = floraPalettes[habitat];
+  const timber = birch ? [.51,.48,.43] : wood;
+  const leaves = pine ? [.18,.29,.145] : birch ? [.27,.41,.19] : leaf;
+  const tint = colorScale(leaves,lerp(.80,1.14,random()));
+  const angle = random()*TAU;
+  const at = (height,reach = 0) => [x+Math.cos(angle)*size*reach,y+size*height,z+Math.sin(angle)*size*reach];
+  mesh.cylinder(at(-.02),at(snag ? .96 : .83,.035),size*(birch ? .024 : .033),size*.008,
+    timber,MATERIAL.bark,[6,4,3][lod],false);
+  if (snag) {
+    mesh.cylinder(at(.47),at(.72,.20),size*.017,size*.005,timber,MATERIAL.bark,3,false);
+    mesh.cylinder(at(.62),at(.79,-.14),size*.014,size*.004,timber,MATERIAL.bark,3,false);
+    return;
+  }
+  if (textured) {
+    sprayCrown(mesh,at(.59,-.095),size*(pine ? .32 : .28),size*.36,tint,seed,lod,pine);
+    sprayCrown(mesh,at(.75,.11),size*.27,size*.33,colorScale(tint,1.08),seed+513,lod,pine);
+    sprayCrown(mesh,at(.90,.02),size*.20,size*.28,colorScale(tint,1.16),seed+1027,lod,pine);
+  } else {
+    leafCrown(mesh,at(.72,.02),size*(pine ? .35 : .41),size*.54,tint,seed,lod,pine);
   }
 }
 
@@ -908,7 +1147,8 @@ function drawFlora(mesh,plant,lod = 0) {
   const at = (u,r,a = phase) => [x+Math.cos(a)*r,y+size*u,z+Math.sin(a)*r];
   const stem = (a,b,r,s,color = timber) => mesh.cylinder(a,b,r,s,color,MATERIAL.bark,[7,5,4][lod]);
   const foliage = birch ? [.27,.41,.19] : leaf;
-  const crown = (p,r,h,i,pointed = false) => leafCrown(mesh,p,size*r,size*h,
+  const drawCrown = kind==="shrub" ? leafCrown : sprayCrown;
+  const crown = (p,r,h,i,pointed = false) => drawCrown(mesh,p,size*r,size*h,
     colorScale(foliage,lerp(.79,1.17,(i%4)/3)),seed+517*(i+1),lod,pointed);
 
   if (kind === "shrub") {
@@ -977,17 +1217,113 @@ const floraExhibits = [
 
 const isUnderstory = kind => kind === "grass" || kind === "fern" || kind === "flowers";
 
+class ForestField {
+  constructor(mission,surface,clear,{density = .82,habitat = "meadow"} = {}) {
+    this.surface = surface;
+    this.clear = clear;
+    this.radius = missionRadius(mission);
+    this.seed = mapGenerationSeed(mission,0x2fb3c75);
+    this.density = density;
+    this.habitat = habitat;
+    this.tiles = new Map();
+    this.minHeight = 0;
+    for (const height of surface.samples) this.minHeight = Math.min(this.minHeight,height);
+  }
+
+  visibleTiles(planes,center,range,stats) {
+    const span = 30, {radius,tiles} = this;
+    const firstX = Math.floor(Math.max(-radius,center[0]-range)/span);
+    const lastX = Math.floor(Math.min(radius,center[0]+range)/span);
+    const firstZ = Math.floor(Math.max(-radius,center[2]-range)/span);
+    const lastZ = Math.floor(Math.min(radius,center[2]+range)/span);
+    const visible = [];
+    let distanceRejected = 0, frustumRejected = 0, descriptorHits = 0, descriptorMisses = 0, empty = 0;
+    const rangeSquared = range**2;
+    for (let iz=firstZ;iz<=lastZ;iz++) for (let ix=firstX;ix<=lastX;ix++) {
+      const x = ix*span, z = iz*span;
+      const envelope = {min:[x-6,this.minHeight-1,z-6],max:[x+span+6,this.surface.maxHeight+14,z+span+6]};
+      if (terrainDistanceSquared(envelope,center)>rangeSquared) {
+        if (stats) distanceRejected++;
+        continue;
+      }
+      if (!boundsInPlanes(envelope,planes)) {
+        if (stats) frustumRejected++;
+        continue;
+      }
+      const key = ix+":"+iz;
+      const cached = tiles.get(key);
+      const tile = cached ?? this.makeTile(ix,iz,span);
+      if (stats) {
+        if (cached) descriptorHits++;
+        else descriptorMisses++;
+      }
+      tiles.delete(key);
+      tiles.set(key,tile);
+      if (!tile.plants.length) {
+        if (stats) empty++;
+      } else if (terrainDistanceSquared(tile,center)>rangeSquared) {
+        if (stats) distanceRejected++;
+      } else if (!boundsInPlanes(tile,planes)) {
+        if (stats) frustumRejected++;
+      } else visible.push(tile);
+    }
+    // Keep only nearby generated descriptions, even when crossing a 10 km map.
+    while (tiles.size>256) tiles.delete(tiles.keys().next().value);
+    if (stats) Object.assign(stats,{forestDistanceRejected:distanceRejected,forestFrustumRejected:frustumRejected,
+      forestDescriptorHits:descriptorHits,forestDescriptorMisses:descriptorMisses,forestEmptyTiles:empty});
+    return visible;
+  }
+
+  makeTile(ix,iz,span) {
+    const {surface,seed,habitat,density} = this;
+    const random = randomFrom(seed^Math.imul(ix,73856093)^Math.imul(iz,19349663));
+    const plants = [], min = [Infinity,Infinity,Infinity], max = [-Infinity,-Infinity,-Infinity];
+    const step = span/6;
+    for (let row=0;row<6;row++) for (let column=0;column<6;column++) {
+      const x = ix*span+(column+lerp(.30,.70,random()))*step;
+      const z = iz*span+(row+lerp(.30,.70,random()))*step;
+      const chance = random(), variant = random(), growth = random();
+      const treeSeed = Math.floor(random()*0x80000000);
+      const canopy = Math.sin(x*.044+z*.019)*Math.cos(z*.039-x*.017);
+      if (chance>density+canopy*.15 || !this.clear(x,z) || surface.normalAt(x,z,2)[1]<.83) continue;
+      const pine = habitat==="dry" ? variant<.43 || canopy<-.12 && variant<.70 : canopy<-.12 && variant<.62;
+      const kind = habitat==="ash" ? "snag" : pine ? "pine" : variant<.82 ? "tree" : "birch";
+      const size = habitat==="ash" ? lerp(3.9,7.1,growth) : lerp(5.5,11.4,growth);
+      const y = surface.heightAt(x,z), crown = size*.50;
+      plants.push({x,y,z,kind,size,seed:treeSeed,habitat});
+      min[0] = Math.min(min[0],x-crown);
+      min[1] = Math.min(min[1],y-.25);
+      min[2] = Math.min(min[2],z-crown);
+      max[0] = Math.max(max[0],x+crown);
+      max[1] = Math.max(max[1],y+size*1.19);
+      max[2] = Math.max(max[2],z+crown);
+    }
+    return {key:ix+":"+iz,plants,min,max};
+  }
+
+  mesh(tile,lod,textured = true,mesh = new Mesh(512)) {
+    mesh.clear();
+    for (const plant of tile.plants) drawForestTree(mesh,plant,lod,textured);
+    return mesh.vertices;
+  }
+}
+
 function scatterFlora(mission,index,surface,clearOf,solids,plantAt) {
   const world = missionRadius(mission);
   const random = randomFrom(mapGenerationSeed(mission,84551+index*12977));
   const roads = [...mission.roads,...(mission.crossings ?? [])];
   const stems = new Map();
-  const claimTrunk = (x,z,size) => {
-    const ix=Math.floor(x/8), iz=Math.floor(z/8), separation=Math.max(2.6,size*.30);
+  const nearTrunk = (x,z,separation) => {
+    const ix=Math.floor(x/8), iz=Math.floor(z/8);
     for (let a=ix-1;a<=ix+1;a++) for (let b=iz-1;b<=iz+1;b++) {
-      if (stems.get(a+":"+b)?.some(([px,pz,r]) => (px-x)**2+(pz-z)**2<Math.max(r,separation)**2)) return false;
+      if (stems.get(a+":"+b)?.some(([px,pz,r]) => (px-x)**2+(pz-z)**2<Math.max(r,separation)**2)) return true;
     }
-    const key=ix+":"+iz, entries=stems.get(key) ?? [];
+    return false;
+  };
+  const claimTrunk = (x,z,size) => {
+    const separation = Math.max(2.6,size*.30);
+    if (nearTrunk(x,z,separation)) return false;
+    const key=Math.floor(x/8)+":"+Math.floor(z/8), entries=stems.get(key) ?? [];
     entries.push([x,z,separation]);
     stems.set(key,entries);
     return true;
@@ -1065,6 +1401,17 @@ function scatterFlora(mission,index,surface,clearOf,solids,plantAt) {
     const habitat=index===2 ? "ash" : shore<24 ? "marsh" : verge;
     sow(x,z,habitat);
   }
+
+  const solidIndex = indexSolids(solids);
+  const clearForest = (x,z) => Math.max(Math.abs(x),Math.abs(z))<=world-4 &&
+    (!mission.hazard || liquidDistanceAt(mission,x,z)>=(mission.lava ? 4.5 : 2.4)) &&
+    !roads.some(([a,b,w,d]) => insideRect(x,z,[a,b,w+4.8,d+4.8])) &&
+    !clearOf.some(([a,b]) => (x-a)**2+(z-b)**2<9**2) &&
+    !nearbySolids(solidIndex,x,z).some(({min,max}) =>
+      x>min[0]-2.4 && x<max[0]+2.4 && z>min[2]-2.4 && z<max[2]+2.4) &&
+    !nearTrunk(x,z,3.8);
+  return new ForestField(mission,surface,clearForest,
+    {density:mission.lava ? .32 : .80,habitat:mission.lava ? "ash" : index===1 ? "marsh" : "dry"});
 }
 
 const BREAKABLES = {
@@ -1730,10 +2077,10 @@ function makeTerrain(mission,index,catalog,editorObjects) {
       drawFlora(tile[lod],plant,lod);
     }
   };
-  if (mission.city) scatterCityDecoration(mission,surface,clearOf,solids,plantAt,prop => {
+  if (mission.city) terrain.forestField = scatterCityDecoration(mission,surface,clearOf,solids,plantAt,prop => {
     drawCityStreetFurniture(piece(prop.x,prop.z,prop.kind==="bench" ? "details" : "props"),prop);
   });
-  else scatterFlora(mission,index,surface,clearOf,solids,plantAt);
+  else terrain.forestField = scatterFlora(mission,index,surface,clearOf,solids,plantAt);
   const empty = new Float32Array();
   for (const tile of pieces.values()) {
     const high = tile.ground?.vertices ?? empty;
@@ -1793,16 +2140,68 @@ function nearbySolids(cells,x,z) {
   return cells.get(Math.floor(x/COLLISION_CELL) + "/" + Math.floor(z/COLLISION_CELL)) ?? [];
 }
 
-function solidsOnPath(cells,start,direction,range) {
+function grassTileSolids(cells,minX,minZ,maxX,maxZ) {
+  if (!cells?.size) return null;
+  const firstX = Math.floor(minX/COLLISION_CELL), lastX = Math.floor(maxX/COLLISION_CELL);
+  const firstZ = Math.floor(minZ/COLLISION_CELL), lastZ = Math.floor(maxZ/COLLISION_CELL);
+  let candidates;
+  for (let x=firstX;x<=lastX;x++) {
+    for (let z=firstZ;z<=lastZ;z++) {
+      const bucket = cells.get(x+"/"+z);
+      if (!bucket) continue;
+      for (const solid of bucket) {
+        const {min,max} = solid;
+        if (minX <= max[0]+.48 && maxX >= min[0]-.48 && minZ <= max[2]+.48 && maxZ >= min[2]-.48) {
+          (candidates ??= new Set()).add(solid);
+        }
+      }
+    }
+  }
+  return candidates ? [...candidates] : null;
+}
+
+function collectSolidCell(cells,hits,x,z) {
+  const bucket = cells.get(x+"/"+z);
+  if (!bucket) return;
+  for (const solid of bucket) {
+    if (!solid.prop || solid.prop.hp > 0) hits.add(solid);
+  }
+}
+
+function solidsInGridRectangle(cells,firstX,firstZ,lastX,lastZ) {
+  const hits = new Set();
+  for (let i=firstX;i<=lastX;i++) {
+    for (let j=firstZ;j<=lastZ;j++) collectSolidCell(cells,hits,i,j);
+  }
+  return hits;
+}
+
+function solidsInRectangle(cells,x,z,endX,endZ) {
+  const cell = value => Math.floor(value/COLLISION_CELL);
+  return solidsInGridRectangle(cells,cell(Math.min(x,endX)),cell(Math.min(z,endZ)),
+    cell(Math.max(x,endX)),cell(Math.max(z,endZ)));
+}
+
+function solidsAlongRay(cells,start,direction,range) {
   const [x,,z] = start;
   const endX = x+direction[0]*range, endZ = z+direction[2]*range;
+  const dx = endX-x, dz = endZ-z;
   const cell = value => Math.floor(value/COLLISION_CELL);
+  const firstX = cell(Math.min(x,endX)), lastX = cell(Math.max(x,endX));
+  const firstZ = cell(Math.min(z,endZ)), lastZ = cell(Math.max(z,endZ));
+  if (firstX===lastX || firstZ===lastZ || (lastX-firstX)*(lastZ-firstZ)===1) {
+    return solidsInGridRectangle(cells,firstX,firstZ,lastX,lastZ);
+  }
   const hits = new Set();
-  for (let i=cell(Math.min(x,endX));i<=cell(Math.max(x,endX));i++) {
-    for (let j=cell(Math.min(z,endZ));j<=cell(Math.max(z,endZ));j++) {
-      for (const solid of cells.get(i+"/"+j) ?? []) {
-        if (!solid.prop || solid.prop.hp > 0) hits.add(solid);
-      }
+  for (let column=firstX;column<=lastX;column++) {
+    const startT = clamp((column*COLLISION_CELL-x)/dx,0,1);
+    const endT = clamp(((column+1)*COLLISION_CELL-x)/dx,0,1);
+    const a = z+dz*startT, b = z+dz*endT;
+    // Include both cells at an interior grid crossing, even if the ray only touches a corner.
+    const low = Math.max(firstZ,cell(Math.min(a,b)-.0000001));
+    const high = Math.min(lastZ,cell(Math.max(a,b)+.0000001));
+    for (let row=low;row<=high;row++) {
+      collectSolidCell(cells,hits,column,row);
     }
   }
   return hits;
