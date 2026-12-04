@@ -821,7 +821,7 @@ function cityMapDefinition(city,radius,title) {
     Math.imul(Math.round(city.center[1]*1e5),668265263) ^ radius;
   return {
     ...emptyMapDefinition(),schemaVersion:2,mapId:"city-"+(seed>>>0).toString(16),
-    title:title.trim().slice(0,80) || "Mapa miasta",radius,seed:seed>>>0,
+    title:title.trim().slice(0,80) || "City map",radius,seed:seed>>>0,
     city:{...city,attribution:city.elevation ? [...CITY_DATA_CREDITS,CITY_ELEVATION_CREDIT] : [...CITY_DATA_CREDITS]},
     objects:cityMissionPoints(city,radius)
   };

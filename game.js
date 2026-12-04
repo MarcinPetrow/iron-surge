@@ -146,13 +146,13 @@ function updateVehicleAudio() {
 function updateAudio() {
   for (const button of audioButtons) {
     button.setAttribute("aria-pressed", String(muted));
-    button.setAttribute("aria-label", muted ? "Włącz dźwięk" : "Wycisz dźwięk");
-    button.querySelector("span").textContent = muted ? "DŹWIĘK WYŁ." : "DŹWIĘK WŁ.";
+    button.setAttribute("aria-label", muted ? "Enable sound" : "Mute sound");
+    button.querySelector("span").textContent = muted ? "SOUND OFF" : "SOUND ON";
   }
   for (const button of musicButtons) {
     button.setAttribute("aria-pressed",String(musicOff));
-    button.setAttribute("aria-label",musicOff ? "Włącz muzykę" : "Wycisz muzykę");
-    button.querySelector("span").textContent = musicOff ? "MUZYKA WYŁ." : "MUZYKA WŁ.";
+    button.setAttribute("aria-label",musicOff ? "Enable music" : "Mute music");
+    button.querySelector("span").textContent = musicOff ? "MUSIC OFF" : "MUSIC ON";
   }
 }
 
@@ -160,7 +160,7 @@ const missionButtons = missions.map((mission, i) => {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "mission";
-  button.innerHTML = `<span class="mission-art" aria-hidden="true"></span><span><small>SEKTOR 0${i + 1}</small><strong>${mission.name}</strong><span class="terrain">${mission.terrain}</span></span><b class="mission-mark" aria-hidden="true"></b>`;
+  button.innerHTML = `<span class="mission-art" aria-hidden="true"></span><span><small>SECTOR 0${i + 1}</small><strong>${mission.name}</strong><span class="terrain">${mission.terrain}</span></span><b class="mission-mark" aria-hidden="true"></b>`;
   button.style.setProperty("--art", `url("${mission.art}")`);
   button.addEventListener("click", () => {
     selected = i;
@@ -173,13 +173,13 @@ const missionButtons = missions.map((mission, i) => {
 });
 
 function updateMenu() {
-  get("progress").textContent = `${completed.size} / ${missions.length} UKOŃCZONO`;
+  get("progress").textContent = `${completed.size} / ${missions.length} COMPLETED`;
   missionButtons.forEach((button, i) => {
     button.setAttribute("aria-pressed", String(selected === i));
-    button.setAttribute("aria-label", `${missions[i].name}, ${missions[i].terrain}${completed.has(i) ? ", ukończono" : ""}`);
+    button.setAttribute("aria-label", `${missions[i].name}, ${missions[i].terrain}${completed.has(i) ? ", completed" : ""}`);
     button.querySelector("b").textContent = completed.has(i) ? "✓" : selected === i ? "›" : "";
   });
-  get("launch").setAttribute("aria-label", `Rozpocznij misję: ${missions[selected].name}`);
+  get("launch").setAttribute("aria-label", `Start mission: ${missions[selected].name}`);
 }
 
 function resetInput() {
@@ -195,7 +195,7 @@ function startMission(index) {
   else {
     get("launcher").hidden = true;
     get("game").hidden = false;
-    openDialog("error", "BŁĄD GRAFIKI", "Grafika niedostępna", "Przeglądarka nie udostępniła trybu graficznego potrzebnego do uruchomienia gry.", "SPRÓBUJ PONOWNIE", () => startMission(index));
+    openDialog("error", "GRAPHICS ERROR", "Graphics unavailable", "This browser could not initialize the graphics mode required to run the game.", "TRY AGAIN", () => startMission(index));
   }
 }
 
@@ -206,7 +206,7 @@ function prepareMission(index,room,{mission = missions[index],mapTest = false} =
   session = new MissionSimulation(index,{mission,playerCount:room?.members.length ?? 1,
     onEffect:room ? presentCoopEffect : presentEffect});
   session.mapTest = mapTest;
-  get("menu").textContent = mapTest ? "WRÓĆ DO EDYTORA" : "WRÓĆ DO MENU";
+  get("menu").textContent = mapTest ? "BACK TO EDITOR" : "BACK TO MENU";
   Object.assign(session, {
     cameraAngle: 0, cameraPitch: .256, cameraLift: 0, fullMap: false, lookAngle: 0, lookPitch: .256, cockpit: false,
     wrecks: new Wreckage(), particles: new ParticleSystem(mission), mesh: new Mesh(), effects: new Mesh(), focus: null
@@ -214,7 +214,7 @@ function prepareMission(index,room,{mission = missions[index],mapTest = false} =
   get("radar").classList.toggle("expanded",false);
   get("hud-mission").textContent = mission.name;
   get("city-game-attribution").hidden = !mission.city;
-  get("pause").querySelector("span").textContent = room ? "MECZ" : "PAUZA";
+  get("pause").querySelector("span").textContent = room ? "MATCH" : "PAUSE";
   const telemetry = globalThis.ironPerformance;
   const started = telemetry?.recording ? performance.now() : null;
   try {
@@ -245,12 +245,12 @@ function startMapTest(definition) {
   coopRoom?.close();
   if (!prepareMission(definition.profile,null,{mission,mapTest:true})) {
     session.mapTest = false;
-    return [{message:"Nie udało się przygotować grafiki mapy."}];
+    return [{message:"Could not initialize map rendering."}];
   }
   const {player} = session;
   if (session.playerHullBlocked(player.x,player.groundY+.08,player.z,player.angle)) {
     session.mapTest = false;
-    return [{message:"Punkt startowy znajduje się w przeszkodzie.",id:definition.objects.find(object => object.kind === "start").id}];
+    return [{message:"The spawn point is inside an obstacle.",id:definition.objects.find(object => object.kind === "start").id}];
   }
   beginMission();
   return [];
@@ -321,11 +321,11 @@ function pause() {
   if (state !== "playing") return;
   cancelAnimationFrame(raf);
   if (activeCoop) {
-    openDialog("paused","MULTIPLAYER","Menu meczu","Mecz trwa dalej. Możesz wrócić do gry lub opuścić pokój.",
-      "WRÓĆ DO MECZU",resume);
+    openDialog("paused","MULTIPLAYER","Match menu","The match is still running. You can return to the game or leave the room.",
+      "RETURN TO MATCH",resume);
     return;
   }
-  openDialog("paused", `SEKTOR 0${selected + 1}`, "Pauza", "Wznów misję, aby wrócić na pole walki.", "WZNÓW MISJĘ", resume);
+  openDialog("paused", `SECTOR 0${selected + 1}`, "Paused", "Resume the mission to return to the battlefield.", "RESUME MISSION", resume);
 }
 
 function resume() {
@@ -342,8 +342,8 @@ function resume() {
 
 function endMission(success) {
   if (session.mapTest) {
-    openDialog(success ? "success" : "failure","TEST MAPY",success ? "Misja wykonana" : "Misja nieudana",
-      success ? "Wykonano cele mapy roboczej." : "Pojazd został utracony podczas próby.","WRÓĆ DO EDYTORA",showMenu);
+    openDialog(success ? "success" : "failure","MAP TEST",success ? "Mission complete" : "Mission failed",
+      success ? "The draft map objectives are complete." : "The vehicle was lost during the test.","BACK TO EDITOR",showMenu);
     return;
   }
   if (success) {
@@ -352,16 +352,16 @@ function endMission(success) {
     play("success");
     const next = selected + 1;
     const last = next === missions.length;
-    openDialog("success", last ? "OPERACJA ZAKOŃCZONA" : "UDANA EWAKUACJA", last ? "Pas zabezpieczony" : "Misja wykonana",
-      `Cele zniszczone: ${session.targets.length}. Pokonane jednostki: ${session.kills}.`,
-      last ? "WYBIERZ MISJĘ" : "NASTĘPNA MISJA", last ? showMenu : () => startMission(next));
+    openDialog("success", last ? "OPERATION COMPLETE" : "EXTRACTION SUCCESSFUL", last ? "Belt secured" : "Mission complete",
+      `Targets destroyed: ${session.targets.length}. Units defeated: ${session.kills}.`,
+      last ? "SELECT MISSION" : "NEXT MISSION", last ? showMenu : () => startMission(next));
   } else {
     const drowned = session.player.drowned;
     if (!drowned) play("explosion",gunPivot(session.player,session.time));
-    const reason = drowned ? "Czołg zatonął. Do przeprawy użyj mostu lub trybu poduszkowca (Q)." :
-      "Twój czołg został zniszczony. Możesz ponownie rozpocząć tę misję.";
-    openDialog("failure", "UTRACONO POJAZD", "Misja nieudana", reason,
-      "POWTÓRZ MISJĘ", () => startMission(selected));
+    const reason = drowned ? "The tank sank. Cross using a bridge or switch to hover mode with Q." :
+      "Your tank was destroyed. You can restart the mission.";
+    openDialog("failure", "VEHICLE LOST", "Mission failed", reason,
+      "RETRY MISSION", () => startMission(selected));
   }
 }
 
@@ -552,9 +552,9 @@ function updateCoop(now,dt) {
   if (session.result) {
     const success = session.result === "success";
     if (success) play("success");
-    openDialog(session.result,"MULTIPLAYER", success ? "Udana ewakuacja" : "Misja nieudana",
-      success ? "Drużyna zniszczyła cele i dotarła do strefy ewakuacji." : "Żaden pojazd drużyny nie przetrwał.",
-      "WRÓĆ DO MENU",showMenu);
+    openDialog(session.result,"MULTIPLAYER", success ? "Extraction successful" : "Mission failed",
+      success ? "The team destroyed the targets and reached the extraction zone." : "All team vehicles were lost.",
+      "BACK TO MENU",showMenu);
   }
 }
 
@@ -768,7 +768,7 @@ function drawRadar(next) {
   radar.strokeRect(4,4,152,152);
   radar.fillStyle = "#d9e4f1";
   radar.font = "bold 7px monospace";
-  radar.fillText(fullMap ? "SEKTOR" : "RADAR",8,13);
+  radar.fillText(fullMap ? "SECTOR" : "RADAR",8,13);
   if (mission.city) radar.fillText("N",145,13);
 }
 
@@ -784,18 +784,18 @@ function updateHud() {
   const next = nextObjective();
   const meters = Math.round(distance(player,next));
   const zone = session.mission.sectors.find(([,x,z,r]) => Math.hypot(player.x-x,player.z-z) < r);
-  get("hud-sector").textContent = zone ? zone[0].toUpperCase() : `SEKTOR 0${selected+1}`;
-  get("hud-distance").textContent = next === exit ? "" : `Najbliższy cel · ${meters} m`;
-  get("hud-goal").textContent = n === targets.length ? `Ewakuacja · ${meters} m` :
+  get("hud-sector").textContent = zone ? zone[0].toUpperCase() : `SECTOR 0${selected+1}`;
+  get("hud-distance").textContent = next === exit ? "" : `Nearest target · ${meters} m`;
+  get("hud-goal").textContent = n === targets.length ? `Extraction · ${meters} m` :
     `${session.mission.goal} (${n}/${targets.length})`;
   get("health").textContent = `${Math.ceil(player.hp)}%`;
   get("health-bar").style.width = `${player.hp}%`;
   get("health-bar").style.background = player.hp > 25 ? "" : "#ff5739";
   const pose = coopPlayerPose(player);
   const wading = mission.city && pose.jump.stage !== "air" && session.inHazard(pose.x,pose.z);
-  get("mode").textContent = activeCoop && player.hp <= 0 ? "OBSERWATOR" : player.drowned ? "ZATONĄŁ" : pose.hover ? "PODUSZKOWIEC" :
-    wading ? (pose.sinkDepth>CITY_WADING_DEPTH ? "TONIESZ" : "BRODZISZ") :
-    pose.sinkDepth>.12 ? "TONIESZ" : pose.jump.stage === "air" ? "SKOK" : "GĄSIENICE";
+  get("mode").textContent = activeCoop && player.hp <= 0 ? "SPECTATING" : player.drowned ? "SUNK" : pose.hover ? "HOVER MODE" :
+    wading ? (pose.sinkDepth>CITY_WADING_DEPTH ? "SINKING" : "WADING") :
+    pose.sinkDepth>.12 ? "SINKING" : pose.jump.stage === "air" ? "AIRBORNE" : "TRACKS";
   get("speed").textContent = `${Math.round(Math.abs(pose.speed) * 3.6)} km/h`;
   get("ammo").textContent = player.ammo;
   const activeWeapon = WEAPONS[player.weapon];
@@ -807,7 +807,7 @@ function updateHud() {
   reticle.classList.toggle("limited",session.aimLimited);
   reticle.style.borderColor = focus ? "#ff6246" : "";
   get("target-label").textContent = focus ?
-    `${focus.profile?.name ?? focus.name ?? "Cel"} · ${Math.round(distance(player,focus))} m` : "";
+    `${focus.profile?.name ?? focus.name ?? "Target"} · ${Math.round(distance(player,focus))} m` : "";
   get("notice").textContent = session.time < session.hintExpires ? session.hint : "";
   weaponButtons.forEach((button, i) => {
     const active = player.weapon === i;

@@ -2,8 +2,8 @@
 
 const missions = [
   {
-    name:"Złamany sygnał", terrain:"Rafineria i terminal towarowy", art:"desert.webp",
-    goal:"Zniszcz przekaźniki sieci.", hint:"Żółty romb wskazuje najbliższy cel. M rozwija mapę sektora.",
+    name:"Broken Signal", terrain:"Refinery and Freight Terminal", art:"desert.webp",
+    goal:"Destroy the network relays.", hint:"The yellow diamond marks the nearest target. Press M to expand the sector map.",
     sky:["#171728","#674038"], fog:[.287,.195,.201], mist:[.014,.010,15], ground:[.36,.315,.283],
     sun:[.51,.40,.77], sunlight:[.94,.82,.77], ambient:[.27,.29,.37],
     rock:[.33,.277,.26], wall:[.34,.37,.44], neon:[1,.123,.15],
@@ -16,8 +16,8 @@ const missions = [
     supplies:[[8,-160],[-73,-109],[-134,-76],[70,-61],[142,2],[-84,76],[-138,110],[48,130],[128,171],[18,181]],
     roads:[[0,0,24,416],[-70,-110,152,18],[76,-46,165,17],[-70,76,154,17],[62,141,151,18],[-139,-16,16,194],[143,41,15,187]],
     sectors:[
-      ["Terminal kolejowy",0,-146,74],["Złomowisko", -122,-104,66],["Park paliwowy",124,-45,65],
-      ["Warsztaty zachodnie",-113,77,73],["Węzeł łączności",106,143,67],["Lądowisko północne",4,191,52]
+      ["Rail Terminal",0,-146,74],["Scrapyard", -122,-104,66],["Fuel Depot",124,-45,65],
+      ["West Workshops",-113,77,73],["Communications Hub",106,143,67],["North Landing Pad",4,191,52]
     ],
     works:[
       ["container",-21,-154,9,4,4],["container",-32,-154,8,7,4],["container",22,-148,4,4,11],
@@ -37,8 +37,8 @@ const missions = [
     ]
   },
   {
-    name:"Strefa zalewu", terrain:"Zapora, mosty i wyspy techniczne", art:"flood.webp",
-    goal:"Zniszcz generatory zapory.", hint:"Poduszkowiec przepłynie kanał. Na radarze zaznaczono też dwa mosty.",
+    name:"Flood Zone", terrain:"Dam, Bridges, and Service Islands", art:"flood.webp",
+    goal:"Destroy the dam generators.", hint:"Hover mode can cross the channel. The radar also marks two bridges.",
     sky:["#10273d","#446e76"], fog:[.208,.353,.427], mist:[.017,.015,12], ground:[.25,.36,.385],
     sun:[-.57,.48,.66], sunlight:[.76,.95,1.03], ambient:[.24,.31,.37],
     rock:[.223,.31,.36], wall:[.29,.39,.46], neon:[.12,.77,1],
@@ -54,8 +54,8 @@ const missions = [
     roads:[[-10,-111,24,128],[-71,-110,124,16],[57,-63,137,16],[-119,-72,17,84],[120,-73,17,82],
       [-119,102,17,124],[120,106,17,133],[-60,96,130,16],[62,132,138,17],[12,158,24,114]],
     sectors:[
-      ["Śluzy południowe",-10,-145,70],["Pompownia zachodnia",-98,-105,61],["Most wschodni",120,-23,56],
-      ["Wyspa serwisowa",52,16,34],["Hala turbin",-126,103,67],["Rozdzielnia północna",120,133,65],["Nabrzeże ewakuacyjne",11,189,58]
+      ["Southern Floodgates",-10,-145,70],["West Pumping Station",-98,-105,61],["East Bridge",120,-23,56],
+      ["Service Island",52,16,34],["Turbine Hall",-126,103,67],["North Substation",120,133,65],["Extraction Wharf",11,189,58]
     ],
     works:[
       ["dam",-40,-155,21,14,11],["dam",25,-121,26,17,13],["transformer",-70,-126,10,7,8],
@@ -71,8 +71,8 @@ const missions = [
     ]
   },
   {
-    name:"Rdzeń maszyn", terrain:"Kaldera i twierdza rdzenia", art:"core.webp",
-    goal:"Zniszcz rdzeń i jego wieże zasilania.", hint:"Zachodnia grobla omija lawę. Poduszkowiec pozwala przeciąć kalderę.",
+    name:"Machine Core", terrain:"Caldera and Core Fortress", art:"core.webp",
+    goal:"Destroy the core and its power towers.", hint:"Use the west causeway to avoid the lava, or switch to hover mode to cross the caldera.",
     sky:["#220e21","#853443"], fog:[.325,.183,.209], mist:[.015,.011,17], ground:[.30,.252,.27],
     sun:[.40,.39,.82], sunlight:[1.03,.73,.65], ambient:[.29,.24,.32],
     rock:[.34,.244,.277], wall:[.36,.33,.40], neon:[1,.108,.17],
@@ -90,9 +90,9 @@ const missions = [
     roads:[[10,-106,23,142],[-64,-113,129,17],[71,-71,133,16],[-108,-61,17,91],
       [-108,97,17,112],[-55,93,132,16],[57,101,130,17],[9,149,21,121],[-19,189,76,17]],
     sectors:[
-      ["Przyczółek południowy",9,-151,70],["Kamieniołom",-118,-115,63],["Kolektory termiczne",119,-72,67],
-      ["Grobla bazaltowa",-108,14,53],["Wyspa geotermalna",89,16,37],["Korytarze chłodzenia",94,102,64],
-      ["Cytadela rdzenia",9,155,74],["Platforma ewakuacji",-42,193,37]
+      ["South Bridgehead",9,-151,70],["Quarry",-118,-115,63],["Thermal Collectors",119,-72,67],
+      ["Basalt Causeway",-108,14,53],["Geothermal Island",89,16,37],["Cooling Corridors",94,102,64],
+      ["Core Citadel",9,155,74],["Extraction Platform",-42,193,37]
     ],
     works:[
       ["bastion",-23,-144,23,7,10],["bastion",34,-156,8,9,23],["pylon",-21,-169,6,19,6],
@@ -115,10 +115,10 @@ const missions = [
 // Positions are in metres. Keep vehicle and building scale consistent across missions.
 function industrialBelt() {
   const sectors = [
-    ["Terminal południowy",0,-960,155],["Kopalnia zachodnia",-750,-710,230],
-    ["Rafineria wschodnia",740,-545,210],["Zapora zachodnia",-510,-185,155],
-    ["Wyspa rozdzielcza",64,17,125],["Port północny",520,286,170],
-    ["Pole kolektorów",-682,642,230],["Cytadela terminalu",55,927,212]
+    ["South Terminal",0,-960,155],["West Mine",-750,-710,230],
+    ["East Refinery",740,-545,210],["West Dam",-510,-185,155],
+    ["Substation Island",64,17,125],["North Port",520,286,170],
+    ["Collector Field",-682,642,230],["Terminal Citadel",55,927,212]
   ];
   const roads = [
     [0,-948,27,365],[0,-742,1550,25],[-750,-446,21,613],[740,-525,24,454],
@@ -152,8 +152,8 @@ function industrialBelt() {
     supplies.push([x+side*15,z-(i === 4 ? 35 : 52)],[x-side*40,z+(i === 4 ? 27 : 50)]);
   }
   return {
-    name:"Pas przemysłowy", terrain:"Osiem sektorów · 5,8 km²", art:"hero.webp",
-    goal:"Zniszcz przekaźniki pasa przemysłowego.", hint:"M otwiera mapę całego pasa. Poduszkowiec pozwala dotrzeć na wyspę.",
+    name:"Industrial Belt", terrain:"Eight sectors · 5.8 km²", art:"hero.webp",
+    goal:"Destroy the industrial belt relays.", hint:"Press M to view the entire belt. Use hover mode to reach the island.",
     worldRadius:WORLD*Math.sqrt(30), gridPitch:22, chunkSize:96, targetType:1,
     sky:["#18192c","#584433"], fog:[.275,.241,.207], mist:[.012,.008,18], ground:[.30,.31,.275],
     sun:[-.42,.48,.77], sunlight:[.99,.86,.72], ambient:[.25,.30,.36],
@@ -1208,11 +1208,11 @@ function drawFlora(mesh,plant,lod = 0) {
 }
 
 const floraExhibits = [
-  ["Kępa suchej trawy","grass","dry",1.08], ["Trzcina nadbrzeżna","grass","marsh",1.92],
-  ["Krzew wrzosowiskowy","shrub","heath",2.13], ["Drzewo liściaste","tree","marsh",10.25],
-  ["Sosna na suchym zboczu","pine","heath",9.80], ["Uschnięte drzewo","snag","ash",6.05],
-  ["Brzoza","birch","marsh",10.74], ["Paproć","fern","heath",1.24],
-  ["Dzika łąka z kwiatami","flowers","meadow",.73]
+  ["Dry Grass Clump","grass","dry",1.08], ["Shore Reeds","grass","marsh",1.92],
+  ["Heath Shrub","shrub","heath",2.13], ["Deciduous Tree","tree","marsh",10.25],
+  ["Dry-Slope Pine","pine","heath",9.80], ["Dead Tree","snag","ash",6.05],
+  ["Birch","birch","marsh",10.74], ["Fern","fern","heath",1.24],
+  ["Wildflower Meadow","flowers","meadow",.73]
 ];
 
 const isUnderstory = kind => kind === "grass" || kind === "fern" || kind === "flowers";
@@ -1415,9 +1415,9 @@ function scatterFlora(mission,index,surface,clearOf,solids,plantAt) {
 }
 
 const BREAKABLES = {
-  container:["Kontener",86], wreck:["Wrak",67], silo:["Zbiornik",160],
-  pylon:["Pylon",93], antenna:["Antena",112], transformer:["Transformator",107],
-  solar:["Kolektor",52], bastion:["Barykada",143], crate:["Skrzynia techniczna",38]
+  container:["Container",86], wreck:["Wreck",67], silo:["Storage Tank",160],
+  pylon:["Pylon",93], antenna:["Antenna",112], transformer:["Transformer",107],
+  solar:["Collector",52], bastion:["Barricade",143], crate:["Equipment Crate",38]
 };
 
 // The catalog pass captures scenery meshes without building terrain LODs.

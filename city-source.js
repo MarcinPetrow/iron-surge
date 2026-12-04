@@ -279,7 +279,7 @@ async function cityLoadElevation(coordinates,radius,signal,report) {
   while (tiles.length>36) tiles = cityTiles(coordinates,radius,--zoom);
   const images = await cityPool(tiles,5,async ({x,y,wrapped}) => {
     const response = await fetch(CITY_DEM+zoom+"/"+wrapped+"/"+y+".png",{signal});
-    if (!response.ok) throw new Error("Brak kafla wysokości.");
+    if (!response.ok) throw new Error("Missing elevation tile.");
     const bitmap = await createImageBitmap(await response.blob(),{colorSpaceConversion:"none"});
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 256;
@@ -292,7 +292,7 @@ async function cityLoadElevation(coordinates,radius,signal,report) {
   for (let j=0;j<size;j++) for (let i=0;i<size;i++) {
     const [x,y] = cityTilePoint(...coordinates.unproject([lerp(-radius,radius,i/(size-1)),lerp(-radius,radius,j/(size-1))]),zoom);
     const raster = rasters.get(Math.floor(x)+":"+Math.floor(y));
-    if (!raster) throw new Error("Niepełne dane wysokości.");
+    if (!raster) throw new Error("Incomplete elevation data.");
     const k = 4*(Math.floor((y%1)*256)*256+Math.floor((x-Math.floor(x))*256));
     samples.push(Math.round((raster[k]*256+raster[k+1]+raster[k+2]/256-32768)*10)/10);
   }
@@ -307,14 +307,14 @@ async function cityLoadLayer(center,radius,withElevation,signal,report) {
       return await cityLoadVector(theme,coordinates,radius,signal,progress(label));
     } catch (error) {
       signal.throwIfAborted();
-      throw new Error(`Nie udało się pobrać warstwy „${label}”. Sprawdź połączenie lub spróbuj ponownie.`,{cause:error});
+      throw new Error(`Could not download the “${label}” layer. Check your connection or try again.`,{cause:error});
     }
   };
   const [transport,base,buildings,elevation] = await Promise.all([
-    vector("transportation","Ulice i mosty"),
-    vector("base","Rzeki i zbiorniki"),
-    vector("buildings","Budynki"),
-    withElevation ? cityLoadElevation(coordinates,radius,signal,progress("Wysokości")).catch(() => null) : null
+    vector("transportation","Streets and bridges"),
+    vector("base","Rivers and water bodies"),
+    vector("buildings","Buildings"),
+    withElevation ? cityLoadElevation(coordinates,radius,signal,progress("Elevation")).catch(() => null) : null
   ]);
   signal.throwIfAborted();
   const features = {...transport,water:base.water,streams:cityUnmappedStreams(base.streams,base.water),

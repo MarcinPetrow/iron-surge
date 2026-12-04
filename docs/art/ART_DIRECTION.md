@@ -18,10 +18,10 @@ The Goliath artwork sets the reference for armor layering, running gear and main
 
 | Existing mission | Dominant materials and light | Landmark and navigation cue |
 |---|---|---|
-| **Złamany sygnał** | Dusty stone, service pavement, painted refinery steel and warm haze. | A pipe rack and a lit loading entrance mark the route through the refinery and freight terminal. |
-| **Strefa zalewu** | Cool, damp concrete, dull galvanized steel and muted green banks. Light changes near wet edges and control stations. | Use the Southern Floodgates as the first industrial reference. Show the barrier, channel, gate controls, water-level markings and a maintenance route together. The crossing should be readable from the gameplay camera. |
-| **Rdzeń maszyn** | Ash, basalt, heat-marked steel and localized warm lava light. | Use the core fortification silhouette and marked working routes to separate cover from the hazard. |
-| **Pas przemysłowy** | A common architectural kit spans the sectors. Local ground cover and weathering distinguish the refinery, mine, dam, port and terminal. | Use each sector's infrastructure and silhouette as a landmark. Repeat functional modules while varying bay layout, damage and access routes. |
+| **Broken Signal** | Dusty stone, service pavement, painted refinery steel and warm haze. | A pipe rack and a lit loading entrance mark the route through the refinery and freight terminal. |
+| **Flood Zone** | Cool, damp concrete, dull galvanized steel and muted green banks. Light changes near wet edges and control stations. | Use the Southern Floodgates as the first industrial reference. Show the barrier, channel, gate controls, water-level markings and a maintenance route together. The crossing should be readable from the gameplay camera. |
+| **Machine Core** | Ash, basalt, heat-marked steel and localized warm lava light. | Use the core fortification silhouette and marked working routes to separate cover from the hazard. |
+| **Industrial Belt** | A common architectural kit spans the sectors. Local ground cover and weathering distinguish the refinery, mine, dam, port and terminal. | Use each sector's infrastructure and silhouette as a landmark. Repeat functional modules while varying bay layout, damage and access routes. |
 
 The current campaign defines the mission names and sector layout. These rules describe how future visual changes should communicate the sites' functions. [Campaign maps](../../maps.js)
 

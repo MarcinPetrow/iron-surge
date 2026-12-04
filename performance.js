@@ -184,13 +184,13 @@ const ironPerformance = (() => {
     Object.assign(controls.style,{position:"fixed",right:"12px",bottom:"12px",zIndex:"100",display:"flex",gap:"6px"});
     button.type = save.type = "button";
     button.className = save.className = "instrument";
-    save.textContent = "Eksportuj pomiar JSON";
+    save.textContent = "Export recording as JSON";
     button.addEventListener("click",() => recording ? stop() : start());
     save.addEventListener("click",download);
     controls.append(button,save);
     document.body.append(controls);
     updateControls = () => {
-      button.textContent = recording ? "Zakończ pomiar" : "Rozpocznij pomiar";
+      button.textContent = recording ? "Stop recording" : "Start recording";
       save.disabled = !capture || recording || drainFrame!==null;
     };
     updateControls();

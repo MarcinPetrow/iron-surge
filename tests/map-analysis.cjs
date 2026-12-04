@@ -33,13 +33,13 @@ vm.runInContext(`
   const water = {...blank,hazard:{type:"water",south:-12,north:12}};
   const open = evaluate(water);
   assert.deepEqual(open.modes.map(({targets,exit}) => [targets,exit]),[[0,false],[1,true]]);
-  assert.ok(open.warnings.some(warning => warning.id === "goal" && /gąsienice/.test(warning.message)));
-  assert.ok(open.warnings.some(warning => warning.id === "escape" && /gąsienice/.test(warning.message)));
+  assert.ok(open.warnings.some(warning => warning.id === "goal" && /tracks/.test(warning.message)));
+  assert.ok(open.warnings.some(warning => warning.id === "escape" && /tracks/.test(warning.message)));
   const bridge = {id:"bridge",kind:"crossing",x:5.3,z:0,width:9,depth:24};
   const joined = evaluate({...water,objects:[...water.objects,bridge]});
   assert.deepEqual(joined.modes.map(({targets,exit}) => [targets,exit]),[[1,true],[1,true]]);
   const narrow = evaluate({...water,objects:[...water.objects,{...bridge,width:4.9}]});
-  assert.ok(narrow.warnings.some(warning => warning.id === "bridge" && /Wąski most/.test(warning.message)));
+  assert.ok(narrow.warnings.some(warning => warning.id === "bridge" && /Narrow bridge/.test(warning.message)));
   assert.deepEqual(narrow.modes.map(({targets,exit}) => [targets,exit]),[[0,false],[1,true]]);
   const lava = evaluate({...water,hazard:{...water.hazard,type:"lava"}});
   assert.deepEqual(lava.modes.map(({targets,exit}) => [targets,exit]),[[0,false],[1,true]]);
@@ -48,17 +48,17 @@ vm.runInContext(`
   const barrier = evaluate({...blank,objects:[...blank.objects,building("wall",0,0,120)]});
   assert.deepEqual(barrier.modes.map(({targets,exit}) => [targets,exit]),[[0,false],[0,false]]);
   const blocked = evaluate({...blank,objects:[...blank.objects,building("blocked",5.35,-37,12)]});
-  assert.match(blocked.issues[0].message,/w przeszkodzie/);
+  assert.match(blocked.issues[0].message,/inside an obstacle/);
   assert.equal(blocked.issues[0].id,"spawn");
   const props = mapClearanceWarnings({...blank,objects:[
     building("first",0,10,8),building("overlap",3,10,8),building("across",14,10,8)
   ]});
-  assert.ok(props.some(({message}) => /Nakładają/.test(message)));
-  assert.ok(props.some(({message}) => /Wąski przejazd/.test(message)));
+  assert.ok(props.some(({message}) => /footprints overlap/.test(message)));
+  assert.ok(props.some(({message}) => /Narrow passage/.test(message)));
   const road = {id:"road",kind:"road",x:0,z:0,width:10,depth:35};
   const slopes = mapSlopeWarnings({...blank,objects:[road]},{heightAt:(x,z) => z*.8});
   assert.equal(slopes[0].id,"road");
-  assert.match(slopes[0].message,/Stromy podjazd/);
+  assert.match(slopes[0].message,/Steep slope/);
   assert.deepEqual(mapSlopeWarnings({...blank,objects:[road]},{heightAt:() => 5}),[]);
   console.log("Tracks and hover routes, offset bridge access, blocked start, overlaps, clearance and grade warnings passed.");
 `,context);

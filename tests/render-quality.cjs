@@ -250,12 +250,12 @@ test("Radiance RGBE import keeps bright values, decodes runs and rejects truncat
     assert.ok(Math.abs(decoded-2)<.06);
     assert.equal(baked.width,8);
     assert.equal(baked.exposure,-1);
-    assert.throws(() => readRadianceHdr(bytes.slice(0,-1)),/niekompletne/);
+    assert.throws(() => readRadianceHdr(bytes.slice(0,-1)),/incomplete/);
     const invalid = row.slice();
     invalid[4] = 137;
-    assert.throws(() => readRadianceHdr(fixture(4,8,[invalid,row,row,row])),/uszkodzone/);
+    assert.throws(() => readRadianceHdr(fixture(4,8,[invalid,row,row,row])),/corrupt/);
     assert.throws(() => readRadianceHdr(fixture(4,12,[])),/2:1/);
-    assert.throws(() => importHdrEnvironment(bytes,9),/Korekta/);
+    assert.throws(() => importHdrEnvironment(bytes,9),/HDR panorama exposure/);
     const flat = fixture(1,2,[[128,64,32,129,1,1,1,1]]);
     assert.deepEqual(Array.from(readRadianceHdr(flat).pixels),[128,64,32,129,128,64,32,129]);
   }`,context);

@@ -18,7 +18,7 @@ function cityLoadMapLibrary() {
     script.onerror = () => {
       script.remove();
       css.remove();
-      reject(new Error("Nie udało się otworzyć podkładu mapy."));
+      reject(new Error("Could not open the basemap."));
     };
     document.head.append(script);
   }).catch(error => {
@@ -43,11 +43,11 @@ function cityLocationFromText(text) {
       longitude = url.searchParams.get("mlon");
     }
     if (latitude === null || latitude === undefined || longitude === null || longitude === undefined) {
-      throw new Error("Ten link nie ma współrzędnych. Wklej link do widoku mapy albo podaj szerokość i długość geograficzną.");
+      throw new Error("This link has no coordinates. Paste a map view link or enter a latitude and longitude.");
     }
   } else return null;
   const lat = Number(latitude), lon = Number(longitude);
-  if (!mapNumber(lat,-85,85) || !mapNumber(lon,-180,180)) throw new Error("Współrzędne są poza zakresem mapy.");
+  if (!mapNumber(lat,-85,85) || !mapNumber(lon,-180,180)) throw new Error("The coordinates are outside the map bounds.");
   return [lon,lat];
 }
 
@@ -63,7 +63,7 @@ class CityMapEditor {
     this.size = get("city-size");
     this.center = CITY_START;
     this.namedCenter = CITY_START;
-    this.name = "Warszawa";
+    this.name = "Warsaw";
     this.geocodes = new Map();
     const form = get("city-search");
     this.controls = [this.query,form.querySelector("button"),this.results,this.size,
@@ -85,7 +85,7 @@ class CityMapEditor {
       this.place([cityWrapLongitude(lng),lat],"");
     });
     get("city-close").addEventListener("click",() => {
-      if (this.request) this.cancelImport("Anulowano pobieranie. Możesz zmienić ramkę lub spróbować ponownie.");
+      if (this.request) this.cancelImport("Download canceled. Adjust the selection or try again.");
       else this.dialog.close();
     });
     this.dialog.addEventListener("close",() => {
@@ -119,7 +119,7 @@ class CityMapEditor {
       this.basemap.addControl(new NavigationControl({showCompass:false}),"top-right");
       const pin = document.createElement("div");
       pin.className = "city-frame-pin";
-      pin.title = "Przeciągnij środek wycinka";
+      pin.title = "Drag the selection center";
       this.marker = new Marker({element:pin,draggable:true}).setLngLat(this.center).addTo(this.basemap);
       this.marker.on("drag",() => {
         const {lng,lat} = this.marker.getLngLat();
@@ -136,7 +136,7 @@ class CityMapEditor {
         this.fit();
       });
     } catch (error) {
-      this.status.textContent = error.message || "Podkład mapy jest niedostępny.";
+      this.status.textContent = error.message || "Basemap unavailable.";
     }
   }
 
@@ -189,19 +189,19 @@ class CityMapEditor {
       const coordinates = cityLocationFromText(text);
       if (coordinates) {
         this.place(coordinates,"");
-        this.status.textContent = "Ustawiono ramkę według współrzędnych.";
+        this.status.textContent = "Centered the selection on the coordinates.";
         return;
       }
-      if (text.length<3) throw new Error("Podaj co najmniej trzy znaki nazwy miejscowości.");
-      this.status.textContent = "Szukam miejscowości…";
-      const key = text.toLocaleLowerCase("pl");
+      if (text.length<3) throw new Error("Enter at least three characters of a place name.");
+      this.status.textContent = "Searching for places…";
+      const key = text.toLocaleLowerCase("en");
       let matches = this.geocodes.get(key);
       if (!matches) {
         const url = new URL(CITY_SEARCH);
         url.search = new URLSearchParams({q:text,limit:"7"});
         for (const type of ["city","district","locality"]) url.searchParams.append("layer",type);
         const response = await fetch(url,{signal:lookup.signal});
-        if (!response.ok) throw new Error("Wyszukiwarka jest chwilowo niedostępna. Możesz przesunąć ramkę lub wkleić współrzędne.");
+        if (!response.ok) throw new Error("Search is temporarily unavailable. Move the selection or paste coordinates.");
         matches = (await response.json()).features.flatMap(({properties,geometry}) => {
           const [lon,lat] = geometry.coordinates;
           return mapNumber(lon,-180,180) && mapNumber(lat,-85,85) ?
@@ -210,7 +210,7 @@ class CityMapEditor {
         lookup.signal.throwIfAborted();
         this.geocodes.set(key,matches);
       }
-      if (!matches.length) throw new Error("Nie znaleziono miejscowości.");
+      if (!matches.length) throw new Error("No places found.");
       this.matches = matches;
       this.results.replaceChildren(...matches.map((item,index) => mapOption(index,item.name)));
       this.results.hidden = matches.length<2;
@@ -218,7 +218,7 @@ class CityMapEditor {
       this.status.textContent = "";
     } catch (error) {
       if (!lookup.signal.aborted) this.status.textContent = error instanceof TypeError ?
-        "Brak połączenia z wyszukiwarką. Możesz przesunąć ramkę lub wkleić współrzędne." : error.message;
+        "Could not reach the search service. Move the selection or paste coordinates." : error.message;
     }
   }
 
@@ -227,7 +227,7 @@ class CityMapEditor {
     this.importButton.disabled = this.flatButton.disabled = busy;
     for (const control of this.controls) control.disabled = busy;
     this.marker?.setDraggable(!busy);
-    get("city-close").textContent = busy ? "Przerwij pobieranie" : "Zamknij";
+    get("city-close").textContent = busy ? "Cancel download" : "Close";
     get("city-progress-panel").hidden = !busy;
   }
 
@@ -244,7 +244,7 @@ class CityMapEditor {
     const {center,radius,name,selectionKey} = this;
     const requestedElevation = !useFlat && get("city-elevation").checked;
     if (Math.abs(center[1])+radius/(CITY_EARTH*CITY_RAD)>85.05) {
-      this.status.textContent = "Przesuń ramkę w granice podkładu między 85°S a 85°N.";
+      this.status.textContent = "Move the selection within the basemap limits of 85°S to 85°N.";
       return;
     }
     const request = new AbortController();
@@ -253,20 +253,20 @@ class CityMapEditor {
     this.setBusy(true);
     const bar = get("city-progress"), detail = get("city-progress-detail");
     bar.removeAttribute("value");
-    detail.textContent = "Łączę się ze źródłami mapy…";
+    detail.textContent = "Connecting to map data sources…";
     this.status.textContent = "";
-    const layers = new Map(["Ulice i mosty","Rzeki i zbiorniki","Budynki",
-      ...(requestedElevation ? ["Wysokości"] : [])].map(label => [label,[0,null]]));
+    const layers = new Map(["Streets and bridges","Rivers and water bodies","Buildings",
+      ...(requestedElevation ? ["Elevation"] : [])].map(label => [label,[0,null]]));
     const report = (layer,done,total) => {
       if (this.request !== request) return;
       layers.set(layer,[done,total]);
       bar.max = layers.size;
       bar.value = [...layers.values()].reduce((sum,[loaded,count]) => sum+(count === null ? 0 : count ? loaded/count : 1),0);
-      detail.textContent = [...layers].map(([label,[loaded,count]]) => count === null ? label+" — łączenie" :
+      detail.textContent = [...layers].map(([label,[loaded,count]]) => count === null ? label+" — connecting" :
         `${label} ${loaded}/${count}`).join(" · ");
     };
     const timeout = setTimeout(() => {
-      if (this.request === request) this.cancelImport("Źródło danych nie odpowiedziało w ciągu 90 s. Spróbuj ponownie lub wybierz mniejszy wycinek.");
+      if (this.request === request) this.cancelImport("The data source timed out after 90 seconds. Try again or select a smaller area.");
     },90000);
     try {
       const prepared = !requestedElevation && this.prepared?.key === selectionKey ? this.prepared :
@@ -276,22 +276,22 @@ class CityMapEditor {
       if (requestedElevation && !city.elevation) {
         this.prepared = {key:selectionKey,city,limited};
         this.flatButton.hidden = false;
-        this.status.textContent = "Dane wysokościowe są niedostępne. Możesz ponowić próbę albo użyć już pobranych danych z płaskim terenem.";
+        this.status.textContent = "Elevation data is unavailable. Try again or use the downloaded data with flat terrain.";
         return;
       }
       this.prepared = null;
       this.flatButton.hidden = true;
       bar.value = bar.max;
-      detail.textContent = "Przygotowuję teren 3D i szukam przejezdnego układu misji…";
+      detail.textContent = "Preparing 3D terrain and finding a playable mission layout…";
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       request.signal.throwIfAborted();
       const map = cityMapDefinition(city,radius,name || `${center[1].toFixed(4)}°, ${center[0].toFixed(4)}°`);
-      const messages = [`${radius/500} × ${radius/500} km · budynki: ${city.buildings.length.toLocaleString("pl")} · ${city.elevation ? "teren z wysokościami" : "teren płaski"}.`];
-      if (limited.length) messages.push("W części warstw uproszczono duży wycinek.");
-      if (!city.roads.length && !city.bridges.length && !city.buildings.length) messages.push("Źródło nie zwróciło ulic ani budynków.");
-      if (!map.objects.length) messages.push("Dodaj start, cel i ewakuację. Generator nie znalazł przejezdnego układu misji.");
-      if (new Blob([JSON.stringify(map)]).size>CITY_MAX_BYTES) throw new Error("Wycinek przekracza rozmiar pliku mapy. Zmniejsz ramkę.");
-      if (!this.editor.commit(map,[])) throw new Error("Wygenerowana mapa nie przeszła walidacji.");
+      const messages = [`${radius/500} × ${radius/500} km · buildings: ${city.buildings.length.toLocaleString("en")} · ${city.elevation ? "elevated terrain" : "flat terrain"}.`];
+      if (limited.length) messages.push("Some layers were simplified to cover the selected area.");
+      if (!city.roads.length && !city.bridges.length && !city.buildings.length) messages.push("The source returned no streets or buildings.");
+      if (!map.objects.length) messages.push("Add a spawn point, a target, and an extraction point. The generator could not find a playable layout.");
+      if (new Blob([JSON.stringify(map)]).size>CITY_MAX_BYTES) throw new Error("The selection exceeds the map file size limit. Select a smaller area.");
+      if (!this.editor.commit(map,[])) throw new Error("The generated map did not pass validation.");
       get("city-summary").textContent = messages.join(" ");
       get("map-template").value = "empty";
       this.dialog.close();
@@ -299,7 +299,7 @@ class CityMapEditor {
       if (!request.signal.aborted) {
         console.error(error);
         this.status.textContent = error instanceof TypeError ?
-          "Nie można pobrać danych mapy. Sprawdź połączenie i spróbuj ponownie." : error.message;
+          "Could not download map data. Check your connection and try again." : error.message;
       }
     } finally {
       clearTimeout(timeout);

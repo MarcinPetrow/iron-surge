@@ -261,7 +261,7 @@ class MapPreview {
   updateAction() {
     const action = get("map-preview-action");
     this.canvas.classList.toggle("placing",Boolean(this.placement));
-    action.textContent = this.placement ? `${MAP_KINDS[this.placement.kind]}: wskaż pozycję w scenie. Esc anuluje.` : "";
+    action.textContent = this.placement ? `${MAP_KINDS[this.placement.kind]}: choose a position in the scene. Press Esc to cancel.` : "";
   }
 
   cancelEditing() {
@@ -375,7 +375,7 @@ class MapPreview {
     };
     this.frame = requestAnimationFrame(now => {
       if (this.visible && this.needsTerrain()) {
-        this.status(this.simulation ? "Aktualizuję teren…" : "Przygotowuję teren…",Boolean(this.simulation));
+        this.status(this.simulation ? "Updating terrain…" : "Preparing terrain…",Boolean(this.simulation));
         this.frame = requestAnimationFrame(paint);
       } else paint(now);
     });
@@ -750,7 +750,7 @@ class MapPreview {
       if (sample) sample.cpu.overlay = performance.now()-overlayStarted;
     } catch (error) {
       console.error(error);
-      this.status("Nie udało się wyświetlić sceny 3D. Współrzędne możesz zmieniać na liście obiektów.");
+      this.status("Could not display the 3D scene. You can edit coordinates in the object list.");
     } finally {
       if (sample) telemetry.finish(sample);
     }

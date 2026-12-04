@@ -4,7 +4,7 @@ const MAP_COLORS = {
   start:"#8aeaff", exit:"#86f7ae", target:"#ffbb69", enemy:"#f78177", supply:"#a3cf9a",
   road:"#555f6a", crossing:"#b6bfc7", island:"#526b54", relief:"#9b8e63", scenery:"#ab8999", light:"#fbe693", sector:"#aeb5bf"
 };
-const MAP_SCENERY_NAMES = {crane:"Żuraw",basalt:"Formacja bazaltowa",gantry:"Suwnica",dam:"Zapora",hangar:"Hangar"};
+const MAP_SCENERY_NAMES = {crane:"Crane",basalt:"Basalt Formation",gantry:"Gantry",dam:"Dam",hangar:"Hangar"};
 
 const MAP_EDITOR_LAYERS = {
   heights:["relief"],
@@ -82,7 +82,7 @@ class MapEditor {
     this.layers = new Set(Object.keys(MAP_EDITOR_LAYERS));
     this.revision = 0;
     this.preview = new MapPreview(this);
-    get("map-template").replaceChildren(mapOption("empty","Pusta mapa"),...missions.map((mission,i) => mapOption(i,mission.name)));
+    get("map-template").replaceChildren(mapOption("empty","Blank map"),...missions.map((mission,i) => mapOption(i,mission.name)));
     get("map-template").value = "0";
     get("map-kind").replaceChildren(...Object.entries(MAP_KINDS).map(([kind,title]) => mapOption(kind,title)));
     for (const [id,action] of [
@@ -142,10 +142,10 @@ class MapEditor {
         this.map = normalizeMapOrientation(draft);
         get("map-template").value = draft.template ?? "empty";
         this.render();
-        if (this.map === draft) this.status("Przywrócono zapisany projekt.");
+        if (this.map === draft) this.status("Restored the saved draft.");
         else this.persist();
-      } else if (draft) this.status("Zapisany projekt ma nieobsługiwany format.");
-    }).catch(() => this.status("Zapis lokalny jest niedostępny. Możesz wyeksportować plik."));
+      } else if (draft) this.status("The saved draft uses an unsupported format.");
+    }).catch(() => this.status("Local storage is unavailable. You can export the map file."));
   }
 
   status(message) {
@@ -178,11 +178,11 @@ class MapEditor {
     this.setIssues([],"map-warnings");
     const status = get("map-analysis-status"), button = get("map-analyze");
     if (issues.length) {
-      status.textContent = "Uzupełnij mapę, aby sprawdzić przejazd.";
+      status.textContent = "Complete the map before checking routes.";
       return;
     }
     button.disabled = true;
-    status.textContent = "Sprawdzam przejazd…";
+    status.textContent = "Checking routes…";
     let analysis;
     const advance = () => {
       if (this.map !== map) {
@@ -207,11 +207,11 @@ class MapEditor {
         const {issues,warnings,modes} = value;
         this.setIssues(issues);
         this.setIssues(warnings,"map-warnings");
-        status.textContent = issues.length ? "Najpierw popraw punkt startowy." : modes.map(({name,targets,total,exit}) =>
-          `${name}: cele ${targets}/${total}, ewakuacja ${exit ? "osiągalna" : "bez wykrytej trasy"}`).join(" · ");
+        status.textContent = issues.length ? "Fix the spawn point first." : modes.map(({name,targets,total,exit}) =>
+          `${name}: targets ${targets}/${total}, extraction ${exit ? "reachable" : "no route found"}`).join(" · ");
       } catch (error) {
         console.error(error);
-        status.textContent = "Nie udało się przeanalizować przejazdu.";
+        status.textContent = "Could not analyze routes.";
       }
       button.disabled = false;
     };
@@ -221,11 +221,11 @@ class MapEditor {
   persist() {
     const revision = ++this.revision;
     const map = this.map;
-    this.status("Zapisuję projekt…");
+    this.status("Saving draft…");
     this.database.then(database => saveMapDraft(database,map)).then(() => {
-      if (revision === this.revision) this.status("Projekt zapisany w tej przeglądarce.");
+      if (revision === this.revision) this.status("Draft saved in this browser.");
     },() => {
-      if (revision === this.revision) this.status("Zapis lokalny jest niedostępny. Możesz wyeksportować plik.");
+      if (revision === this.revision) this.status("Local storage is unavailable. You can export the map file.");
     });
   }
 
@@ -282,7 +282,7 @@ class MapEditor {
     if (kind === "light") Object.assign(object,{height:3,tone:"neutral",strength:1.5});
     if (kind === "enemy") object.model = "scout";
     if (kind === "target") Object.assign(object,{model:map.profile,core:false});
-    if (kind === "sector") Object.assign(object,{title:"Nowy sektor",radius:35});
+    if (kind === "sector") Object.assign(object,{title:"New Sector",radius:35});
     this.setLayer(mapEditorLayer(kind),true,false);
     return this.commit({...map,objects:[...map.objects,object]},[object.id]);
   }
@@ -364,7 +364,7 @@ class MapEditor {
     const objects = this.selectedObjects;
     const remove = get("map-remove");
     remove.hidden = !objects.length;
-    remove.textContent = objects.length > 1 ? `Usuń zaznaczone obiekty (${objects.length})` : "Usuń zaznaczony obiekt";
+    remove.textContent = objects.length > 1 ? `Remove selected objects (${objects.length})` : "Remove selected object";
     const object = objects.length === 1 ? objects[0] : null;
     get("map-rotate").hidden = !object || !mapEditorCanRotate(object);
     const container = get("map-properties");
@@ -373,7 +373,7 @@ class MapEditor {
       if (objects.length > 1) {
         const summary = document.createElement("p");
         summary.className = "preview-help";
-        summary.textContent = `Zaznaczenie obejmuje ${objects.length} obiektów.`;
+        summary.textContent = `Selected ${objects.length} objects.`;
         container.append(summary);
       }
       return;
@@ -396,28 +396,28 @@ class MapEditor {
       label.append(input);
       container.append(label);
     };
-    for (const [key,label] of [["x","X (m)"],["z","Z (m)"],["width","Szerokość (m)"],["depth","Głębokość (m)"],
-      ["height","Wysokość (m)"],["radius","Promień (m)"]]) {
+    for (const [key,label] of [["x","X (m)"],["z","Z (m)"],["width","Width (m)"],["depth","Depth (m)"],
+      ["height","Height (m)"],["radius","Radius (m)"]]) {
       if (Object.hasOwn(object,key)) field(key,label,"number");
     }
     if (object.kind === "scenery") field("model","Model","text",MAP_SCENERY.map(model =>
       [model,MAP_SCENERY_NAMES[model] ?? BREAKABLES[model]?.[0] ?? model]));
-    if (object.kind === "enemy") field("model","Profil przeciwnika","text",Object.entries(ENEMY_TYPES).map(([key,{name}]) => [key,name]));
+    if (object.kind === "enemy") field("model","Enemy profile","text",Object.entries(ENEMY_TYPES).map(([key,{name}]) => [key,name]));
     if (object.kind === "target") {
-      field("model","Model celu","number",[[0,"Przekaźnik"],[1,"Generator"],[2,"Zasilanie"],[3,"Przekaźnik przemysłowy"]]);
-      field("core","Rdzeń","checkbox");
+      field("model","Target model","number",[[0,"Relay"],[1,"Generator"],[2,"Power Unit"],[3,"Industrial Relay"]]);
+      field("core","Core","checkbox");
     }
     if (object.kind === "light") {
-      field("tone","Barwa","text",Object.entries(MAP_LIGHT_TONES).map(([key,{name}]) => [key,name]));
-      field("strength","Natężenie","number");
+      field("tone","Color","text",Object.entries(MAP_LIGHT_TONES).map(([key,{name}]) => [key,name]));
+      field("strength","Intensity","number");
     }
-    if (object.kind === "sector") field("title","Nazwa sektora","text");
+    if (object.kind === "sector") field("title","Sector name","text");
   }
 
   render() {
     const {map} = this;
     if (!this.preview.definition || Boolean(this.preview.definition.city) !== Boolean(map.city)) {
-      get("map-profile").replaceChildren(...MAP_PROFILES.map((title,i) => mapOption(i,map.city && i===0 ? "Miasto · dzień" : title)));
+      get("map-profile").replaceChildren(...MAP_PROFILES.map((title,i) => mapOption(i,map.city && i===0 ? "City · Day" : title)));
     }
     for (const [field,id] of [["title","map-title"],["seed","map-seed"],["radius","map-radius"],["profile","map-profile"]]) {
       get(id).value = map[field];
@@ -461,7 +461,7 @@ class MapEditor {
     else map.lighting = {profile,exposure,...(panorama ? {panorama} : {})};
     if (map.city && panorama && panorama !== this.map.lighting?.panorama &&
         new Blob([JSON.stringify(map)+"\n"]).size > CITY_MAX_BYTES) {
-      this.status("Mapa miasta z panoramą HDR przekracza 16 MB.");
+      this.status("The city map with the HDR panorama exceeds 16 MB.");
       return false;
     }
     return this.commit(map);
@@ -471,9 +471,9 @@ class MapEditor {
     const request = {};
     this.panoramaRequest = request;
     const mapId = this.map.mapId;
-    this.status("Wczytuję panoramę HDR…");
+    this.status("Loading HDR panorama…");
     try {
-      if (file.size > HDR_MAX_BYTES) throw new Error("Plik HDR przekracza 40 MiB.");
+      if (file.size > HDR_MAX_BYTES) throw new Error("The HDR file exceeds 40 MiB.");
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (this.panoramaRequest !== request || this.map.mapId !== mapId) return;
       const panorama = packMapPanorama(importHdrEnvironment(bytes,exposure),file.name);
@@ -486,9 +486,9 @@ class MapEditor {
 
   async import(file) {
     try {
-      if (file.size > CITY_MAX_BYTES) throw new Error("Plik mapy przekracza 16 MB.");
+      if (file.size > CITY_MAX_BYTES) throw new Error("The map file exceeds 16 MB.");
       const map = readMapDefinition(await file.text());
-      if (!map.city && file.size > MAP_MAX_BYTES) throw new Error("Standardowa mapa przekracza 256 kB.");
+      if (!map.city && file.size > MAP_MAX_BYTES) throw new Error("The standard map exceeds 256 KB.");
       if (this.commit(map,[])) get("map-template").value = map.template ?? "empty";
     } catch (error) {
       this.status(error.message);

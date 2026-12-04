@@ -5,16 +5,16 @@ const COOP_SIGNAL_LIMIT = 65536;
 const COOP_PEER_MESSAGE_LIMIT = 262144;
 
 function readCoopSignal(value,type) {
-  if (value.length > COOP_SIGNAL_LIMIT) throw new Error("Tekst połączenia jest za długi.");
+  if (value.length > COOP_SIGNAL_LIMIT) throw new Error("The connection text is too long.");
   let signal;
   try { signal = JSON.parse(value); } catch { /* Report the same validation error for malformed JSON. */ }
   if (!signal || signal.type !== type || typeof signal.code !== "string" || !COOP_CODE.test(signal.code) ||
     typeof signal.token !== "string" || !/^[0-9A-F]{24}$/.test(signal.token) ||
     typeof signal.sdp !== "string" || !signal.sdp.startsWith("v=0") || typeof signal.version !== "string") {
-    throw new Error(type === "offer" ? "Wklej całe zaproszenie otrzymane od gospodarza." :
-      "Wklej całą odpowiedź otrzymaną od gracza.");
+    throw new Error(type === "offer" ? "Paste the entire invitation from the host." :
+      "Paste the entire answer from the player.");
   }
-  if (signal.version !== coopVersion()) throw new Error("Gracze mają różne wersje gry lub mapy. Odświeżcie stronę.");
+  if (signal.version !== coopVersion()) throw new Error("Players are using different game or map versions. Refresh the page.");
   return signal;
 }
 
@@ -36,12 +36,12 @@ function waitForCoopIce(connection) {
 
 class CoopPeerChannel {
   constructor(code,host) {
-    if (typeof RTCPeerConnection !== "function") throw new Error("Ta przeglądarka nie udostępnia WebRTC.");
+    if (typeof RTCPeerConnection !== "function") throw new Error("This browser does not support WebRTC.");
     this.code = code;
     this.host = host;
     this.peers = new Set();
     this.output = "";
-    this.status = host ? "" : "Przygotowuję odpowiedź…";
+    this.status = host ? "" : "Preparing answer…";
   }
 
   get waitingForHost() {
@@ -63,7 +63,7 @@ class CoopPeerChannel {
     this.peers.add(peer);
     connection.onconnectionstatechange = () => {
       if (connection.connectionState === "failed") {
-        this.drop(peer,"Nie udało się połączyć. Ta sieć może wymagać przekaźnika TURN.");
+        this.drop(peer,"Could not connect. This network may require a TURN relay.");
       }
     };
     return peer;
@@ -79,12 +79,12 @@ class CoopPeerChannel {
       if (!this.peers.has(peer)) return;
       this.everConnected = true;
       if (!this.host) this.output = "";
-      if (!this.pending || this.pending === peer) this.changed("Połączenie WebRTC nawiązane.");
+      if (!this.pending || this.pending === peer) this.changed("WebRTC connected.");
       this.onconnect?.();
     };
     channel.onmessage = ({data}) => this.receive(peer,data);
     channel.onclose = () => {
-      if (this.peers.has(peer)) this.drop(peer,"Połączenie z graczem zostało zamknięte.");
+      if (this.peers.has(peer)) this.drop(peer,"The connection to the player closed.");
     };
   }
 
@@ -105,13 +105,13 @@ class CoopPeerChannel {
     const peer = this.createPeer(coopCode(12));
     this.pending = peer;
     this.output = "";
-    this.changed("Przygotowuję zaproszenie…");
+    this.changed("Preparing invitation…");
     try {
       this.attach(peer,peer.connection.createDataChannel("iron-surge"));
       await peer.connection.setLocalDescription(await peer.connection.createOffer());
-      await this.share(peer,"offer","Wyślij zaproszenie znajomemu, a potem wklej jego odpowiedź.");
+      await this.share(peer,"offer","Send the invitation to your friend, then paste their answer.");
     } catch (error) {
-      this.drop(peer,error.message || "Nie udało się przygotować zaproszenia.");
+      this.drop(peer,error.message || "Could not prepare the invitation.");
     }
   }
 
@@ -121,9 +121,9 @@ class CoopPeerChannel {
     try {
       await peer.connection.setRemoteDescription({type:"offer",sdp:signal.sdp});
       await peer.connection.setLocalDescription(await peer.connection.createAnswer());
-      await this.share(peer,"answer","Skopiuj odpowiedź i odeślij ją gospodarzowi.");
+      await this.share(peer,"answer","Copy the answer and send it back to the host.");
     } catch (error) {
-      this.drop(peer,error.message || "Nie udało się przygotować odpowiedzi.");
+      this.drop(peer,error.message || "Could not prepare the answer.");
     }
   }
 
@@ -131,7 +131,7 @@ class CoopPeerChannel {
     await waitForCoopIce(peer.connection);
     if (!this.peers.has(peer)) return;
     const {sdp} = peer.connection.localDescription;
-    if (!sdp.includes("a=candidate:")) throw new Error("Przeglądarka nie znalazła adresów połączenia. Spróbuj ponownie.");
+    if (!sdp.includes("a=candidate:")) throw new Error("The browser found no connection addresses. Try again.");
     this.output = JSON.stringify({type,version:coopVersion(),code:this.code,token:peer.token,sdp});
     this.changed(status);
   }
@@ -139,7 +139,7 @@ class CoopPeerChannel {
   async accept(signal) {
     const peer = this.pending;
     if (!peer || peer.accepting || !this.output || signal.code !== this.code || signal.token !== peer.token) {
-      throw new Error("Ta odpowiedź nie pasuje do bieżącego zaproszenia.");
+      throw new Error("This answer does not match the current invitation.");
     }
     peer.accepting = true;
     try {
@@ -147,7 +147,7 @@ class CoopPeerChannel {
       if (this.pending !== peer) return;
       this.pending = null;
       this.output = "";
-      this.changed(peer.channel.readyState === "open" ? "Połączenie WebRTC nawiązane." : "Nawiązuję połączenie z graczem…");
+      this.changed(peer.channel.readyState === "open" ? "WebRTC connected." : "Connecting to the player…");
     } finally {
       peer.accepting = false;
     }
@@ -167,7 +167,7 @@ class CoopPeerChannel {
   }
 
   cancel() {
-    if (this.pending) this.drop(this.pending,"Zaproszenie anulowane.");
+    if (this.pending) this.drop(this.pending,"Invitation canceled.");
   }
 
   postMessage(message) {
@@ -179,7 +179,7 @@ class CoopPeerChannel {
       try {
         channel.send(payload);
       } catch {
-        this.drop(peer,"Utracono połączenie WebRTC.");
+        this.drop(peer,"The WebRTC connection was lost.");
       }
     }
   }
@@ -204,7 +204,7 @@ function renderCoopPeer(room) {
   get("coop-peer-new").disabled = link.peers.size >= 3 || room.members.length >= 4;
   get("coop-peer-cancel").hidden = !inviting || !link.pending;
   get("coop-peer-share").hidden = !link.output;
-  get("coop-peer-label").textContent = room.host ? "Zaproszenie dla gracza" : "Odpowiedź dla gospodarza";
+  get("coop-peer-label").textContent = room.host ? "Invitation for player" : "Answer for host";
   if (get("coop-peer-output").value !== link.output) get("coop-peer-output").value = link.output;
   get("coop-peer-accept").hidden = !inviting || !link.pending || !link.output;
   get("coop-peer-status").textContent = link.status;
@@ -212,7 +212,7 @@ function renderCoopPeer(room) {
 
 function runCoopPeer(action) {
   Promise.resolve().then(action).catch(error => {
-    get("coop-peer-status").textContent = error.message || "Nie udało się przygotować połączenia.";
+    get("coop-peer-status").textContent = error.message || "Could not prepare the connection.";
   });
 }
 
@@ -246,8 +246,8 @@ get("coop-peer-copy").addEventListener("click",async () => {
   field.select();
   try {
     await navigator.clipboard.writeText(field.value);
-    get("coop-peer-status").textContent = "Skopiowano tekst połączenia.";
+    get("coop-peer-status").textContent = "Connection text copied.";
   } catch {
-    get("coop-peer-status").textContent = "Tekst jest zaznaczony. Skopiuj go skrótem klawiaturowym.";
+    get("coop-peer-status").textContent = "The text is selected. Use your keyboard shortcut to copy it.";
   }
 });

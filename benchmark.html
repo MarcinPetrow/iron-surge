@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="pl">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Iron Surge — benchmark renderera</title>
+  <title>Iron Surge — Rendering Benchmark</title>
   <style>
     :root { color-scheme: dark; font-family: system-ui, sans-serif; }
     body { margin: 0; background: #101419; color: #e8ebee; }
@@ -17,67 +17,67 @@
     #benchmark-status { margin: 0; }
     canvas { display: block; width: min(100%, 1600px); height: auto; margin: auto; background: #05070a; }
   </style>
-  <script defer src="performance.js?v=8c11f70630e1"></script>
-  <script defer src="world.js?v=40a9a03a3d00"></script>
+  <script defer src="performance.js?v=ea7fea85c838"></script>
+  <script defer src="world.js?v=6e27ad288174"></script>
   <script defer src="spatial.js?v=983a7e892e74"></script>
-  <script defer src="maps.js?v=2ad45d557428"></script>
+  <script defer src="maps.js?v=23cebd341bd5"></script>
   <script defer src="particles.js?v=eb58f869b4f2"></script>
-  <script defer src="render.js?v=f0ad979d330c"></script>
-  <script defer src="combat.js?v=6e132bf99b42"></script>
-  <script defer src="vehicle-model.js?v=9549e3c677e7"></script>
+  <script defer src="render.js?v=ed0cbd199600"></script>
+  <script defer src="combat.js?v=381904a11c71"></script>
+  <script defer src="vehicle-model.js?v=15138d39156a"></script>
   <script defer src="wrecks.js?v=d324ab2bef55"></script>
   <script defer src="city-earcut.js?v=0166384a7bc3"></script>
-  <script defer src="city-map.js?v=b2567d090b1e"></script>
-  <script defer src="map-definition.js?v=8743f3a6ad6c"></script>
-  <script defer src="simulation.js?v=5d1c91926eb4"></script>
-  <script defer src="benchmark-workload.js?v=6f41eccfcef4"></script>
-  <script defer src="hdr-environment.js?v=3cf2c70807fb"></script>
-  <script defer src="browser-benchmark.js?v=cf47f7d0da2f"></script>
+  <script defer src="city-map.js?v=74220503fd2b"></script>
+  <script defer src="map-definition.js?v=8cfaaefe4f54"></script>
+  <script defer src="simulation.js?v=b477e7a7f272"></script>
+  <script defer src="benchmark-workload.js?v=5f855be5c86f"></script>
+  <script defer src="hdr-environment.js?v=65817199764a"></script>
+  <script defer src="browser-benchmark.js?v=9a3ff74449df"></script>
 </head>
 <body>
   <header>
-    <h1>Benchmark renderera</h1>
-    <button id="benchmark-start" type="button">Rozpocznij pomiar</button>
-    <button id="benchmark-download" type="button" disabled>Pobierz JSON</button>
-    <a href="benchmark.html?case=VIS-REF">Scena referencyjna</a>
+    <h1>Rendering Benchmark</h1>
+    <button id="benchmark-start" type="button">Start benchmark</button>
+    <button id="benchmark-download" type="button" disabled>Download JSON</button>
+    <a href="benchmark.html?case=VIS-REF">Reference scene</a>
     <div id="reference-controls" hidden>
-      <label>Kamera
+      <label>Camera
         <select id="reference-camera">
-          <option value="wide">Szeroki plan</option>
-          <option value="gameplay">Rozgrywka</option>
-          <option value="vehicle">Pojazd</option>
-          <option value="forest">Las</option>
-          <option value="industrial">Obiekt przemysłowy</option>
-          <option value="night">Ujęcie nocne</option>
-          <option value="combat">Walka</option>
+          <option value="wide">Wide view</option>
+          <option value="gameplay">Gameplay</option>
+          <option value="vehicle">Vehicle</option>
+          <option value="forest">Forest</option>
+          <option value="industrial">Industrial site</option>
+          <option value="night">Night view</option>
+          <option value="combat">Combat</option>
         </select>
       </label>
-      <label>Warunki
+      <label>Conditions
         <select id="reference-environment">
-          <option value="clear">Dzień</option>
-          <option value="overcast">Zachmurzenie</option>
-          <option value="sunset">Zachód słońca</option>
-          <option value="night">Noc</option>
-          <option value="fog">Mgła</option>
-          <option value="rain">Deszcz</option>
+          <option value="clear">Day</option>
+          <option value="overcast">Overcast</option>
+          <option value="sunset">Sunset</option>
+          <option value="night">Night</option>
+          <option value="fog">Fog</option>
+          <option value="rain">Rain</option>
         </select>
       </label>
-      <label>Ekspozycja (EV)<input id="reference-exposure" type="number" min="-1.5" max="1.5" step="any"></label>
-      <label>Pojazd
+      <label>Exposure (EV)<input id="reference-exposure" type="number" min="-1.5" max="1.5" step="any"></label>
+      <label>Vehicle
         <select id="reference-vehicle">
-          <option value="tracked">Gąsienice</option>
-          <option value="hover">Poduszkowiec</option>
+          <option value="tracked">Tracks</option>
+          <option value="hover">Hovercraft</option>
         </select>
       </label>
-      <label><input id="reference-shadow-sweep" type="checkbox"> Próba cieni w ruchu</label>
-      <label><input id="reference-point-light" type="checkbox"> Światło punktowe</label>
-      <label>Panorama HDR (.hdr)<input id="reference-hdr-file" type="file" accept=".hdr,image/vnd.radiance"></label>
-      <label>Korekta panoramy (EV)<input id="reference-hdr-exposure" type="number" min="-8" max="8" step="any" value="0" disabled></label>
-      <button id="reference-png" type="button" disabled>Pobierz PNG</button>
-      <button id="reference-map" type="button">Pobierz mapę do edytora</button>
+      <label><input id="reference-shadow-sweep" type="checkbox"> Shadow motion test</label>
+      <label><input id="reference-point-light" type="checkbox"> Point light</label>
+      <label>HDR panorama (.hdr)<input id="reference-hdr-file" type="file" accept=".hdr,image/vnd.radiance"></label>
+      <label>Panorama exposure (EV)<input id="reference-hdr-exposure" type="number" min="-8" max="8" step="any" value="0" disabled></label>
+      <button id="reference-png" type="button" disabled>Download PNG</button>
+      <button id="reference-map" type="button">Download editor map</button>
     </div>
     <p id="benchmark-status" role="status"></p>
   </header>
-  <canvas id="benchmark-scene" aria-label="Scena pomiarowa Iron Surge"></canvas>
+  <canvas id="benchmark-scene" aria-label="Iron Surge benchmark scene"></canvas>
 </body>
 </html>

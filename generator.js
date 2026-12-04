@@ -8,7 +8,7 @@ class VehicleGenerator extends ModelPreview {
     this.tracks = get("generator-tracks");
     this.equipment = get("generator-equipment");
     this.result = get("generator-result");
-    this.profile.replaceChildren(...[["auto","Według seeda"],["classic","IS-09 · klasyczna"],
+    this.profile.replaceChildren(...[["auto","From seed"],["classic","IS-09 · Classic"],
       ...Object.entries(vehicleProfiles).map(([id,{name}]) => [id,name])].map(([value,name]) => {
       const option = document.createElement("option");
       option.value = value;
@@ -31,7 +31,7 @@ class VehicleGenerator extends ModelPreview {
   generate() {
     const spec = vehicleSpec(this.seed.value,this.tracks.value,this.equipment.value,this.profile.value || "auto");
     if (!spec) {
-      this.showStatus("Wpisz seed od 1 do 80 znaków lub wylosuj nowy.");
+      this.showStatus("Enter a seed between 1 and 80 characters or generate a new one.");
       return;
     }
     try {
@@ -39,10 +39,10 @@ class VehicleGenerator extends ModelPreview {
       const name = spec.concept?.name ?? spec.loadout.name;
       this.setAsset(asset,`${name} · ${spec.seed}`,!this.asset);
       this.seed.value = spec.seed;
-      this.result.textContent = `${name} · ${spec.seed} · ${spec.loadout.equipment} · ${spec.tandem ? "4 gąsienice" : "2 gąsienice"}`;
+      this.result.textContent = `${name} · ${spec.seed} · ${spec.loadout.equipment} · ${spec.tandem ? "4 tracks" : "2 tracks"}`;
     } catch (error) {
       console.error(error);
-      this.showStatus("Nie udało się wyświetlić pojazdu.");
+      this.showStatus("Could not display the vehicle.");
     }
   }
 }

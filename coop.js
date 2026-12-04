@@ -108,8 +108,8 @@ class LocalCoopRoom {
       if (this.phase === "playing") this.handlers.advance();
     } else if (this.channel.waitingForHost) return;
     else if (performance.now()-this.lastHost > (this.phase === "loading" ? COOP_LOAD_TIMEOUT : COOP_TIMEOUT)) {
-      this.close(this.hostId ? "Utracono połączenie z gospodarzem." :
-        "Nie znaleziono pokoju. Sprawdź kod i otwórz obie karty pod tym samym lokalnym adresem.");
+      this.close(this.hostId ? "The connection to the host was lost." :
+        "Room not found. Check the code and open both tabs at the same local address.");
     } else if (this.phase === "connecting") this.send("join",{version:this.version});
     else this.send("heartbeat");
   }
@@ -141,7 +141,7 @@ class LocalCoopRoom {
       if (this.handlers.prepare(this)) {
         this.lastHost = performance.now();
         this.send("loaded");
-      } else this.close("Nie udało się przygotować mapy.");
+      } else this.close("Could not prepare the map.");
     } else if (type === "start" && this.phase === "loading") {
       this.phase = "playing";
       this.handlers.start();
@@ -153,9 +153,9 @@ class LocalCoopRoom {
     let member = this.members.find(entry => entry.id === from);
     const now = performance.now();
     if (type === "join") {
-      const reason = version !== this.version ? "Wersja gry lub mapy różni się od wersji gospodarza." :
-        this.phase !== "lobby" ? "Ten pokój rozpoczął już misję." :
-        !member && this.members.length >= 4 ? "Pokój jest pełny." : "";
+      const reason = version !== this.version ? "Your game or map version differs from the host’s." :
+        this.phase !== "lobby" ? "This room has already started a mission." :
+        !member && this.members.length >= 4 ? "The room is full." : "";
       if (reason) {
         this.send("reject",{to:from,reason});
         return;
@@ -197,7 +197,7 @@ class LocalCoopRoom {
     if (this.handlers.prepare(this)) {
       this.members[0].loaded = true;
       this.launchIfLoaded();
-    } else this.close("Nie udało się przygotować mapy.");
+    } else this.close("Could not prepare the map.");
   }
 
   launchIfLoaded() {
@@ -209,7 +209,7 @@ class LocalCoopRoom {
 
   removeMember(slot) {
     if (this.phase === "loading") {
-      this.close("Gracz opuścił pokój podczas ładowania misji.");
+      this.close("A player left the room while the mission was loading.");
     } else if (this.phase === "lobby") {
       this.members.splice(slot,1);
       this.publish();
@@ -232,7 +232,7 @@ class LocalCoopRoom {
     if (this.phase === "closed") return;
     this.phase = "closed";
     clearInterval(this.heartbeat);
-    if (this.host) this.send("closed",{reason:reason || "Gospodarz zamknął pokój."});
+    if (this.host) this.send("closed",{reason:reason || "The host closed the room."});
     else this.send("leave");
     this.channel.close();
     this.handlers.close(reason);
@@ -334,19 +334,19 @@ function renderCoopLobby(reason = "") {
   get("coop-room-code").textContent = room.code;
   get("coop-roster").replaceChildren(...room.members.map(({id,ready},index) => {
     const item = document.createElement("li");
-    const role = index === 0 ? "Gospodarz" : `Gracz ${index+1}`;
-    item.textContent = `${role}${id === room.id ? " (Ty)" : ""} · ${ready ? "Gotowy" : "Czeka"}`;
+    const role = index === 0 ? "Host" : `Player ${index+1}`;
+    item.textContent = `${role}${id === room.id ? " (You)" : ""} · ${ready ? "Ready" : "Waiting"}`;
     return item;
   }));
   get("coop-ready").disabled = room.phase !== "lobby";
-  get("coop-ready").textContent = member?.ready ? "Cofnij gotowość" : "Gotowy";
+  get("coop-ready").textContent = member?.ready ? "Not Ready" : "Ready";
   get("coop-invite").hidden = !room.host || room.peerToPeer || room.phase !== "lobby";
   get("coop-invite").disabled = room.members.length >= 4;
   get("coop-start").hidden = !room.host;
   get("coop-start").disabled = !room.canStart;
-  get("coop-status").textContent = room.phase === "connecting" && !room.peerToPeer ? "Łączenie z pokojem…" :
-    room.phase === "loading" ? "Ładowanie mapy w kartach graczy…" :
-    room.members.length < 2 && !room.peerToPeer ? "Przekaż kod drugiemu graczowi." : "";
+  get("coop-status").textContent = room.phase === "connecting" && !room.peerToPeer ? "Joining room…" :
+    room.phase === "loading" ? "Loading the map in each player’s tab…" :
+    room.members.length < 2 && !room.peerToPeer ? "Share the code with another player." : "";
 }
 
 function openCoopRoom(code,host,channel = null) {
@@ -373,9 +373,9 @@ function openCoopRoom(code,host,channel = null) {
     return true;
   } catch (error) {
     console.error(error);
-    renderCoopLobby(channel ? "Nie udało się otworzyć połączenia WebRTC." : location.protocol === "file:" ?
-      "Dołącz przez kartę otwartą przez gospodarza lub uruchom obie karty pod tym samym lokalnym adresem HTTP." :
-      "Przeglądarka nie udostępnia połączeń między kartami.");
+    renderCoopLobby(channel ? "Could not establish a WebRTC connection." : location.protocol === "file:" ?
+      "Join through a tab opened by the host or load both tabs from the same local HTTP address." :
+      "This browser does not support communication between tabs.");
   }
 }
 
@@ -404,12 +404,12 @@ get("coop-join").addEventListener("submit",event => {
   event.preventDefault();
   const code = get("coop-code").value.trim().toUpperCase();
   if (COOP_CODE.test(code)) openCoopRoom(code,false);
-  else renderCoopLobby("Wpisz 8 znaków kodu pokoju.");
+  else renderCoopLobby("Enter the 8-character room code.");
 });
 get("coop-invite").addEventListener("click",() => {
   if (coopRoom?.host && !coopRoom.channel.invite()) {
     renderCoopLobby();
-    get("coop-status").textContent = "Przeglądarka zablokowała otwarcie karty. Zezwól na otwieranie okien lub użyj kodu pokoju.";
+    get("coop-status").textContent = "The browser blocked the new tab. Allow pop-ups or use the room code.";
   }
 });
 get("coop-ready").addEventListener("click",() => coopRoom?.setReady(!coopRoom.members[coopRoom.slot]?.ready));

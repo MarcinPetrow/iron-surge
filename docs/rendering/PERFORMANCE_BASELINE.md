@@ -60,7 +60,7 @@ Performance thresholds and default-quality budgets stay provisional until browse
 
 The Phase 02 scene is a Southern Floodgates study with an authored area of roughly 100 × 100 m. The outer map uses the standard campaign extent so the background ridge sits beyond the reference views. The scene uses a fixed seed, the existing tracked or hover player and enemy, a water channel, a crossing with road access from both sides, a hangar, a floodgate on a service platform, and seeded vegetation. The combat camera stages a seeded muzzle and impact effect. The animation clock stays at tick 60 while capture and performance sampling run. [Fixture source](../../benchmark-workload.js)
 
-Open the **Scena referencyjna** link on the benchmark page or use `benchmark.html?case=VIS-REF&camera=vehicle&environment=rain&vehicle=hover&size=1920x1080`. Choose a camera, environment and vehicle mode, start the run, then download PNG and telemetry JSON. The PNG filename identifies the camera, environment and vehicle mode. JSON also includes the animation tick, resolution, flags, device and timings. **Pobierz mapę do edytora** exports the underlying map for the existing import flow. Camera, player mode, capture effects and lighting overrides live in the benchmark. [Benchmark page](../../benchmark.html) · [Editor guide](../edytor-map.md)
+Open the **Reference scene** link on the benchmark page or use `benchmark.html?case=VIS-REF&camera=vehicle&environment=rain&vehicle=hover&size=1920x1080`. Choose a camera, environment and vehicle mode, start the run, then download PNG and telemetry JSON. The PNG filename identifies the camera, environment and vehicle mode. JSON also includes the animation tick, resolution, flags, device and timings. **Download editor map** exports the underlying map for the existing import flow. Camera, player mode, capture effects and lighting overrides live in the benchmark. [Benchmark page](../../benchmark.html) · [Editor guide](../edytor-map.md)
 
 | Camera ID | View |
 |---|---|
@@ -84,7 +84,7 @@ The initial reference ran all seven cameras. For the environment comparison, the
 
 ## Rendering quality presets
 
-The **Grafika** panel in the launcher and the in-game menu shares one set of preset and custom controls. In a mission, open **Pauza → Grafika**. In co-op, open **Mecz → Grafika**. Each WebGL change redraws the current scene and saves the selection without reloading the mission or advancing the local simulation for that redraw. Game, gallery, generator and editor WebGL views use the same resolved values. Canvas 2D keeps its fallback renderer. The settings are separate from map schema and simulation. The renderer reuses unchanged resources and disposes displaced targets when switching settings. Shadow and post shader programs are retained within the context. [Launcher](../../index.html) · [Renderer](../../render.js)
+The **Graphics** panel in the launcher and the in-game menu shares one set of preset and custom controls. In a mission, open **Pause → Graphics**. In co-op, open **Match → Graphics**. Each WebGL change redraws the current scene and saves the selection without reloading the mission or advancing the local simulation for that redraw. Game, gallery, generator and editor WebGL views use the same resolved values. Canvas 2D keeps its fallback renderer. The settings are separate from map schema and simulation. The renderer reuses unchanged resources and disposes displaced targets when switching settings. Shadow and post shader programs are retained within the context. [Launcher](../../index.html) · [Renderer](../../render.js)
 
 | Preset | Scene scale | Shadow target relative to High | Reflection scale | Bloom and composite | Texture filtering | Forest range | Grass density |
 |---|---:|---:|---:|---|---|---:|---:|
@@ -133,7 +133,7 @@ High produced the same upload digest and submission counts. The High vehicle vie
 
 ### Post-process edge smoothing
 
-The Custom profile can toggle **Wygładzanie krawędzi** independently of bloom. A spatial shader estimates local contrast and samples along the edge in the existing scene composite. It applies to the rendered scene before grading and grain, and leaves the DOM HUD outside the filtered image. The named profiles keep it off while Phase 06 collects a visual and hardware comparison. Browser context antialiasing keeps its existing behavior.
+The Custom profile can toggle **Anti-aliasing** independently of bloom. A spatial shader estimates local contrast and samples along the edge in the existing scene composite. It applies to the rendered scene before grading and grain, and leaves the DOM HUD outside the filtered image. The named profiles keep it off while Phase 06 collects a visual and hardware comparison. Browser context antialiasing keeps its existing behavior.
 
 Use `?case=VIS-REF&camera=vehicle&quality=custom&antiAliasing=1` for the combined mode. Add `&postProcessing=0` for AA alone. With bloom, smoothing adds texture samples in the existing composite and uses the same render targets. AA alone uses one scene color-and-depth target and one composite draw. Switching modes at the same size can retain the scene target and release the two bloom targets. Switching both off returns directly to the default framebuffer.
 
@@ -278,7 +278,7 @@ The runtime fingerprint was `919e178f21d0e9fedbd0cf5912c548b0ad566235a06dea31847
 
 ## Directional shadow comparison
 
-In VIS-REF, enable **Próba cieni w ruchu** or add `sweep=1`. The camera moves sideways by up to 2.4 m with a 120-frame period. Camera height, orientation, terrain seed, vehicle pose and lighting stay fixed. The PNG captures the final frame. Match the warm-up and sample count when comparing images. Use the sunset vehicle view for grazing angles near the vehicle and the industrial view for longer shadows. The campaign BEN-016 sweep remains the control for changing caster visibility throughout a full orbit.
+In VIS-REF, enable **Shadow motion test** or add `sweep=1`. The camera moves sideways by up to 2.4 m with a 120-frame period. Camera height, orientation, terrain seed, vehicle pose and lighting stay fixed. The PNG captures the final frame. Match the warm-up and sample count when comparing images. Use the sunset vehicle view for grazing angles near the vehicle and the industrial view for longer shadows. The campaign BEN-016 sweep remains the control for changing caster visibility throughout a full orbit.
 
 ```bash
 IRON_NATIVE_CONTEXT=1 IRON_CAPTURE=1 IRON_RENDER_QUALITY=custom IRON_SHADOW_SCALE=0.5 \
@@ -313,7 +313,7 @@ The runtime fingerprint was `cd4bc69ce452a5d4156361024b5756eafcc5c6ceb35f6d22dd1
 
 ## Hemispheric environment lighting
 
-Open **Grafika → Własna → Oświetlenie hemisferyczne** in the launcher or in the pause menu. The setting persists and also applies to the editor and model preview. A browser comparison can use the same scene twice with `?case=VIS-REF&camera=vehicle&environment=night&quality=custom&environmentLighting=0` and `environmentLighting=1`. The report records both the requested quality flag and whether the shader linked successfully.
+Open **Graphics → Custom → Hemispheric lighting** in the launcher or in the pause menu. The setting persists and also applies to the editor and model preview. A browser comparison can use the same scene twice with `?case=VIS-REF&camera=vehicle&environment=night&quality=custom&environmentLighting=0` and `environmentLighting=1`. The report records both the requested quality flag and whether the shader linked successfully.
 
 The shader derives sky and ground fill from the active sky, fog, ambient and terrain palette. Surface orientation controls the diffuse contribution. On plated materials the reflected direction and material roughness govern the environmental highlight. Direct, fixture, headlamp and planar reflection lighting use their existing paths. WebGL compiles the optional program on first use and reuses it on subsequent toggles. If it cannot link or compile the variant, it uses the standard scene program. The named presets use the standard shader.
 
@@ -335,7 +335,7 @@ The runtime fingerprint was `1653ba936860b25561e190938a121d60982567ff8e82d9f206f
 
 ## HDR scene buffer
 
-Use **Grafika → Własna → Bufor HDR i tone mapping** in the launcher or during a mission. VIS-REF accepts `quality=custom&hdrScene=1` and records the actual target as `sceneColorFormat` in the capture. In WebGL 1 this path uses a filterable, renderable `RGBA16F` scene texture and verifies framebuffer completeness. A context without the required support uses the existing RGBA8 scene or renders directly to the canvas when bloom and AA are disabled. Once a target format and size have been selected, they are reused until the settings or resolution change. [Khronos half-float render targets](https://registry.khronos.org/webgl/extensions/EXT_color_buffer_half_float/) · [Khronos half-float texture filtering](https://registry.khronos.org/webgl/extensions/OES_texture_half_float_linear/)
+Use **Graphics → Custom → HDR buffer and tone mapping** in the launcher or during a mission. VIS-REF accepts `quality=custom&hdrScene=1` and records the actual target as `sceneColorFormat` in the capture. In WebGL 1 this path uses a filterable, renderable `RGBA16F` scene texture and verifies framebuffer completeness. A context without the required support uses the existing RGBA8 scene or renders directly to the canvas when bloom and AA are disabled. Once a target format and size have been selected, they are reused until the settings or resolution change. [Khronos half-float render targets](https://registry.khronos.org/webgl/extensions/EXT_color_buffer_half_float/) · [Khronos half-float texture filtering](https://registry.khronos.org/webgl/extensions/OES_texture_half_float_linear/)
 
 The final composite compresses highlights above a peak channel value of 0.75 while preserving channel ratios. The scene buffer retains the result of map exposure before that composite. With bloom active, the existing post-processing pass performs tone mapping. With bloom and AA disabled, HDR uses one composite draw. Reflections, bloom intermediates and the final canvas retain their RGBA8 path. This trial extends the scene buffer's range. Linear-light material conventions and HDR environment assets are separate work.
 
@@ -353,7 +353,7 @@ The runtime fingerprint was `10e06fe37186674622d380e58c6b7e37c5211824af24150fd80
 
 ## HDR environment maps for armor
 
-Open **Grafika → Własna → Odbicia pancerza z mapy HDR**. In the benchmark use `?case=VIS-REF&camera=vehicle&environment=sunset&quality=custom&environmentLighting=1&environmentMap=1`. Toggle `environmentMap` to compare with the analytical highlight at the same camera pose and diffuse lighting. The capture records `environmentMapActive`. The HDR scene buffer is a separate setting.
+Open **Graphics → Custom → HDR environment reflections on armor**. In the benchmark use `?case=VIS-REF&camera=vehicle&environment=sunset&quality=custom&environmentLighting=1&environmentMap=1`. Toggle `environmentMap` to compare with the analytical highlight at the same camera pose and diffuse lighting. The capture records `environmentMapActive`. The HDR scene buffer is a separate setting.
 
 Two procedural cubemaps of 32 × 32 texels per face represent the active environment. They encode RGB values from 0 to 4 in RGBA8 textures. The sharp map uses the palette and the sun direction. The rough map averages samples around each texel's direction. The plated armor shader blends the maps according to surface roughness. The maps are regenerated when the palette changes and disposed when the option is disabled. Local lights, diffuse hemispheric shading and planar reflections use the existing paths.
 
@@ -369,7 +369,7 @@ The runtime fingerprint was `8f179df56f13e7b89405602181051605247b2ef324610aa81d8
 
 ## Radiance HDR panorama import
 
-In `benchmark.html?case=VIS-REF&camera=vehicle&environment=sunset`, choose a local **Panorama HDR (.hdr)** before starting the capture. **Korekta panoramy (EV)** changes the reflected source intensity from −8 to +8 EV independently of map exposure. A selected file enables the environment map in the capture. The JSON includes its name, dimensions, gain and SHA-256 when Web Crypto is available. The source file stays local. A map exported after the capture includes the baked cubemaps.
+In `benchmark.html?case=VIS-REF&camera=vehicle&environment=sunset`, choose a local **HDR panorama (.hdr)** before starting the capture. **Panorama exposure (EV)** changes the reflected source intensity from −8 to +8 EV independently of map exposure. A selected file enables the environment map in the capture. The JSON includes its name, dimensions, gain and SHA-256 when Web Crypto is available. The source file stays local. A map exported after the capture includes the baked cubemaps.
 
 The decoder accepts Radiance RGBE panoramas with a 2:1 aspect ratio, standard `-Y +X` scan order, dimensions up to 4096 × 2048 and a 40 MiB file limit. It supports component RLE, flat pixels and legacy repeated pixels. The importer reprojects into the same sharp and rough cubemaps used by the procedural source. It stores their radiance on a logarithmic scale up to 4095 and reduces the source to 32 × 32 texels per face. The imported asset drives plated armor reflections. The visible sky and direct lights still use the chosen map palette. [Radiance format](https://radsite.lbl.gov/radiance/refer/Notes/picture_format.html)
 

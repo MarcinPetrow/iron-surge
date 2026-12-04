@@ -136,7 +136,7 @@ async function matchTest() {
 
   const mismatch = makeTab({sha256:"0".repeat(64)});
   mismatch.join(code);
-  await until(() => /Wersja/.test(mismatch.element("coop-status").textContent),"Mismatched map rejected");
+  await until(() => /version differs/.test(mismatch.element("coop-status").textContent),"Mismatched map rejected");
 
   for (const [index,tab] of [guest,third,fourth].entries()) {
     tab.join(code.toLowerCase());
@@ -145,7 +145,7 @@ async function matchTest() {
   }
   const fifth = makeTab();
   fifth.join(code);
-  await until(() => /pełny/.test(fifth.element("coop-status").textContent),"Fifth player rejected");
+  await until(() => /room is full/.test(fifth.element("coop-status").textContent),"Fifth player rejected");
 
   for (const tab of [host,guest,third,fourth]) tab.click("coop-ready");
   await until(() => host.run("coopRoom.canStart"),"Start enabled after everyone is ready");
@@ -243,7 +243,7 @@ async function matchTest() {
   assert.equal(host.run("session.result"),null);
   assert.equal(guest.run("cameraPlayer().id"),0);
   guest.run(`frame(${now})`);
-  assert.equal(guest.element("mode").textContent,"OBSERWATOR");
+  assert.equal(guest.element("mode").textContent,"SPECTATING");
 
   third.close();
   await until(() => host.run("session.players[2].hp === 0"),"Departing player was eliminated");
@@ -256,7 +256,7 @@ async function matchTest() {
   host.run(`advanceCoop(${now})`);
   await until(() => guest.run('session.result === "success"'),"Shared extraction result replicated");
   guest.run(`frame(${now})`);
-  assert.equal(guest.element("dialog-title").textContent,"Udana ewakuacja");
+  assert.equal(guest.element("dialog-title").textContent,"Extraction successful");
 
   host.close();
   await until(() => guest.run("!coopRoom") && fourth.run("!coopRoom"),"Host closure returned guests to the menu");
@@ -389,7 +389,7 @@ async function peerMatchTest() {
     if (index === 0) {
       host.element("coop-peer-answer").value = JSON.stringify({...JSON.parse(answer),token:JSON.parse(cancelled).token});
       host.element("coop-peer-accept").listeners.submit({preventDefault(){}});
-      await until(() => /nie pasuje/.test(host.element("coop-peer-status").textContent),"Unrelated answer rejected");
+      await until(() => /does not match/.test(host.element("coop-peer-status").textContent),"Unrelated answer rejected");
       assert.equal(host.run("coopRoom.members.length"),1);
     }
     host.element("coop-peer-answer").value = answer;
@@ -477,10 +477,10 @@ async function editorTest() {
     };
   `);
   tab.flushFrame();
-  assert.match(tab.element("map-preview-status").textContent,/Przygotowuję/);
+  assert.match(tab.element("map-preview-status").textContent,/Preparing terrain/);
   tab.flushFrame();
   assert.equal(tab.element("map-preview-status").hidden,true);
-  assert.equal(tab.run("preview.simulation.mission.name"),"Nowa mapa");
+  assert.equal(tab.run("preview.simulation.mission.name"),"New Map");
   const surfaceBeforeLighting = tab.run("preview.renderer.surface");
   tab.element("map-lighting").value = "night";
   tab.element("map-lighting").listeners.change();
@@ -634,7 +634,7 @@ async function editorTest() {
   const changed = tab.run('JSON.stringify({...mapEditor.map,title:"Próba zapisu",lighting:{profile:"sunset",exposure:-.5}})');
   tab.element("map-file").listeners.change({target:{files:[{size:changed.length,text:async () => changed}]}});
   await until(() => tab.run('mapEditor.map.title === "Próba zapisu"'),"Imported a map file");
-  await until(() => /Projekt zapisany/.test(tab.element("map-status").textContent),"Draft saved");
+  await until(() => /Draft saved/.test(tab.element("map-status").textContent),"Draft saved");
   const restored = makeTab({indexedDB});
   restored.click("editor-tab");
   await until(() => restored.run('mapEditor.map.title === "Próba zapisu"'),"Draft restored in a fresh page");
@@ -647,7 +647,7 @@ async function editorTest() {
   assert.equal(tab.run("session.mission.name"),"Próba zapisu");
   assert.equal(tab.run("renderer.mission.sunlight"),tab.run("MAP_LIGHTING_PRESETS.sunset.sunlight"));
   assert.equal(tab.run("renderer.mission.exposure"),-.5);
-  assert.equal(tab.element("menu").textContent,"WRÓĆ DO EDYTORA");
+  assert.equal(tab.element("menu").textContent,"BACK TO EDITOR");
   tab.run("endMission(true)");
   assert.equal(tab.run("completed.size"),0);
   tab.click("dialog-action");
@@ -664,13 +664,13 @@ async function editorTest() {
   `);
   tab.click("map-test");
   assert.equal(tab.run("state"),"menu");
-  assert.match(tab.element("map-issues").children[0].children[0].textContent,/w przeszkodzie/);
+  assert.match(tab.element("map-issues").children[0].children[0].textContent,/inside an obstacle/);
 
   tab.element("map-template").value = "1";
   tab.click("map-new");
   tab.flushFrame();
   tab.flushFrame();
-  assert.equal(tab.run("mapEditor.preview.simulation.mission.name"),"Strefa zalewu");
+  assert.equal(tab.run("mapEditor.preview.simulation.mission.name"),"Flood Zone");
   assert.equal(tab.element("map-preview-status").hidden,true);
   const surface = tab.run("mapEditor.preview.renderer.surface");
   tab.run(`
@@ -764,10 +764,10 @@ async function editorTest() {
     ]},[]);
   `);
   tab.click("map-analyze");
-  assert.match(tab.element("map-analysis-status").textContent,/Sprawdzam/);
+  assert.match(tab.element("map-analysis-status").textContent,/Checking routes/);
   tab.flushFrame();
   tab.flushFrame();
-  assert.match(tab.element("map-analysis-status").textContent,/Gąsienice: cele 0\/1.*Poduszkowiec: cele 1\/1/);
+  assert.match(tab.element("map-analysis-status").textContent,/Tracks: targets 0\/1.*Hovercraft: targets 1\/1/);
   assert.equal(tab.element("map-warnings").children.length,2);
   assert.equal(tab.element("map-issues").children.length,0);
   tab.element("map-warnings").children[0].children[0].listeners.click();

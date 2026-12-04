@@ -1,82 +1,82 @@
-# Edytor map Iron Surge
+# Iron Surge Map Editor
 
-## Zakres pierwszej wersji
+## Initial scope
 
-Zakładka **Edytor map** pozwala rozpocząć od szablonu kampanii albo pustej mapy, ustawić teren i cele, a następnie uruchomić misję testową z poziomu edytora. Mapę można zapisać lokalnie i przekazać jako plik. Gra używa tej samej definicji mapy w podglądzie, próbie i późniejszej rozgrywce sieciowej.
+Use the **Map Editor** tab to start from a campaign template or a blank map, configure terrain and objectives, and launch a test mission. You can save the map locally and share it as a file. The same definition drives the preview and test mission and is intended for future custom-map multiplayer.
 
-Pierwsza wersja obejmuje obszary wysokości, drogi prostokątne, jeden pas wody lub lawy z mostami i wyspami, scenerię z katalogu, punkty startowe, przeciwników, skrzynki, cele i ewakuację. Profil mapy określa roślinność, domyślne oświetlenie i mgłę. Pędzel wysokości i dowolne kontury akwenów są kolejnym etapem.
+The first version includes elevation features, rectangular roads, a single water or lava band with bridges and islands, catalog scenery, spawn points, enemies, supply crates, targets, and extraction. The map profile sets vegetation, default lighting, and fog. A terrain sculpting brush and arbitrary water outlines are future work.
 
-## Dostępna wersja robocza
+## Editor workflow
 
-W menu **Edytor map** otwórz szablon kampanii lub pustą mapę. Kliknij znacznik w scenie 3D albo wybierz obiekt z listy. Przycisk **Umieść w scenie** pozwala dodać obiekt w punkcie wskazanym na terenie. Pozycję możesz zmienić przez przeciąganie lub wpisując współrzędne. **Eksportuj** zapisuje kopię `.ironmap.json`, a **Importuj** otwiera plik jako projekt roboczy. **Testuj mapę** uruchamia próbę z bieżącej definicji. Wynik próby nie zapisuje się w kampanii.
+Open a campaign template or a blank map under **Map Editor**. Click a marker in the 3D scene or choose an object from the list. **Place in scene** adds an object at the point you select. Drag objects or enter their coordinates to reposition them. **Export** downloads an `.ironmap.json` copy, **Import** opens one as a draft, and **Test map** launches a mission from the current definition. Test results are separate from campaign progress.
 
-Format pierwszej wersji przechowuje promień kwadratowej mapy w metrach, numer profilu wizualnego, seed, pas zagrożenia i listę obiektów z identyfikatorami. Kampanijne tory i stałe obiekty kaldery są przypisane do szablonu.
+The first map format stores the radius of the square map in meters, a visual profile, a seed, a hazard band, and objects with IDs. Campaign rail tracks and fixed caldera features come from their templates.
 
-Filtry warstw określają, które obiekty można zaznaczyć w scenie i na liście. Wiele obiektów możesz zaznaczyć klawiszem Shift, prostokątem w scenie lub z listy wielokrotnego wyboru. Przeciągnięcie jednego zaznaczonego obiektu przesuwa całą grupę. Jedno cofnięcie przywraca jej poprzednie położenie. Przycisk **Obróć o 90°** zmienia orientację prostokątnych dróg, wysp, wzniesień i kontenerów.
+Selection layers control which objects can be selected in the view and list. Use Shift-click, box selection, or the multiple-selection list to select a group. Dragging one selected object moves the group. One undo restores every object in the group. **Rotate 90°** changes the orientation of rectangular roads, islands, elevation features, and containers.
 
-**Scena 3D** pokazuje teren i modele z bieżącej definicji. Kamerę można obracać, przesuwać i przybliżać oraz skierować na zaznaczony obiekt. Nakładki pokazują wysokości w metrach, bryły kolizji oraz miejsca zajęte przez wodę lub lawę. Przesuwane modele podążają za kursorem w scenie. Powierzchnie dróg, przepraw, wysp i wzniesień dostają w trakcie gestu tymczasowy podgląd w nowym miejscu. Dokładna geometria terenu przelicza się po upuszczeniu. Po powrocie z próby kamera i zaznaczenie pozostają w edytorze.
+The **3D map editor** displays the terrain and models from the current map. Orbit, pan, zoom, or focus the camera on a selected object. Overlays show elevations in meters, collision shapes, and areas covered by water or lava. Objects follow the pointer during dragging. Roads, crossings, islands, and elevation features show a temporary preview where they will be placed. The editor rebuilds the exact terrain geometry after release. Returning from a test keeps the camera and selection.
 
-**Sprawdź przejazd** podaje osobno dla gąsienic i poduszkowca liczbę celów dostępnych z pozycji strzeleckiej oraz dostępność ewakuacji. Kliknięcie ostrzeżenia kieruje kamerę w odpowiednie miejsce. Po każdej zmianie mapy wyniki są czyszczone.
+**Check routes** reports how many targets can be reached from a firing position, and whether extraction is reachable, in both track and hover modes. Click a warning to focus the relevant spot. Editing the map clears the previous results.
 
-**Oświetlenie** pozwala wybrać dzień, zachmurzenie, zachód słońca lub noc. Opcja **Z profilu mapy** przywraca oświetlenie i mgłę wynikające z profilu terenu. **Ekspozycja (EV)** rozjaśnia lub przyciemnia obraz w zakresie od −1,5 do +1,5. Podgląd stosuje zmiany bez przeliczania terenu. Wybrane wartości trafiają do projektu roboczego i pliku mapy w opcjonalnym polu `lighting`. Starsze pliki korzystają z profilu mapy i ekspozycji 0 EV.
+**Lighting** offers daylight, overcast, sunset, and night. **Use map profile** restores the lighting and fog of the terrain profile. **Exposure (EV)** adjusts image brightness from −1.5 to +1.5. The preview applies both settings without rebuilding the terrain. The draft and exported map store those values in the optional `lighting` field. Older maps use their map profile and an exposure of 0 EV.
 
-Aby doświetlić fragment mapy, wybierz nowy obiekt **Światło punktowe** i użyj **Umieść w scenie**. Właściwości lampy obejmują wysokość nad terenem (0,5–30 m), barwę (neutralną, chłodną lub ciepłą) i natężenie (0,25–4). Znacznik należy do warstwy **Sceneria**. W WebGL lampy korzystają z limitu **Światła otoczenia** w ustawieniach grafiki. W trybie Canvas 2D można zmieniać ustawienia i położenie lamp, a ich efekt jest widoczny w WebGL.
+To light an area, choose **Point Light** and select **Place in scene**. Set its height above ground (0.5–30 m), color (neutral, cool, or warm), and intensity (0.25–4). Its marker is part of the **Scenery** layer. In WebGL, lights count toward the **Local lights** graphics limit. Canvas 2D supports editing their positions and properties. WebGL displays their lighting effect.
 
-W polu **Panorama HDR (.hdr)** można wczytać panoramę Radiance RGBE 2:1, maksymalnie 4096 × 2048 pikseli i 40 MiB. **Korekta importu HDR (EV)** określa jasność odbić podczas przetwarzania panoramy. Edytor zapisuje gotowe tekstury w projekcie roboczym i pliku mapy. Panorama zmienia odbicia na pancerzu. Wyeksportowana mapa zawiera tekstury potrzebne do odtworzenia odbić. **Usuń panoramę HDR** przywraca oświetlenie wynikające z ustawień grafiki i profilu mapy.
+**HDR panorama (.hdr)** imports a 2:1 Radiance RGBE panorama up to 4096 × 2048 pixels and 40 MiB. **HDR import exposure (EV)** sets reflection brightness during import. The editor stores the baked armor reflection textures in the draft and the map file. A shared map contains the textures it needs. **Remove HDR panorama** restores the environment lighting determined by the graphics settings and the map profile.
 
-Odbicia z zapisanej panoramy działają w WebGL przy jakości **Średniej**, **Wysokiej** i **Ultra**. W ustawieniach **Własnych** włącza je opcja **Odbicia pancerza z mapy HDR**. Preset **Niska** pomija te tekstury.
+Saved panoramas render in WebGL at **Medium**, **High**, and **Ultra** quality. In **Custom**, enable **HDR environment reflections on armor**. The **Low** preset skips those textures.
 
-## Praca nad mapą
+## Working in the editor
 
-| Widok | Działania |
+| View | Actions |
 | --- | --- |
-| Scena 3D | Umieszczanie obiektów na terenie, zaznaczanie pojedynczych obiektów i grup oraz przesuwanie z opcjonalnym przyciąganiem co 5 m. Swobodna kamera, oświetlenie gry oraz nakładki wysokości, kolizji i stref zagrożeń. |
-| Właściwości | Wybór modelu z katalogu, wymiary, wariant lub seed, typ celu i profil przeciwnika. Pola współrzędnych do dokładnego pozycjonowania. |
-| Testuj mapę | Uruchomienie kopii roboczej w grze. Powrót zachowuje kamerę, zaznaczenie i historię edycji. |
+| 3D scene | Place, select, and move objects or groups with optional 5 m snapping. Use the independent camera, game lighting, and the elevation, collision, and hazard overlays. |
+| Properties | Choose a catalog model, dimensions, a variant or seed, a target type, or an enemy profile. Use the coordinate fields for precise placement. |
+| Test map | Launch the draft as a game session. Returning keeps the camera, selection, and undo history. |
 
-Przeciągnięcie grupy obiektów zapisuje jedną operację cofania. Podczas przeciągania scena pokazuje model i jego obrys w nowym położeniu. Po upuszczeniu edytor zatwierdza zmianę i aktualizuje teren. Lista błędów wskazuje problem na mapie po kliknięciu i pokazuje, które pozycje blokują test.
+Dragging a group creates one undo step. The scene shows models and their outlines at the new positions during the drag. The editor commits the move and updates the terrain on release. Click a validation error to locate it on the map and see which issues block a test.
 
-## Format i integracja z grą
+## Map format and game integration
 
-Eksport ma rozszerzenie `.ironmap.json`. Plik zawiera `schemaVersion`, `generatorVersion`, `mapId`, `title`, `seed`, rozmiar, profil wizualny oraz dane świata. Współrzędne `x` i `z` są w metrach. Obiekty mają trwałe identyfikatory, dzięki którym zmiana pozycji lub kolejności w edytorze zachowuje odwołania. Typy scenerii i pojazdów wskazują wpisy w katalogach gry. Import przyjmuje dane JSON i sprawdza typy, limity, zakres współrzędnych oraz poprawność odwołań przed zastąpieniem projektu roboczego.
+The exported `.ironmap.json` file contains `schemaVersion`, `generatorVersion`, `mapId`, `title`, `seed`, map size, the visual profile, and world data. The `x` and `z` coordinates are in meters. Objects have stable IDs so references survive repositioning and reordering. Scenery and vehicle types refer to the game catalogs. The importer validates types, limits, coordinates, and references before replacing the draft.
 
-- `maps.js` otrzymuje adapter z definicji mapy do struktury używanej przez `GroundGrid` i `makeTerrain`. Cztery mapy kampanii pozostają przypadkami testowymi dla adaptera. Własne mapy wybierają jawny profil terenu i roślinności. Obecny indeks misji służy wyłącznie warstwie zgodności z kampanią.
-- `game.js` otrzymuje wejście do uruchomienia misji z definicji. Test edytora tworzy osobną sesję i pomija zapis postępu kampanii.
-- Geometria terenu, kolizje, drogi, woda i LOD powstają ze wspólnych danych. Dla dużej mapy podgląd ogranicza przebudowę do zmienionych fragmentów i sąsiadujących krawędzi. Gdy zmienia się siatka próbek lub globalny profil, edytor planuje pełną przebudowę po zakończeniu gestu. W grze źródłem wysokości pozostaje `GroundGrid`.
+- The map adapter supplies `maps.js` with the structure that `GroundGrid` and `makeTerrain` use. The four campaign maps are compatibility cases. Custom maps choose a terrain and vegetation profile explicitly. The mission index supports campaign compatibility.
+- `game.js` can start a mission from a map definition. Editor tests run in a separate session with independent progress.
+- Terrain geometry, collision, roads, water, and LOD share the same data. The large-map design aims to limit rebuilds to changed chunks and adjacent edges. Global changes to the sampling grid or profile can trigger a full rebuild after editing. In gameplay, `GroundGrid` supplies elevation data.
 
-Projekt roboczy trafia do IndexedDB po zakończonych operacjach. Interfejs pokazuje stan zapisu i umożliwia pobranie kopii. Edytor działa jako część obecnej statycznej gry. [Specyfikacja IndexedDB](https://www.w3.org/TR/IndexedDB/)
+The editor saves the draft to IndexedDB after each completed change. It shows the save status and lets you download a copy. The editor is part of the static game. [IndexedDB specification](https://www.w3.org/TR/IndexedDB/)
 
-## Walidacja mapy
+## Validation
 
-Test blokują brak startu, wymaganego celu lub ewakuacji, nieprawidłowe odwołania, podwójne identyfikatory i punkty startowe w przeszkodzie lub płynie. Walidator ostrzega o odciętym celu, zbyt wąskim przejeździe, stromym podjeździe i nakładających się budynkach. Próbna analiza tras próbuje ruchu na siatce z kolizjami kadłuba. Trasa gąsienicami omija płyn, poduszkowiec może przez niego przejechać. Analiza używa siatki próbek i nie symuluje skoków, walki ani pełnego manewrowania na zakrętach. Ostrzeżenia o trasie wymagają potwierdzenia w rozgrywce, zwłaszcza gdy mapa obejmuje skoki.
+A missing spawn point, required target, or extraction point blocks testing. Invalid references, duplicate IDs, and spawn points inside obstacles or liquid also block testing. Warnings cover unreachable targets, narrow passages, steep slopes, and overlapping structures. Route analysis samples a grid with hull collision checks. Tracks avoid liquid, while hover mode can cross it. The analysis approximates traversal and omits jumps, combat, and full turn maneuvers. Verify route warnings in gameplay, particularly on maps that require jumps.
 
-## Wdrożenie i odbiór
+## Deployment and acceptance
 
-1. Zdefiniować schemat, adapter czterech misji i testy zgodności terenu, kolizji oraz punktów misji.
-2. Dodać edycję w scenie 3D, cofanie, zapis, import i eksport. Otworzyć po restarcie przeglądarki projekt z zachowanymi obiektami i wynikami walidacji.
-3. Dodać nakładki diagnostyczne i test mapy. Potwierdzić przejazd gąsienicami po moście, przeprawę poduszkowcem i powrót z próby bez utraty zmian.
-4. Zmierzyć responsywność edycji na mapie wielkości Pasa przemysłowego i sprawdzić granice fragmentów terenu podczas zmiany LOD.
+1. Define the schema, the adapter for all four missions, and compatibility tests for terrain, collision, and mission points.
+2. Add scene editing, undo, save, import, and export. Reopen a draft after restarting the browser and verify its objects and validation results.
+3. Add diagnostic overlays and map tests. Check a bridge crossing in track mode, a crossing in hover mode, and a return from testing with edits intact.
+4. Measure editor responsiveness on a map the size of Industrial Belt and check chunk boundaries at LOD transitions.
 
-Wersja sieciowa używa dokładnie tego samego pliku i wersji generatora. Zasady potwierdzania zgodności wersji opisuje [projekt multiplayera](multiplayer.md).
+Shared multiplayer maps require the same file and generator version. The [multiplayer design](multiplayer.md) explains how versions are checked.
 
-## Generowanie mapy miasta
+## Generating a city map
 
-W edytorze wybierz **Generuj z mapy miasta**, wyszukaj miejscowość albo wklej link z widocznymi w adresie współrzędnymi. Możesz również wpisać współrzędne w kolejności szerokość, długość. Przesuń środek ramki i ustaw jej bok od 200 m do 10 km. Wyniki wyszukiwania pokazują region i kraj, żeby rozróżnić miejscowości o tej samej nazwie.
+In the editor, choose **Generate from a city map**, search for a place, or paste a map link with coordinates in its address. You can also enter latitude and longitude directly in that order. Move the selection center and choose a side length between 200 m and 10 km. Search results show region and country to distinguish places with the same name.
 
-1. **Wybór obszaru.** Podkład pochodzi z OpenFreeMap. Wyszukiwanie po zatwierdzeniu formularza korzysta z publicznego Photon i pamięta wyniki w trakcie sesji. Współrzędne i link do mapy działają też przy braku dostępu do wyszukiwarki. Usługi są odpytywane z przeglądarki. Hosting gry pozostaje na GitHub Pages. [OpenFreeMap](https://openfreemap.org/quick_start/) · [Photon](https://github.com/komoot/photon#demo-server)
-2. **Warstwa miejska.** Sprawdzić dostępność i kompletność geometrii Overture dla ulic, obrysów budynków, wody i odcinków oznaczonych jako mosty. Pobierać dane dla wycinka, przeliczać je na lokalne metry i przycinać na krawędzi. Wyświetlać informację o brakujących warstwach. Dzielić geometrię na fragmenty do renderowania i zapytań kolizji. Budynki otrzymują uproszczone bryły. Mosty muszą mieć przejezdny pomost także przy kolizji z obszarem wody. [Kafle Overture](https://docs.overturemaps.org/examples/overture-tiles/) · [Atrybucja i licencje Overture](https://docs.overturemaps.org/attribution/)
-3. **Ukształtowanie terenu.** Z próbek wysokości zbudować siatkę używaną wspólnie przez scenę 3D, fizykę i analizę przejazdu. Dopasować ulice do terenu, a pomosty do dojazdów. Jeżeli wysokości są niedostępne, pokazać komunikat i umożliwić wybór płaskiej mapy. [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)
-4. **Propozycja misji.** Dobrać start, fikcyjne cele gry i ewakuację na podstawie przejezdności. Sprawdzić, czy znajdują się na dostępnym terenie i poza kolizjami. Jeżeli obszar nie pozwala ułożyć całej misji, pokazać powód. W edytorze można przesunąć każdy punkt i ponownie uruchomić analizę.
-5. **Format, test i publikacja.** Dodać wersję formatu z osobną warstwą miejską i obsługą obecnych plików. Eksport ma zawierać geometrię, wysokości i wymagane oznaczenia źródeł, żeby otwarcie mapy i test działały również offline. Sprawdzić rozmiar pliku i zgodność z multiplayerem. Przetestować gęstą zabudowę, miasto z rzeką i mostami, obszar górzysty oraz maksymalną ramkę przed publikacją.
+1. **Area selection.** OpenFreeMap supplies the basemap. Submitting the search form queries the public Photon endpoint and caches results for the session. Coordinates and map links work when search is unavailable. Requests originate in the browser. The game is hosted on GitHub Pages. [OpenFreeMap](https://openfreemap.org/quick_start/) · [Photon](https://github.com/komoot/photon#demo-server)
+2. **City layer.** Fetch streets, building footprints, water, and marked bridge segments for the selected area. Convert them to local meters and clip them at the boundary. Report unavailable layers and split the geometry into chunks for rendering and collision queries. Buildings use simplified shapes. Bridge decks stay traversable over water. [Overture tiles](https://docs.overturemaps.org/examples/overture-tiles/) · [Overture attribution and licenses](https://docs.overturemaps.org/attribution/)
+3. **Terrain.** Build a shared height grid from elevation samples for the 3D scene, physics, and route analysis. Fit streets to the terrain and bridge decks to their approaches. If elevation is unavailable, show a message and offer a flat map. [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)
+4. **Mission layout.** Choose a spawn point, fictional game targets, and an extraction point based on traversability and collision. Report when the area cannot support a complete mission. Move any point in the editor and rerun route analysis.
+5. **Format, testing, and publishing.** Use a versioned city layer while accepting previous map files. Export geometry, elevations, and attribution for reopening and testing offline. Check file size, multiplayer compatibility, and representative dense, river, mountainous, and maximum-size selections before publishing.
 
-Podczas generowania widać postęp pobierania poszczególnych warstw. Przerwanie pobierania zachowuje ramkę. Gdy zawiedzie wyłącznie warstwa wysokości, przycisk **Użyj płaskiego terenu** wykorzystuje już pobrane ulice, zabudowę i wodę. Przycisk **Pokaż ramkę** dopasowuje podkład do wycinka.
+The editor shows progress for each layer. Canceling keeps the selection. If only elevation fails, **Use flat terrain** reuses the downloaded streets, buildings, and water. **Fit selection** fits the basemap to the selected area.
 
-Warstwa miejska jest zapisywana w formacie 2 i zachowuje lokalną skalę 1:1. Duży wycinek może zostać uproszczony, gdy przekroczy budżet geometrii. Kolizje pojazdów i strzałów korzystają z uproszczonego obrysu budynku. Pomosty powstają z oznaczonych odcinków dróg. Po wygenerowaniu punkty misji można przesuwać w istniejącej scenie 3D. Eksport miejski ma limit 16 MB i zawiera dane potrzebne do ponownego otwarcia offline. Próba mapy miejskiej uruchamia się z edytora. Obecne pokoje multiplayer używają mapy kampanii.
+The city layer uses format version 2 and a 1:1 local scale. Large selections can simplify geometry to meet the budget. Vehicle and projectile collisions use simplified building footprints. Bridge decks come from marked road segments. After generation, move mission points directly in the 3D scene. The city export includes offline data and has a 16 MB limit. Test city maps from the editor. Current multiplayer rooms use the campaign map.
 
-Głębokość wody na mapach miejskich jest szacowana na podstawie odległości od brzegu. Zaczyna się od zera i stopniowo rośnie w głąb koryta. Nakładka **Wysokości** pokazuje szacowaną głębokość i wysokość dna. Analiza przejazdu uwzględnia płytkie brody, a na mostach pojazd porusza się po pomoście.
+City water depth is estimated from the distance to the shoreline. It starts at zero and increases into the channel. The **Elevations** overlay shows estimated water depth and bed elevation. Route analysis accounts for shallow fords, and vehicles travel on bridge decks.
 
-Przycisk **Północ u góry** ustawia podgląd 3D zgodnie z kierunkami podkładu. Starsze projekty są przy otwarciu przenoszone do poprawnej orientacji wraz z obiektami i wysokościami.
+**North up** aligns the 3D preview with the basemap. Opening an older project migrates its orientation, objects, and elevation data.
 
-Nowy import zachowuje wyspy i do 8192 punktów na obrys wody. O szczegółowości decydują również źródłowe kafle Overture i budżet geometrii wycinka. Brakujące szczegóły w starszym pliku można uzyskać przez ponowny import wycinka. [Dane wód Overture](https://docs.overturemaps.org/schema/reference/base/water/)
+City imports preserve islands and allow up to 8,192 points per water boundary. The source Overture tiles and the geometry budget also affect detail. Reimport an area to recover detail missing from an older map. [Overture water data](https://docs.overturemaps.org/schema/reference/base/water/)
 
-Generator dodaje drzewa, krzewy, kwiaty i kępy trawy na odsłoniętym terenie oraz latarnie i ławki przy części ulic. Podgląd 3D i rozgrywka rysują też pojedyncze źdźbła na pobliskim otwartym terenie. Rozmieszczenie jest powtarzalne dla tej samej mapy i seeda. Roślinność i wyposażenie ulic są generowaną scenerią.
+The generator adds trees, shrubs, flowers, and grass clumps in open areas, plus streetlights and benches on some streets. The preview and game also render individual grass blades in nearby open terrain. Placement is deterministic for the same map and seed. Vegetation and street furniture are generated scenery.

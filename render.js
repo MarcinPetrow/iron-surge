@@ -1717,7 +1717,7 @@ class Renderer extends Camera {
         this.environmentScene = this.createSceneProgram(true);
       } catch (error) {
         this.environmentScene = null;
-        console.warn("Oświetlenie hemisferyczne jest niedostępne w tym kontekście WebGL.",error);
+        console.warn("Hemispheric lighting is unavailable in this WebGL context.",error);
       }
     }
     this.updateEnvironmentMaps();
@@ -1752,7 +1752,7 @@ class Renderer extends Camera {
     const detail = grain ? materialTexture(gl,size) : null;
     if (!detail) {
       if (grain) gl.deleteTexture(grain);
-      if (!this.grain) throw new Error("Nie udało się utworzyć tekstur powierzchni.");
+      if (!this.grain) throw new Error("Could not create surface textures.");
       return;
     }
     if (this.grain) gl.deleteTexture(this.grain);
@@ -1843,7 +1843,7 @@ class Renderer extends Camera {
         this.environmentMapScene = this.createSceneProgram(true,true);
       } catch (error) {
         this.environmentMapScene = null;
-        console.warn("Odbicia z mapy HDR są niedostępne w tym kontekście WebGL.",error);
+        console.warn("HDR environment reflections are unavailable in this WebGL context.",error);
       }
     }
     if (mission) this.prepareEnvironmentMaps();
@@ -2293,7 +2293,7 @@ class Renderer extends Camera {
       this.hdrComposite = this.createComposite(true);
       this.hdrSceneType = halfFloat.HALF_FLOAT_OES;
     } catch (error) {
-      console.warn("Bufor HDR jest niedostępny w tym kontekście WebGL.",error);
+      console.warn("The HDR buffer is unavailable in this WebGL context.",error);
     }
     return this.hdrSceneType;
   }

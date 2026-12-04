@@ -58,7 +58,7 @@ vm.runInContext(`
 
   const blank = emptyMapDefinition();
   assert.equal(mapTestIssues(blank).length,3);
-  assert.throws(() => readMapDefinition(JSON.stringify({...blank,schemaVersion:9})),/Wersja/);
+  assert.throws(() => readMapDefinition(JSON.stringify({...blank,schemaVersion:9})),/version is unsupported/);
   const generated = {...blank,radius:100,profile:2,hazard:{type:"water",south:-10,north:10},objects:[
     {id:"start",kind:"start",x:0,z:-45},{id:"exit",kind:"exit",x:0,z:45},
     {id:"test-target",kind:"target",x:10,z:32,model:1,core:false},
@@ -66,11 +66,11 @@ vm.runInContext(`
     {id:"scenery",kind:"scenery",model:"container",x:15,z:-24,width:8,depth:4,height:3}
   ]};
   assert.deepEqual(mapTestIssues(generated),[]);
-  assert.throws(() => readMapDefinition(JSON.stringify({...generated,objects:[...generated.objects,generated.objects[0]]})),/identyfikator/);
+  assert.throws(() => readMapDefinition(JSON.stringify({...generated,objects:[...generated.objects,generated.objects[0]]})),/duplicate ID/);
   const wrongField = {...generated,objects:[{...generated.objects[0],radius:"invalid"},...generated.objects.slice(1)]};
-  assert.throws(() => readMapDefinition(JSON.stringify(wrongField)),/nieznane pola/);
+  assert.throws(() => readMapDefinition(JSON.stringify(wrongField)),/unknown fields/);
   const wet = {...generated,objects:[{...generated.objects[0],x:20,z:0},...generated.objects.slice(1)]};
-  assert.match(mapTestIssues(wet)[0].message,/w płynie/);
+  assert.match(mapTestIssues(wet)[0].message,/is in liquid/);
   const custom = missionFromMapDefinition(generated);
   const lighting = {profile:"night",exposure:.75};
   const nightMap = readMapDefinition(JSON.stringify({...generated,lighting}));
@@ -82,7 +82,7 @@ vm.runInContext(`
   assert.equal(missionFromMapDefinition(panoramaMap).environmentPanorama,panoramaMap.lighting.panorama);
   assert.equal(unpackMapPanorama(panoramaMap.lighting.panorama).sharp.length,6);
   assert.throws(() => readMapDefinition(JSON.stringify({...generated,lighting:{...lighting,
-    panorama:{...panorama,cubeData:"invalid"}}})),/Panorama HDR/);
+    panorama:{...panorama,cubeData:"invalid"}}})),/HDR panorama/);
   assert.deepEqual(nightMap.lighting,lighting);
   assert.deepEqual(nightMission.sunlight,MAP_LIGHTING_PRESETS.night.sunlight);
   const light = {id:"test-light",kind:"light",x:4,z:-15,height:3,tone:"warm",strength:2};
@@ -92,15 +92,15 @@ vm.runInContext(`
   const litMission = missionFromMapDefinition(litDefinition);
   assert.deepEqual(litMission.pointLights,[{id:"test-light",x:4,z:-15,height:3,color:[2,1.2,.58]}]);
   assert.deepEqual(new GroundGrid(litMission,2).samples,new GroundGrid(custom,2).samples);
-  assert.throws(() => readMapDefinition(JSON.stringify({...generated,objects:[{...light,tone:"unknown"}]})),/Światło wymaga/);
-  assert.throws(() => readMapDefinition(JSON.stringify({...generated,objects:[{...light,strength:5}]})),/Światło wymaga/);
+  assert.throws(() => readMapDefinition(JSON.stringify({...generated,objects:[{...light,tone:"unknown"}]})),/A light requires/);
+  assert.throws(() => readMapDefinition(JSON.stringify({...generated,objects:[{...light,strength:5}]})),/A light requires/);
   assert.equal(nightMission.exposure,.75);
   assert.deepEqual(nightMission.ground,custom.ground);
   assert.deepEqual(new GroundGrid(nightMission,2).samples,new GroundGrid(custom,2).samples);
   assert.equal(hazardAt(nightMission,20,0),hazardAt(custom,20,0));
   for (const invalid of [null,[],{profile:"rain",exposure:0},{profile:"default",exposure:1.6},
     {profile:"clear",exposure:"0"},{profile:"clear"},{profile:"clear",exposure:0,fog:0}]) {
-    assert.throws(() => readMapDefinition(JSON.stringify({...generated,lighting:invalid})),/Oświetlenie/);
+    assert.throws(() => readMapDefinition(JSON.stringify({...generated,lighting:invalid})),/Lighting requires/);
   }
   assert.equal(hazardAt(custom,0,0),false);
   assert.equal(hazardAt(custom,20,0),true);
@@ -123,7 +123,7 @@ vm.runInContext(`
   const orient = (width,depth) => {
     const changed = {...generated,objects:generated.objects.map(object => object.id === container.id ? {...object,width,depth} : object)};
     const mission = missionFromMapDefinition(changed);
-    return makeTerrain(mission,mission.terrainProfile,new Map()).ballisticSolids.find(solid => solid.prop?.name === "Kontener");
+    return makeTerrain(mission,mission.terrainProfile,new Map()).ballisticSolids.find(solid => solid.prop?.name === "Container");
   };
   const extent = ({min,max}) => [max[0]-min[0],max[2]-min[2]];
   assert.deepEqual(extent(orient(8,4)),[8,4]);

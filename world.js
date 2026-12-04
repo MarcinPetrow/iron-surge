@@ -1388,7 +1388,7 @@ class CanvasRenderer extends Camera {
   constructor(canvas) {
     super(canvas);
     this.ctx = canvas.getContext("2d");
-    if (!this.ctx) throw new Error("Przeglądarka nie udostępnia płótna Canvas.");
+    if (!this.ctx) throw new Error("This browser does not support Canvas 2D.");
   }
 
   prepare(mission, index, terrain = makeTerrain(mission,index)) {

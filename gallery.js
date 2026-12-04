@@ -1,10 +1,10 @@
 "use strict";
 
 const gallerySceneryNames = {
-  gantry:"Suwnica", crane:"Żuraw", hangar:"Hangar", dam:"Zapora", basalt:"Formacja bazaltowa",
-  "road-strip":"Listwa świetlna drogi", "road-lamp":"Lampa drogowa", crossing:"Balustrady przeprawy",
-  island:"Oświetlenie wyspy", railway:"Tory z kozłem oporowym", pipes:"Rurociąg",
-  overpass:"Estakada nad lawą", tower:"Wieża na obrzeżach", "loose-rock":"Odłamek skalny"
+  gantry:"Gantry", crane:"Crane", hangar:"Hangar", dam:"Dam", basalt:"Basalt Formation",
+  "road-strip":"Road Light Strip", "road-lamp":"Streetlight", crossing:"Crossing Railings",
+  island:"Island Lighting", railway:"Rail Tracks and Buffer Stop", pipes:"Pipeline",
+  overpass:"Lava Overpass", tower:"Perimeter Tower", "loose-rock":"Rock Fragment"
 };
 
 function galleryScenery() {
@@ -34,27 +34,27 @@ function galleryScenery() {
   for (const [i,[name,kind,habitat,size]] of floraExhibits.entries()) {
     scenery.push({name,draw:mesh => drawFlora(mesh,{kind,habitat,size,x:0,y:0,z:0,seed:7643+i*356})});
   }
-  return scenery.sort((a,b) => a.name.localeCompare(b.name,"pl"));
+  return scenery.sort((a,b) => a.name.localeCompare(b.name,"en"));
 }
 
 function galleryEntries() {
   const tank = {x:0,z:0,angle:0,aim:0,groundY:0};
   const models = (names,draw) => names.map((name,index) => ({name,draw:mesh => draw(mesh,index)}));
   return [
-    {name:"Pojazdy", entries:[
+    {name:"Vehicles", entries:[
       {name:"IS-09", draw:mesh => drawTank(mesh,tank,0,true)},
-      {name:"IS-09 · poduszkowiec", draw:mesh => drawTank(mesh,{...tank,hover:true},0,true)},
+      {name:"IS-09 · Hovercraft", draw:mesh => drawTank(mesh,{...tank,hover:true},0,true)},
       ...Object.entries(ENEMY_TYPES).map(([type,profile]) => ({name:profile.name,
         draw:mesh => drawTank(mesh,{...tank,profile,hover:profile.hover,vehicle:enemyVehicleSpec(type,`katalog:${type}`,profile)},0)}))
     ]},
-    {name:"Obiekty misji", entries:[
-      ...models(["Przekaźnik sieci","Generator","Rdzeń maszyn","Zniszczona instalacja"],
+    {name:"Mission Objects", entries:[
+      ...models(["Network Relay","Generator","Machine Core","Destroyed Facility"],
         (mesh,index) => drawTarget(mesh,{x:0,z:0,type:index,hp:index===3 ? 0 : 1,maxHp:1,core:index===2},0)),
-      {name:"Skrzynka z zaopatrzeniem", draw:mesh => drawSupplyCrate(mesh,{x:0,z:0},0,true)},
-      {name:"Strefa ewakuacji", draw:mesh => drawExit(mesh,{x:0,z:0},0)}
+      {name:"Supply Crate", draw:mesh => drawSupplyCrate(mesh,{x:0,z:0},0,true)},
+      {name:"Extraction Zone", draw:mesh => drawExit(mesh,{x:0,z:0},0)}
     ]},
-    {name:"Sceneria", entries:galleryScenery()},
-    {name:"Uzbrojenie i odłamki", entries:[
+    {name:"Scenery", entries:galleryScenery()},
+    {name:"Weapons and Debris", entries:[
       ...WEAPONS.map(weapon => ({name:weapon.name,draw:mesh => {
         if (weapon.effect === "rail") {
           drawRailEffect(mesh,[0,.45,-1.2],[0,.45,1.2],weapon.color,1,0);
@@ -62,8 +62,8 @@ function galleryEntries() {
           drawProjectile(mesh,{x:0,y:.48,z:0,bearing:[0,0,1],color:weapon.color,weapon},0);
         }
       }})),
-      {name:"Odłamek pancerza", draw:mesh => drawGalleryFragment(mesh,tank,MATERIAL.fracture)},
-      {name:"Oderwana gąsienica", draw:mesh => drawGalleryFragment(mesh,tank,MATERIAL.rubber)}
+      {name:"Armor Fragment", draw:mesh => drawGalleryFragment(mesh,tank,MATERIAL.fracture)},
+      {name:"Detached Track", draw:mesh => drawGalleryFragment(mesh,tank,MATERIAL.rubber)}
     ]}
   ];
 }
@@ -103,7 +103,7 @@ function galleryAsset(entry) {
   let mesh,y = 0;
   if (entry.capture) {
     const sample = entry.capture();
-    if (!sample) throw new Error(`Brak geometrii modelu ${entry.name}`);
+    if (!sample) throw new Error(`No geometry available for ${entry.name}`);
     mesh = new Mesh(sample.mesh.length);
     mesh.append(sample.mesh.vertices);
     y = sample.y;
@@ -171,7 +171,7 @@ class ModelPreview {
       this.prepareLighting();
     }
     this.asset = asset;
-    this.canvas.setAttribute("aria-label",`Podgląd modelu 3D — ${name}`);
+    this.canvas.setAttribute("aria-label",`3D model preview — ${name}`);
     this.showStatus("");
     if (reset) this.resetView();
     else this.requestRender();
@@ -327,7 +327,7 @@ class ModelGallery extends ModelPreview {
     const entry = this.models[index];
     try {
       if (!this.assets.has(entry) && entry.capture) {
-        this.showStatus("Ładowanie modelu…");
+        this.showStatus("Loading model…");
         await new Promise(resolve => setTimeout(resolve,0));
         if (version!==this.revision || this.panel.hidden) return;
       }
@@ -336,7 +336,7 @@ class ModelGallery extends ModelPreview {
       this.setAsset(asset,entry.name,this.asset !== asset);
     } catch (error) {
       console.error(error);
-      this.showStatus("Nie udało się wyświetlić tego modelu.");
+      this.showStatus("Could not display this model.");
     }
   }
 

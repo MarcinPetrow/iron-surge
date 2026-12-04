@@ -1,6 +1,6 @@
 "use strict";
 
-const MAP_ROUTE_MODES = ["Gąsienice","Poduszkowiec"];
+const MAP_ROUTE_MODES = ["Tracks","Hovercraft"];
 const MAP_TANK_WIDTH = 2*1.61*IS09_HULL_SCALE[0];
 const MAP_TANK_LENGTH = 2*1.82*IS09_HULL_SCALE[2];
 const MAP_STEEP_GRADE = .48;
@@ -105,7 +105,7 @@ function mapClearanceWarnings(map) {
   for (const bridge of map.objects.filter(object => object.kind === "crossing")) {
     // Bridge rails are 0.63 m inward from each edge and 0.61 m wide.
     const clearance = bridge.width-1.87;
-    if (clearance < MAP_TANK_WIDTH+.8) add(bridge,`Wąski most. Prześwit między barierami: ${Math.max(0,clearance).toFixed(1)} m.`);
+    if (clearance < MAP_TANK_WIDTH+.8) add(bridge,`Narrow bridge. Clearance between railings: ${Math.max(0,clearance).toFixed(1)} m.`);
   }
   for (const [i,a] of scenery.entries()) {
     for (const b of scenery.slice(i+1)) {
@@ -113,12 +113,12 @@ function mapClearanceWarnings(map) {
       const dz = Math.abs(b.z-a.z)-(a.depth+b.depth)*.5;
       const point = [(a.x+b.x)*.5,(a.z+b.z)*.5];
       if (dx < -.05 && dz < -.05) {
-        add(a,"Nakładają się obrysy obiektów scenerii.",point);
+        add(a,"Scenery footprints overlap.",point);
         continue;
       }
       const gap = Math.max(dx,dz), overlap = -Math.min(dx,dz);
       if (gap >= 0 && gap < MAP_TANK_WIDTH+.8 && overlap >= MAP_TANK_LENGTH*.5) {
-        add(a,`Wąski przejazd między obiektami. Prześwit: ${gap.toFixed(1)} m.`,point);
+        add(a,`Narrow passage between objects. Clearance: ${gap.toFixed(1)} m.`,point);
       }
     }
   }
@@ -147,7 +147,7 @@ function mapSlopeWarnings(map,surface) {
         }
       }
     }
-    if (point) warnings.push({id:object.id,point,message:`Stromy podjazd. Nachylenie około ${Math.round(Math.atan(steepest)*180/Math.PI)}°.`});
+    if (point) warnings.push({id:object.id,point,message:`Steep slope. Grade approximately ${Math.round(Math.atan(steepest)*180/Math.PI)}°.`});
   }
   return warnings;
 }
@@ -156,13 +156,13 @@ function* analyzeMapPassage(map,simulation) {
   const {player,terrain} = simulation;
   const start = map.objects.find(object => object.kind === "start");
   if (simulation.playerHullBlocked(player.x,player.groundY+.08,player.z,player.angle)) {
-    return {issues:[{id:start.id,message:"Punkt startowy znajduje się w przeszkodzie."}],warnings:[],modes:[]};
+    return {issues:[{id:start.id,message:"The spawn point is inside an obstacle."}],warnings:[],modes:[]};
   }
   const grid = new MapRouteGrid(simulation);
   const destinations = map.objects.filter(object => object.kind === "target" || object.kind === "exit");
   const clearance = mapClearanceWarnings(map);
   const warnings = [...clearance.slice(0,40),...mapSlopeWarnings(map,terrain.surface)];
-  if (clearance.length > 40) warnings.push({message:`Pozostałe ostrzeżenia o odstępach: ${clearance.length-40}.`});
+  if (clearance.length > 40) warnings.push({message:`Additional clearance warnings: ${clearance.length-40}.`});
   const modes = [];
   for (const [i,name] of MAP_ROUTE_MODES.entries()) {
     const seen = yield* grid.reachable(i === 1);
@@ -173,9 +173,9 @@ function* analyzeMapPassage(map,simulation) {
   for (const object of destinations) {
     const missing = modes.filter(mode => !mode.reachable.has(object.id));
     if (!missing.length) continue;
-    const label = object.kind === "exit" ? "ewakuacji" : `celu ${targets.indexOf(object)+1}`;
+    const label = object.kind === "exit" ? "extraction" : `target ${targets.indexOf(object)+1}`;
     warnings.push({id:object.id,point:[object.x,object.z],
-      message:`Brak wykrytej trasy do ${label}. Tryb: ${missing.map(mode => mode.name.toLowerCase()).join(", ")}.`});
+      message:`No route found to ${label}. Drive mode: ${missing.map(mode => mode.name.toLowerCase()).join(", ")}.`});
   }
   const totals = modes.map(({name,reachable}) => ({
     name,targets:targets.filter(object => reachable.has(object.id)).length,

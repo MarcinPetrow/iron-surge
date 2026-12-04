@@ -133,7 +133,7 @@ class MissionSimulation {
       player.hp = Math.min(100,player.hp+27);
       player.ammo = Math.min(15,player.ammo+4);
       this.emit("sound","supply");
-      this.setHint("Zebrano zestaw naprawczy i ładunki broni specjalnych.");
+      this.setHint("Collected a repair kit and special weapon charges.");
     }
     const survivors = this.players.filter(player => player.hp > 0);
     if (!survivors.length) this.result = "failure";
@@ -151,7 +151,7 @@ class MissionSimulation {
   chooseWeapon(index, player = this.player, present = true) {
     if (!Number.isInteger(index) || !WEAPONS[index]) return;
     player.weapon = index;
-    if (present && player.ammo < WEAPONS[index].cost) this.setHint("Brak ładunków. Poszukaj zielonej skrzynki.");
+    if (present && player.ammo < WEAPONS[index].cost) this.setHint("Out of charges. Look for a green supply crate.");
   }
 
   toggleHover(player = this.player, present = true) {
@@ -159,7 +159,7 @@ class MissionSimulation {
     player.hover = !player.hover;
     if (!present) return;
     this.emit("sound","hover",gunPivot(player,this.time));
-    this.setHint(player.hover ? "Tryb poduszkowca aktywny." : "Tryb gąsienicowy aktywny.");
+    this.setHint(player.hover ? "Hover mode engaged." : "Track mode engaged.");
   }
 
   setHint(text, length = 2.4) {
@@ -233,7 +233,7 @@ class MissionSimulation {
     const weapon = WEAPONS[unit.weapon];
     if (!enemy && unit.ammo < weapon.cost) {
       unit.weapon = 0;
-      this.setHint("Brak ładunków. Przełączono na działo.");
+      this.setHint("Out of charges. Switched to the cannon.");
       return;
     }
     if (!enemy) unit.ammo -= weapon.cost;
@@ -309,7 +309,7 @@ class MissionSimulation {
     this.emit("sound","explosion",blast);
     if (isTarget) {
       const remaining = this.targets.filter(target => target.hp > 0).length;
-      this.setHint(remaining ? `Cel zniszczony. Pozostało: ${remaining}.` : "Wszystkie cele zniszczone. Jedź do zielonej strefy ewakuacji.", 5);
+      this.setHint(remaining ? `Target destroyed. Remaining: ${remaining}.` : "All targets destroyed. Proceed to the green extraction zone.", 5);
     } else {
       this.emit("wreck",unit,impactPoint);
       this.kills++;
@@ -611,13 +611,13 @@ class MissionSimulation {
       const contact = [player.x,mission.city ? surface.heightAt(player.x,player.z)+.025 : -.075,player.z];
       this.emit("splash",contact,[0,1,0],21,1.37);
       this.emit("sound","water",contact);
-      if (!mission.city) this.setHint("Czołg tonie. Włącz poduszkowiec klawiszem Q albo zawróć.",3.1);
+      if (!mission.city) this.setHint("The tank is sinking. Press Q to enter hover mode or turn back.",3.1);
     }
     const increment = mission.city ? dt*(.34+Math.min(target,3.8)*.21+depth*.28) : dt*(.91+depth*.37);
     player.sinkDepth = depth < target ? Math.min(target,depth+increment) :
       mission.city ? target : Math.max(target,depth-dt*2.35);
     if (mission.city && authoritative && depth<=CITY_WADING_DEPTH && player.sinkDepth>CITY_WADING_DEPTH) {
-      this.setHint("Głęboka woda. Włącz poduszkowiec klawiszem Q albo zawróć.",3.1);
+      this.setHint("Deep water. Press Q to enter hover mode or turn back.",3.1);
     }
     player.groundPitch = lerp(player.groundPitch,Math.min(.22,player.sinkDepth*.084),Math.min(1,dt*7));
     if (authoritative && player.sinkDepth>=3.16) {

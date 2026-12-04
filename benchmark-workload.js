@@ -29,7 +29,7 @@ function visualReferenceMap(environment = "clear",exposure = 0,pointLight = fals
   const route = (id,kind,x,z,width,depth) => place(id,kind,x,z,{width,depth});
   return {
     schemaVersion:MAP_SCHEMA_VERSION,generatorVersion:MAP_GENERATOR_VERSION,mapId:"visual-reference",
-    title:"Śluzy południowe · scena referencyjna",seed:ENGINE_BENCHMARK_SEED,radius:WORLD,profile:1,
+    title:"Southern Floodgates · reference scene",seed:ENGINE_BENCHMARK_SEED,radius:WORLD,profile:1,
     template:null,hazard:{type:"water",south:9,north:25},
     ...(profile !== "default" || exposure !== 0 ? {lighting:{profile,exposure}} : {}),
     objects:[
@@ -51,7 +51,7 @@ function visualReferenceMap(environment = "clear",exposure = 0,pointLight = fals
       prop("container","container",15,-19,7,3,4),
       prop("bank-rock","basalt",-28,-2,5,3,4),
       place("wooded-bank","relief",-31,-10,{width:36,depth:36,height:2}),
-      place("southern-sector","sector",0,-9,{title:"Śluzy południowe",radius:40})
+      place("southern-sector","sector",0,-9,{title:"Southern Floodgates",radius:40})
     ]
   };
 }

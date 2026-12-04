@@ -1,264 +1,264 @@
 <!doctype html>
-<html lang="pl">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0e14">
-  <title>Iron Surge — gra czołgowa 3D</title>
-  <meta name="description" content="Cztery misje, jeden czołg. Gra akcji 3D w przeglądarce.">
+  <title>Iron Surge — 3D Tank Game</title>
+  <meta name="description" content="Four missions, one tank. A 3D action game in your browser.">
   <link rel="stylesheet" href="style.css?v=cec2531639b2">
-  <script defer src="performance.js?v=8c11f70630e1"></script>
-  <script defer src="world.js?v=40a9a03a3d00"></script>
+  <script defer src="performance.js?v=ea7fea85c838"></script>
+  <script defer src="world.js?v=6e27ad288174"></script>
   <script defer src="spatial.js?v=983a7e892e74"></script>
-  <script id="map-script" data-sha256="2ad45d5574288693baa0cfaf1b864bc37565430664f36edbeb961f6037715678" defer src="maps.js?v=2ad45d557428"></script>
+  <script id="map-script" data-sha256="23cebd341bd51c56fd8ed9364447daf24e36092fde182f191f714b523ac5e9bd" defer src="maps.js?v=23cebd341bd5"></script>
   <script defer src="particles.js?v=eb58f869b4f2"></script>
-  <script defer src="render.js?v=f0ad979d330c"></script>
+  <script defer src="render.js?v=ed0cbd199600"></script>
   <script defer src="audio.js?v=0b63b3890460"></script>
-  <script defer src="combat.js?v=6e132bf99b42"></script>
-  <script defer src="vehicle-model.js?v=9549e3c677e7"></script>
+  <script defer src="combat.js?v=381904a11c71"></script>
+  <script defer src="vehicle-model.js?v=15138d39156a"></script>
   <script defer src="wrecks.js?v=d324ab2bef55"></script>
   <script defer src="city-earcut.js?v=0166384a7bc3"></script>
-  <script defer src="city-map.js?v=b2567d090b1e"></script>
-  <script defer src="hdr-environment.js?v=3cf2c70807fb"></script>
-  <script defer src="map-definition.js?v=8743f3a6ad6c"></script>
-  <script defer src="simulation.js?v=5d1c91926eb4"></script>
-  <script defer src="game.js?v=a5e896732ee4"></script>
+  <script defer src="city-map.js?v=74220503fd2b"></script>
+  <script defer src="hdr-environment.js?v=65817199764a"></script>
+  <script defer src="map-definition.js?v=8cfaaefe4f54"></script>
+  <script defer src="simulation.js?v=b477e7a7f272"></script>
+  <script defer src="game.js?v=32df3c76a8c1"></script>
   <script defer src="coop-state.js?v=c73cee720af4"></script>
-  <script defer src="coop-peer.js?v=736946d5c119"></script>
-  <script defer src="coop.js?v=aa8c351e3de7"></script>
-  <script defer src="gallery.js?v=90972ed3513b"></script>
-  <script defer src="map-preview.js?v=834a610a5557"></script>
-  <script defer src="map-analysis.js?v=4f86e760abb6"></script>
-  <script defer src="city-source.js?v=a25180565c69"></script>
-  <script defer src="city-editor.js?v=0820c8830c08"></script>
-  <script defer src="map-editor.js?v=9883990fcfe7"></script>
-  <script defer src="generator.js?v=24fa94da95c4"></script>
+  <script defer src="coop-peer.js?v=4e60a74602fa"></script>
+  <script defer src="coop.js?v=06d0fb01a059"></script>
+  <script defer src="gallery.js?v=601efbad5d58"></script>
+  <script defer src="map-preview.js?v=4a27b8e003b1"></script>
+  <script defer src="map-analysis.js?v=d9590b6f9af2"></script>
+  <script defer src="city-source.js?v=38b93137535c"></script>
+  <script defer src="city-editor.js?v=648f35268dec"></script>
+  <script defer src="map-editor.js?v=8368d4dfa895"></script>
+  <script defer src="generator.js?v=6b708064693c"></script>
 </head>
 <body>
   <div id="launcher">
     <header class="topbar">
-      <a class="brand" href="./" aria-label="Iron Surge — menu główne"><span class="insignia" aria-hidden="true"><i></i><i></i><i></i></span> IRON<span>SURGE</span></a>
-      <div class="sound-options"><button class="quiet music" type="button" aria-pressed="false"><span>MUZYKA WŁ.</span></button>
-      <button class="quiet audio" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 9a4.3 4.3 0 0 1 0 6m2.5-8.5a7.8 7.8 0 0 1 0 11"/></svg><span>DŹWIĘK WŁ.</span></button></div>
+      <a class="brand" href="./" aria-label="Iron Surge — Main menu"><span class="insignia" aria-hidden="true"><i></i><i></i><i></i></span> IRON<span>SURGE</span></a>
+      <div class="sound-options"><button class="quiet music" type="button" aria-pressed="false"><span>MUSIC ON</span></button>
+      <button class="quiet audio" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 9a4.3 4.3 0 0 1 0 6m2.5-8.5a7.8 7.8 0 0 1 0 11"/></svg><span>SOUND ON</span></button></div>
     </header>
     <main class="shell">
-      <nav class="launcher-tabs" role="tablist" aria-label="Menu główne">
-        <button id="campaign-tab" role="tab" aria-selected="true" aria-controls="campaign-panel" type="button">Kampania</button>
-        <button id="gallery-tab" role="tab" aria-selected="false" aria-controls="gallery-panel" type="button" tabindex="-1">Modele 3D</button>
-        <button id="generator-tab" role="tab" aria-selected="false" aria-controls="generator-panel" type="button" tabindex="-1">Generator pojazdów</button>
+      <nav class="launcher-tabs" role="tablist" aria-label="Main menu">
+        <button id="campaign-tab" role="tab" aria-selected="true" aria-controls="campaign-panel" type="button">Campaign</button>
+        <button id="gallery-tab" role="tab" aria-selected="false" aria-controls="gallery-panel" type="button" tabindex="-1">3D Models</button>
+        <button id="generator-tab" role="tab" aria-selected="false" aria-controls="generator-panel" type="button" tabindex="-1">Vehicle Generator</button>
         <button id="coop-tab" role="tab" aria-selected="false" aria-controls="coop-panel" type="button" tabindex="-1">Multiplayer</button>
-        <button id="editor-tab" role="tab" aria-selected="false" aria-controls="editor-panel" type="button" tabindex="-1">Edytor map</button>
+        <button id="editor-tab" role="tab" aria-selected="false" aria-controls="editor-panel" type="button" tabindex="-1">Map Editor</button>
       </nav>
       <details id="launcher-render-settings" class="render-settings">
-        <summary>Grafika</summary>
+        <summary>Graphics</summary>
         <div id="render-settings-fields" class="render-settings-fields">
-          <label>Jakość<select id="render-preset">
-            <option value="low">Niska</option><option value="medium">Średnia</option>
-            <option value="high">Wysoka</option><option value="ultra">Ultra</option>
-            <option value="custom">Własna</option>
+          <label>Quality<select id="render-preset">
+            <option value="low">Low</option><option value="medium">Medium</option>
+            <option value="high">High</option><option value="ultra">Ultra</option>
+            <option value="custom">Custom</option>
           </select></label>
           <div class="render-settings-fields" id="render-custom" hidden>
-            <label>Skala obrazu<select id="render-resolution">
+            <label>Resolution scale<select id="render-resolution">
               <option value="0.7">70%</option><option value="0.85">85%</option><option value="1">100%</option>
             </select></label>
-            <label>Cienie<select id="render-shadows">
-              <option value="0">Wyłączone</option><option value="0.5">Średnie</option>
-              <option value="1">Wysokie</option><option value="2">Ultra</option>
+            <label>Shadows<select id="render-shadows">
+              <option value="0">Off</option><option value="0.5">Medium</option>
+              <option value="1">High</option><option value="2">Ultra</option>
             </select></label>
-            <label>Zasięg cieni<select id="render-shadow-reach">
+            <label>Shadow distance<select id="render-shadow-reach">
               <option value="0.65">65%</option><option value="0.8">80%</option>
               <option value="1">100%</option><option value="1.15">115%</option>
             </select></label>
-            <label>Światła otoczenia<select id="render-local-lights">
-              <option value="0">Wyłączone</option><option value="1">Niskie</option>
-              <option value="2">Średnie</option><option value="4">Wysokie</option>
+            <label>Local lights<select id="render-local-lights">
+              <option value="0">Off</option><option value="1">Low</option>
+              <option value="2">Medium</option><option value="4">High</option>
             </select></label>
-            <label>Odbicia<select id="render-reflections">
-              <option value="0">Wyłączone</option><option value="0.25">Średnie</option>
-              <option value="0.43">Wysokie</option><option value="0.6">Ultra</option>
+            <label>Reflections<select id="render-reflections">
+              <option value="0">Off</option><option value="0.25">Medium</option>
+              <option value="0.43">High</option><option value="0.6">Ultra</option>
             </select></label>
-            <label>Filtrowanie tekstur<select id="render-filter">
-              <option value="bilinear">Bilinearne</option><option value="trilinear">Trilinearne</option>
-              <option value="anisotropic">Anizotropowe</option>
+            <label>Texture filtering<select id="render-filter">
+              <option value="bilinear">Bilinear</option><option value="trilinear">Trilinear</option>
+              <option value="anisotropic">Anisotropic</option>
             </select></label>
-            <label>Rozdzielczość tekstur materiałów<select id="render-texture-size">
+            <label>Material texture resolution<select id="render-texture-size">
               <option value="128">128 × 128</option><option value="256">256 × 256</option>
             </select></label>
-            <label>Zasięg drzew<select id="render-forest">
+            <label>Tree draw distance<select id="render-forest">
               <option value="0.55">55%</option><option value="0.8">80%</option>
               <option value="1">100%</option><option value="1.15">115%</option>
             </select></label>
-            <label>Gęstość trawy<select id="render-grass">
+            <label>Grass density<select id="render-grass">
               <option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option>
             </select></label>
-            <label>Zasięg widoku<select id="render-view-distance">
+            <label>Draw distance<select id="render-view-distance">
               <option value="0.7">70%</option><option value="0.85">85%</option><option value="1">100%</option>
             </select></label>
-            <label>Detal geometrii<select id="render-lod">
-              <option value="0.7">Niski</option><option value="0.85">Średni</option>
-              <option value="1">Wysoki</option><option value="1.15">Ultra</option>
+            <label>Geometry detail<select id="render-lod">
+              <option value="0.7">Low</option><option value="0.85">Medium</option>
+              <option value="1">High</option><option value="1.15">Ultra</option>
             </select></label>
-            <label>Cząstki otoczenia<select id="render-particles">
+            <label>Ambient particles<select id="render-particles">
               <option value="0.4">40%</option><option value="0.7">70%</option><option value="1">100%</option>
             </select></label>
-            <label><input id="render-flood-haze" type="checkbox"> Poświata reflektorów we mgle</label>
-            <label><input id="render-terrain-detail" type="checkbox"> Detale powierzchni terenu</label>
-            <label><input id="render-water-detail" type="checkbox"> Detale wody</label>
-            <label><input id="render-environment-lighting" type="checkbox"> Oświetlenie hemisferyczne</label>
-            <label><input id="render-environment-map" type="checkbox"> Odbicia pancerza z mapy HDR</label>
-            <label><input id="render-hdr-scene" type="checkbox"> Bufor HDR i tone mapping</label>
-            <label><input id="render-post" type="checkbox"> Bloom i korekcja obrazu</label>
-            <label><input id="render-aa" type="checkbox"> Wygładzanie krawędzi</label>
+            <label><input id="render-flood-haze" type="checkbox"> Floodlight glow in fog</label>
+            <label><input id="render-terrain-detail" type="checkbox"> Terrain surface detail</label>
+            <label><input id="render-water-detail" type="checkbox"> Water detail</label>
+            <label><input id="render-environment-lighting" type="checkbox"> Hemispheric lighting</label>
+            <label><input id="render-environment-map" type="checkbox"> HDR environment reflections on armor</label>
+            <label><input id="render-hdr-scene" type="checkbox"> HDR buffer and tone mapping</label>
+            <label><input id="render-post" type="checkbox"> Bloom and color grading</label>
+            <label><input id="render-aa" type="checkbox"> Anti-aliasing</label>
           </div>
         </div>
       </details>
       <div id="campaign-panel" role="tabpanel" aria-labelledby="campaign-tab">
       <section class="hero" aria-labelledby="title">
         <div class="hero-copy">
-          <p class="eyebrow"><span></span> KAMPANIA PANCERNA</p>
+          <p class="eyebrow"><span></span> ARMORED CAMPAIGN</p>
           <h1 id="title">IRON <em>SURGE</em></h1>
-          <p class="intro">Przejmij eksperymentalny czołg i zniszcz sieć zbuntowanych maszyn.</p>
-          <button class="primary" id="launch" type="button"><span aria-hidden="true">▶</span> ROZPOCZNIJ MISJĘ</button>
+          <p class="intro">Take command of an experimental tank and destroy the rogue machine network.</p>
+          <button class="primary" id="launch" type="button"><span aria-hidden="true">▶</span> START MISSION</button>
         </div>
-        <div class="hero-tag"><span></span> POJAZD IS-09</div>
+        <div class="hero-tag"><span></span> IS-09 VEHICLE</div>
       </section>
       <section class="missions" aria-labelledby="missions-title">
-        <div class="section-head"><h2 id="missions-title">WYBIERZ MISJĘ</h2><span id="progress">0 / 4 UKOŃCZONO</span></div>
+        <div class="section-head"><h2 id="missions-title">SELECT MISSION</h2><span id="progress">0 / 4 COMPLETED</span></div>
         <div id="mission-list" class="mission-list"></div>
       </section>
       <section class="controls" aria-labelledby="controls-title">
-        <h2 id="controls-title">STEROWANIE</h2>
-        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Jazda</span></div>
-        <div><kbd>MYSZ</kbd><span>Kamera i celowanie</span></div>
-        <div><kbd>LPM</kbd><kbd>F</kbd><span>Ogień</span></div>
-        <div><kbd>SPACJA</kbd><span>Skok</span></div>
-        <div><kbd>1–6</kbd><span>Broń</span></div>
-        <div><kbd>Q</kbd><span>Poduszkowiec</span></div>
-        <div><kbd>C</kbd><span>Kamera</span></div>
-        <div><kbd>M</kbd><span>Mapa sektora</span></div>
-        <div><kbd>ESC</kbd><span>Pauza</span></div>
+        <h2 id="controls-title">CONTROLS</h2>
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Drive</span></div>
+        <div><kbd>MOUSE</kbd><span>Look and aim</span></div>
+        <div><kbd>LMB</kbd><kbd>F</kbd><span>Fire</span></div>
+        <div><kbd>SPACE</kbd><span>Jump</span></div>
+        <div><kbd>1–6</kbd><span>Weapon</span></div>
+        <div><kbd>Q</kbd><span>Hover mode</span></div>
+        <div><kbd>C</kbd><span>Camera</span></div>
+        <div><kbd>M</kbd><span>Sector map</span></div>
+        <div><kbd>ESC</kbd><span>Pause</span></div>
       </section>
       </div>
       <section id="gallery-panel" role="tabpanel" aria-labelledby="gallery-tab" hidden>
         <div class="gallery-layout">
           <div class="gallery-stage">
-            <canvas id="gallery-canvas" class="preview-canvas" tabindex="0" aria-label="Podgląd modelu 3D" aria-describedby="gallery-help"></canvas>
+            <canvas id="gallery-canvas" class="preview-canvas" tabindex="0" aria-label="3D model preview" aria-describedby="gallery-help"></canvas>
             <p id="gallery-status" class="preview-status" role="status" hidden></p>
-            <div class="gallery-tools" aria-label="Sterowanie kamerą">
-              <button id="gallery-out" class="quiet" type="button" aria-label="Oddal">−</button>
-              <button id="gallery-in" class="quiet" type="button" aria-label="Przybliż">+</button>
-              <button id="gallery-reset" class="quiet" type="button">Przywróć widok</button>
+            <div class="gallery-tools" aria-label="Camera controls">
+              <button id="gallery-out" class="quiet" type="button" aria-label="Zoom out">−</button>
+              <button id="gallery-in" class="quiet" type="button" aria-label="Zoom in">+</button>
+              <button id="gallery-reset" class="quiet" type="button">Reset view</button>
             </div>
           </div>
           <div class="gallery-controls">
-            <label>Kategoria<select id="gallery-category"></select></label>
+            <label>Category<select id="gallery-category"></select></label>
             <label>Model<select id="gallery-model"></select></label>
             <div class="gallery-step">
-              <button id="gallery-prev" class="quiet" type="button">← Poprzedni</button>
-              <button id="gallery-next" class="quiet" type="button">Następny →</button>
+              <button id="gallery-prev" class="quiet" type="button">← Previous</button>
+              <button id="gallery-next" class="quiet" type="button">Next →</button>
             </div>
-            <label>Oświetlenie misji<select id="gallery-light"></select></label>
-            <p id="gallery-help" class="preview-help">Przeciągnij model myszą lub palcem, aby go obrócić. Kółko i przyciski +/− zmieniają zbliżenie. Po wybraniu podglądu działają też strzałki.</p>
+            <label>Mission lighting<select id="gallery-light"></select></label>
+            <p id="gallery-help" class="preview-help">Drag with a mouse or touch to rotate. Scroll or use +/− to zoom. The arrow keys work when the preview has focus.</p>
           </div>
         </div>
       </section>
       <section id="generator-panel" role="tabpanel" aria-labelledby="generator-tab" hidden>
         <div class="gallery-layout">
           <div class="gallery-stage">
-            <canvas id="generator-canvas" class="preview-canvas" tabindex="0" aria-label="Podgląd wygenerowanego pojazdu" aria-describedby="generator-help"></canvas>
+            <canvas id="generator-canvas" class="preview-canvas" tabindex="0" aria-label="Generated vehicle preview" aria-describedby="generator-help"></canvas>
             <p id="generator-status" class="preview-status" role="status" hidden></p>
-            <div class="gallery-tools" aria-label="Sterowanie kamerą">
-              <button id="generator-out" class="quiet" type="button" aria-label="Oddal">−</button>
-              <button id="generator-in" class="quiet" type="button" aria-label="Przybliż">+</button>
-              <button id="generator-reset" class="quiet" type="button">Przywróć widok</button>
+            <div class="gallery-tools" aria-label="Camera controls">
+              <button id="generator-out" class="quiet" type="button" aria-label="Zoom out">−</button>
+              <button id="generator-in" class="quiet" type="button" aria-label="Zoom in">+</button>
+              <button id="generator-reset" class="quiet" type="button">Reset view</button>
             </div>
           </div>
           <form id="generator-form" class="gallery-controls">
             <label>Seed<input id="generator-seed" type="text" value="IS-09" maxlength="80" required autocomplete="off" spellcheck="false"></label>
-            <label>Sylwetka<select id="generator-profile"></select></label>
-            <label>Układ gąsienic<select id="generator-tracks">
-              <option value="auto">Według seeda</option><option value="single">Pojedyncze</option><option value="tandem">Podwójne · tandem</option>
+            <label>Vehicle silhouette<select id="generator-profile"></select></label>
+            <label>Track layout<select id="generator-tracks">
+              <option value="auto">From seed</option><option value="single">Single</option><option value="tandem">Dual · tandem</option>
             </select></label>
-            <label>Wyposażenie<select id="generator-equipment">
-              <option value="auto">Automatyczne</option><option value="assault">Szturmowe</option><option value="scout">Rozpoznawcze</option>
-              <option value="support">Impulsowe</option><option value="engineer">Inżynieryjne</option>
+            <label>Equipment<select id="generator-equipment">
+              <option value="auto">Automatic</option><option value="assault">Assault</option><option value="scout">Recon</option>
+              <option value="support">Pulse</option><option value="engineer">Engineering</option>
             </select></label>
             <div class="generator-actions">
-              <button class="primary" type="submit">Generuj</button>
-              <button id="generator-random" class="quiet" type="button">Losuj seed</button>
+              <button class="primary" type="submit">Generate</button>
+              <button id="generator-random" class="quiet" type="button">Randomize seed</button>
             </div>
             <output id="generator-result" for="generator-seed generator-profile generator-tracks generator-equipment"></output>
-            <label>Oświetlenie misji<select id="generator-light"></select></label>
-            <p id="generator-help" class="preview-help">Przeciągnij, aby obrócić model. Kółko i przyciski +/− zmieniają zbliżenie.</p>
+            <label>Mission lighting<select id="generator-light"></select></label>
+            <p id="generator-help" class="preview-help">Drag to rotate. Scroll or use +/− to zoom.</p>
           </form>
         </div>
       </section>
       <section id="coop-panel" class="coop-panel" role="tabpanel" aria-labelledby="coop-tab" hidden>
-        <h2>Kooperacja</h2>
-        <p class="coop-mission">Strefa zalewu · 2–4 graczy</p>
+        <h2>Co-op</h2>
+        <p class="coop-mission">Flood Zone · 2–4 players</p>
         <div class="coop-connection">
-          <label for="coop-mode">Połączenie</label>
+          <label for="coop-mode">Connection</label>
           <select id="coop-mode">
-            <option value="local">Karty tej samej przeglądarki</option>
-            <option value="peer">Przez internet · WebRTC</option>
+            <option value="local">Tabs in the same browser</option>
+            <option value="peer">Online · WebRTC</option>
           </select>
         </div>
         <div id="coop-entry">
-          <button id="coop-create" class="primary" type="button">Utwórz pokój</button>
+          <button id="coop-create" class="primary" type="button">Create room</button>
           <form id="coop-join">
-            <label for="coop-code">Kod pokoju</label>
+            <label for="coop-code">Room code</label>
             <div class="coop-actions">
               <input id="coop-code" name="code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
-              <button class="quiet" type="submit">Dołącz</button>
+              <button class="quiet" type="submit">Join</button>
             </div>
           </form>
           <form id="coop-peer-join" class="coop-signal" hidden>
-            <label for="coop-peer-offer">Zaproszenie od gospodarza</label>
+            <label for="coop-peer-offer">Invitation from host</label>
             <textarea id="coop-peer-offer" rows="3" maxlength="65536" required spellcheck="false"></textarea>
-            <button class="quiet" type="submit">Przygotuj odpowiedź</button>
+            <button class="quiet" type="submit">Generate answer</button>
           </form>
         </div>
         <div id="coop-room" hidden>
-          <p>Kod pokoju <strong id="coop-room-code"></strong></p>
-          <ul id="coop-roster" aria-label="Gracze"></ul>
+          <p>Room code <strong id="coop-room-code"></strong></p>
+          <ul id="coop-roster" aria-label="Players"></ul>
           <div class="coop-actions">
-            <button id="coop-invite" class="quiet" type="button" hidden>Otwórz kartę gracza</button>
-            <button id="coop-ready" class="quiet" type="button">Gotowy</button>
-            <button id="coop-start" class="primary" type="button">Rozpocznij misję</button>
-            <button id="coop-leave" class="quiet" type="button">Opuść pokój</button>
+            <button id="coop-invite" class="quiet" type="button" hidden>Open player tab</button>
+            <button id="coop-ready" class="quiet" type="button">Ready</button>
+            <button id="coop-start" class="primary" type="button">Start mission</button>
+            <button id="coop-leave" class="quiet" type="button">Leave room</button>
           </div>
         </div>
         <div id="coop-peer-exchange" hidden>
           <div class="coop-actions">
-            <button id="coop-peer-new" class="quiet" type="button">Wygeneruj zaproszenie</button>
-            <button id="coop-peer-cancel" class="quiet" type="button" hidden>Anuluj zaproszenie</button>
+            <button id="coop-peer-new" class="quiet" type="button">Generate invitation</button>
+            <button id="coop-peer-cancel" class="quiet" type="button" hidden>Cancel invitation</button>
           </div>
           <div id="coop-peer-share" class="coop-signal" hidden>
             <label id="coop-peer-label" for="coop-peer-output"></label>
             <textarea id="coop-peer-output" rows="3" readonly spellcheck="false"></textarea>
-            <button id="coop-peer-copy" class="quiet" type="button">Kopiuj tekst</button>
+            <button id="coop-peer-copy" class="quiet" type="button">Copy text</button>
           </div>
           <form id="coop-peer-accept" class="coop-signal" hidden>
-            <label for="coop-peer-answer">Odpowiedź od gracza</label>
+            <label for="coop-peer-answer">Answer from player</label>
             <textarea id="coop-peer-answer" rows="3" maxlength="65536" required spellcheck="false"></textarea>
-            <button class="quiet" type="submit">Połącz gracza</button>
+            <button class="quiet" type="submit">Connect player</button>
           </form>
           <p id="coop-peer-status" role="status" aria-live="polite"></p>
         </div>
         <p id="coop-status" role="status" aria-live="polite"></p>
-        <p id="coop-file-help" class="preview-help" hidden>Przy otwarciu z pliku użyj przycisku „Otwórz kartę gracza”, aby dołączyć bez lokalnego serwera.</p>
+        <p id="coop-file-help" class="preview-help" hidden>When opening from a file, use “Open player tab” to join without a local server.</p>
       </section>
       <section id="editor-panel" role="tabpanel" aria-labelledby="editor-tab" hidden>
         <div class="map-toolbar">
-          <label>Szablon<select id="map-template"></select></label>
-          <button id="map-new" type="button" class="quiet">Otwórz szablon</button>
-          <button id="map-city" type="button" class="quiet map-city-trigger">Generuj z mapy miasta</button>
-          <button id="map-undo" type="button" class="quiet">Cofnij</button>
-          <button id="map-import" type="button" class="quiet">Importuj</button>
+          <label>Template<select id="map-template"></select></label>
+          <button id="map-new" type="button" class="quiet">Open template</button>
+          <button id="map-city" type="button" class="quiet map-city-trigger">Generate from a city map</button>
+          <button id="map-undo" type="button" class="quiet">Undo</button>
+          <button id="map-import" type="button" class="quiet">Import</button>
           <input id="map-file" type="file" accept=".json,application/json" hidden>
-          <button id="map-export" type="button" class="quiet">Eksportuj</button>
-          <button id="map-analyze" type="button" class="quiet">Sprawdź przejazd</button>
-          <button id="map-test" type="button" class="primary">Testuj mapę</button>
+          <button id="map-export" type="button" class="quiet">Export</button>
+          <button id="map-analyze" type="button" class="quiet">Check routes</button>
+          <button id="map-test" type="button" class="primary">Test map</button>
         </div>
         <p id="map-status" role="status"></p>
         <p id="city-summary" role="status"></p>
@@ -267,147 +267,147 @@
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors (ODbL)</a> ·
           <a id="city-elevation-credit" href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>
         </p>
-        <ul id="map-issues" aria-label="Błędy mapy"></ul>
+        <ul id="map-issues" aria-label="Map errors"></ul>
         <p id="map-analysis-status" role="status"></p>
-        <ul id="map-warnings" aria-label="Ostrzeżenia o przejeździe"></ul>
+        <ul id="map-warnings" aria-label="Route warnings"></ul>
         <div class="map-layout">
-          <section id="map-preview" class="map-stage" aria-label="Scena edytora map 3D">
+          <section id="map-preview" class="map-stage" aria-label="3D map editor">
             <div class="map-preview-viewport">
-              <canvas id="map-preview-canvas" tabindex="0" aria-label="Scena edytora map 3D" aria-describedby="map-preview-help"></canvas>
+              <canvas id="map-preview-canvas" tabindex="0" aria-label="3D map editor" aria-describedby="map-preview-help"></canvas>
               <canvas id="map-preview-labels" aria-hidden="true"></canvas>
               <p id="map-preview-status" class="preview-status" role="status" hidden></p>
               <div class="map-preview-tools">
-                <button id="map-preview-out" class="quiet" type="button" aria-label="Oddal widok">−</button>
-                <button id="map-preview-in" class="quiet" type="button" aria-label="Przybliż widok">+</button>
-                <button id="map-preview-pan" class="quiet" type="button" aria-pressed="false">Przesuwanie kamery</button>
-                <button id="map-preview-focus" class="quiet" type="button">Pokaż zaznaczenie</button>
-                <button id="map-preview-reset" class="quiet" type="button">Widok startowy</button>
-                <button id="map-preview-north" class="quiet" type="button" hidden>Północ u góry</button>
+                <button id="map-preview-out" class="quiet" type="button" aria-label="Zoom out">−</button>
+                <button id="map-preview-in" class="quiet" type="button" aria-label="Zoom in">+</button>
+                <button id="map-preview-pan" class="quiet" type="button" aria-pressed="false">Pan camera</button>
+                <button id="map-preview-focus" class="quiet" type="button">Focus selection</button>
+                <button id="map-preview-reset" class="quiet" type="button">Reset camera</button>
+                <button id="map-preview-north" class="quiet" type="button" hidden>North up</button>
               </div>
             </div>
-            <div class="map-preview-options" role="group" aria-label="Nakładki">
-              <label><input id="map-preview-height" type="checkbox"> Wysokości</label>
-              <label><input id="map-preview-collision" type="checkbox"> Kolizje</label>
-              <label><input id="map-preview-hazard" type="checkbox"> Zagrożenia</label>
+            <div class="map-preview-options" role="group" aria-label="Overlays">
+              <label><input id="map-preview-height" type="checkbox"> Elevations</label>
+              <label><input id="map-preview-collision" type="checkbox"> Collision</label>
+              <label><input id="map-preview-hazard" type="checkbox"> Hazards</label>
             </div>
             <div class="map-stage-controls">
-              <label><input id="map-snap" type="checkbox" checked> Przyciągaj co 5 m</label>
-              <label><input id="map-area-select" type="checkbox"> Zaznaczanie obszarem</label>
+              <label><input id="map-snap" type="checkbox" checked> Snap to 5 m</label>
+              <label><input id="map-area-select" type="checkbox"> Box selection</label>
             </div>
-            <div class="map-layers" role="group" aria-label="Warstwy zaznaczania">
-              <label><input id="map-layer-heights" type="checkbox" checked> Wzniesienia</label>
-              <label><input id="map-layer-roads" type="checkbox" checked> Drogi</label>
-              <label><input id="map-layer-hazards" type="checkbox" checked> Przeprawy</label>
-              <label><input id="map-layer-scenery" type="checkbox" checked> Sceneria</label>
-              <label><input id="map-layer-mission" type="checkbox" checked> Logika misji</label>
+            <div class="map-layers" role="group" aria-label="Selection layers">
+              <label><input id="map-layer-heights" type="checkbox" checked> Elevation features</label>
+              <label><input id="map-layer-roads" type="checkbox" checked> Roads</label>
+              <label><input id="map-layer-hazards" type="checkbox" checked> Crossings</label>
+              <label><input id="map-layer-scenery" type="checkbox" checked> Scenery</label>
+              <label><input id="map-layer-mission" type="checkbox" checked> Mission objects</label>
             </div>
             <p id="map-preview-action" role="status"></p>
-            <p id="map-preview-help" class="preview-help">Kliknij znacznik, aby zaznaczyć obiekt, lub przeciągnij go, aby przesunąć zaznaczenie. Użyj Shift i kliknięcia, aby zaznaczyć kilka obiektów. Przeciągnięcie tła obraca kamerę, a kółko zmienia zbliżenie. WASD przesuwa kamerę.</p>
+            <p id="map-preview-help" class="preview-help">Click a marker to select it or drag it to move the selection. Shift-click to select multiple objects. Drag the background to orbit, scroll to zoom, and use WASD to pan.</p>
           </section>
           <div class="map-sidebar">
             <div class="map-fields">
-              <label>Tytuł<input id="map-title" maxlength="80"></label>
-              <label>Profil<select id="map-profile"></select></label>
-              <label>Oświetlenie
+              <label>Title<input id="map-title" maxlength="80"></label>
+              <label>Profile<select id="map-profile"></select></label>
+              <label>Lighting
                 <select id="map-lighting">
-                  <option value="default">Z profilu mapy</option>
-                  <option value="clear">Dzień</option>
-                  <option value="overcast">Zachmurzenie</option>
-                  <option value="sunset">Zachód słońca</option>
-                  <option value="night">Noc</option>
+                  <option value="default">Use map profile</option>
+                  <option value="clear">Day</option>
+                  <option value="overcast">Overcast</option>
+                  <option value="sunset">Sunset</option>
+                  <option value="night">Night</option>
                 </select>
               </label>
-              <label>Ekspozycja (EV)<input id="map-exposure" type="number" min="-1.5" max="1.5" step="any"></label>
-              <label>Korekta importu HDR (EV)<input id="map-hdr-exposure" type="number" min="-8" max="8" step="any" value="0"></label>
-              <label>Panorama HDR (.hdr)<input id="map-hdr-file" type="file" accept=".hdr,image/vnd.radiance"></label>
+              <label>Exposure (EV)<input id="map-exposure" type="number" min="-1.5" max="1.5" step="any"></label>
+              <label>HDR import exposure (EV)<input id="map-hdr-exposure" type="number" min="-8" max="8" step="any" value="0"></label>
+              <label>HDR panorama (.hdr)<input id="map-hdr-file" type="file" accept=".hdr,image/vnd.radiance"></label>
               <p id="map-hdr-label" class="preview-help" hidden></p>
-              <button id="map-hdr-remove" class="quiet" type="button" hidden>Usuń panoramę HDR</button>
-              <label>Promień mapy (m)<input id="map-radius" type="number" min="60" max="1250" step="any"></label>
+              <button id="map-hdr-remove" class="quiet" type="button" hidden>Remove HDR panorama</button>
+              <label>Map radius (m)<input id="map-radius" type="number" min="60" max="1250" step="any"></label>
               <label>Seed<input id="map-seed" type="number" min="0" max="4294967295"></label>
-              <label>Pas zagrożenia<select id="map-hazard"><option value="">Brak</option><option value="water">Woda</option><option value="lava">Lawa</option></select></label>
+              <label>Hazard band<select id="map-hazard"><option value="">None</option><option value="water">Water</option><option value="lava">Lava</option></select></label>
               <div id="map-hazard-range" hidden>
-                <label>Południe Z (m)<input id="map-hazard-south" type="number" step="any"></label>
-                <label>Północ Z (m)<input id="map-hazard-north" type="number" step="any"></label>
+                <label>South Z (m)<input id="map-hazard-south" type="number" step="any"></label>
+                <label>North Z (m)<input id="map-hazard-north" type="number" step="any"></label>
               </div>
             </div>
             <div class="map-fields">
-              <label>Nowy obiekt<select id="map-kind"></select></label>
+              <label>New object<select id="map-kind"></select></label>
               <div class="map-object-actions">
-                <button id="map-place" class="quiet" type="button">Umieść w scenie</button>
-                <button id="map-add" class="quiet" type="button">Dodaj w domyślnej pozycji</button>
+                <button id="map-place" class="quiet" type="button">Place in scene</button>
+                <button id="map-add" class="quiet" type="button">Add at default position</button>
               </div>
-              <label>Obiekty<select id="map-objects" size="6" multiple></select></label>
+              <label>Objects<select id="map-objects" size="6" multiple></select></label>
               <div id="map-properties" class="map-properties"></div>
               <div class="map-object-actions">
-                <button id="map-rotate" class="quiet" type="button" hidden>Obróć o 90°</button>
-                <button id="map-remove" class="quiet" type="button" hidden>Usuń zaznaczony obiekt</button>
+                <button id="map-rotate" class="quiet" type="button" hidden>Rotate 90°</button>
+                <button id="map-remove" class="quiet" type="button" hidden>Remove selected object</button>
               </div>
             </div>
           </div>
         </div>
         <dialog id="city-dialog" class="city-dialog" aria-labelledby="city-title">
-          <h2 id="city-title">Generuj z mapy miasta</h2>
+          <h2 id="city-title">Generate from a city map</h2>
           <form id="city-search" class="city-controls">
-            <label>Miejscowość, link lub współrzędne<input id="city-query" type="search" placeholder="np. Wrocław" maxlength="400"></label>
-            <button type="submit" class="quiet">Szukaj</button>
+            <label>City, map link, or coordinates<input id="city-query" type="search" placeholder="e.g. Wrocław" maxlength="400"></label>
+            <button type="submit" class="quiet">Search</button>
           </form>
-          <select id="city-results" aria-label="Wyniki wyszukiwania" hidden></select>
-          <div id="city-basemap" aria-label="Mapa wyboru wycinka"></div>
+          <select id="city-results" aria-label="Search results" hidden></select>
+          <div id="city-basemap" aria-label="Area selection map"></div>
           <p id="city-location" class="preview-help"></p>
           <div class="city-controls">
-            <label>Rozmiar wycinka <output id="city-size-output" for="city-size">1 × 1 km</output>
+            <label>Area size <output id="city-size-output" for="city-size">1 × 1 km</output>
               <input id="city-size" type="range" min="0.2" max="10" value="1" step="0.1">
             </label>
-            <button id="city-use-center" type="button" class="quiet">Użyj środka widoku</button>
-            <button id="city-fit" type="button" class="quiet">Pokaż ramkę</button>
-            <label class="city-check"><input id="city-elevation" type="checkbox" checked> Wysokości terenu</label>
+            <button id="city-use-center" type="button" class="quiet">Use view center</button>
+            <button id="city-fit" type="button" class="quiet">Fit selection</button>
+            <label class="city-check"><input id="city-elevation" type="checkbox" checked> Terrain elevation</label>
           </div>
-          <p class="preview-help">Przeciągnij pomarańczowy uchwyt, aby przesunąć ramkę.</p>
+          <p class="preview-help">Drag the orange handle to move the selection.</p>
           <div id="city-progress-panel" hidden>
-            <progress id="city-progress" aria-describedby="city-progress-detail" aria-label="Postęp importu"></progress>
+            <progress id="city-progress" aria-describedby="city-progress-detail" aria-label="Import progress"></progress>
             <p id="city-progress-detail"></p>
           </div>
           <p id="city-status" role="status"></p>
           <div class="city-actions">
-            <button id="city-close" type="button" class="quiet">Zamknij</button>
-            <button id="city-flat" type="button" class="quiet" hidden>Użyj płaskiego terenu</button>
-            <button id="city-generate" type="button" class="primary">Generuj planszę</button>
+            <button id="city-close" type="button" class="quiet">Close</button>
+            <button id="city-flat" type="button" class="quiet" hidden>Use flat terrain</button>
+            <button id="city-generate" type="button" class="primary">Generate map</button>
           </div>
         </dialog>
       </section>
     </main>
   </div>
   <main id="game" hidden>
-    <canvas id="scene" aria-label="Pole walki 3D"></canvas>
+    <canvas id="scene" aria-label="3D battlefield"></canvas>
     <div class="hud">
       <div class="objective instrument"><small id="hud-sector"></small><strong id="hud-mission"></strong><span id="hud-goal"></span><span id="hud-distance"></span></div>
-      <div class="hud-options"><button id="pause" class="quiet instrument" type="button">Ⅱ <span>PAUZA</span></button><button class="quiet audio instrument" type="button" aria-pressed="false"><span>DŹWIĘK WŁ.</span></button><button class="quiet music instrument" type="button" aria-pressed="false"><span>MUZYKA WŁ.</span></button><div class="hud-fps instrument"><span id="fps">—</span> FPS</div></div>
+      <div class="hud-options"><button id="pause" class="quiet instrument" type="button">Ⅱ <span>PAUSE</span></button><button class="quiet audio instrument" type="button" aria-pressed="false"><span>SOUND ON</span></button><button class="quiet music instrument" type="button" aria-pressed="false"><span>MUSIC ON</span></button><div class="hud-fps instrument"><span id="fps">—</span> FPS</div></div>
       <div id="reticle" aria-hidden="true"></div>
       <div id="target-label"></div>
       <a id="city-game-attribution" href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener" hidden>© Overture Maps Foundation · © OpenStreetMap contributors</a>
-      <div class="status instrument"><div><small>PANCERZ</small><b id="health"></b></div><div class="meter"><i id="health-bar"></i></div><div><small id="mode"></small><span id="speed"></span></div></div>
-      <div class="weapons instrument" aria-label="Uzbrojenie">
+      <div class="status instrument"><div><small>ARMOR</small><b id="health"></b></div><div class="meter"><i id="health-bar"></i></div><div><small id="mode"></small><span id="speed"></span></div></div>
+      <div class="weapons instrument" aria-label="Weapons">
         <div id="weapon-bank"></div>
-        <div class="weapon-charge"><span id="weapon-info"></span><span>Ładunki <b id="ammo"></b></span></div>
+        <div class="weapon-charge"><span id="weapon-info"></span><span>Charges <b id="ammo"></b></span></div>
       </div>
-      <canvas class="radar instrument" id="radar" width="320" height="320" aria-label="Radar taktyczny. Kliknij lub naciśnij M, aby przełączyć widok."></canvas>
+      <canvas class="radar instrument" id="radar" width="320" height="320" aria-label="Tactical radar. Click or press M to switch views."></canvas>
       <p id="notice" role="status"></p>
       <div id="damage"></div>
       <div id="chill" aria-hidden="true"></div>
     </div>
-    <div id="touch-controls" aria-label="Sterowanie dotykowe">
-      <div><button data-key="KeyW" aria-label="Przód">▲</button><div><button data-key="KeyA" aria-label="Lewo">◀</button><button data-key="KeyS" aria-label="Cofnij">▼</button><button data-key="KeyD" aria-label="Prawo">▶</button></div></div>
-      <div><button data-key="KeyQ" aria-label="Zmień tryb">Q</button><button data-key="KeyC" aria-label="Zmień kamerę">C</button><button data-key="Space" aria-label="Skocz">⇧</button><button data-key="KeyF" aria-label="Strzelaj">●</button></div>
+    <div id="touch-controls" aria-label="Touch controls">
+      <div><button data-key="KeyW" aria-label="Forward">▲</button><div><button data-key="KeyA" aria-label="Left">◀</button><button data-key="KeyS" aria-label="Reverse">▼</button><button data-key="KeyD" aria-label="Right">▶</button></div></div>
+      <div><button data-key="KeyQ" aria-label="Switch drive mode">Q</button><button data-key="KeyC" aria-label="Switch camera">C</button><button data-key="Space" aria-label="Jump">⇧</button><button data-key="KeyF" aria-label="Fire">●</button></div>
     </div>
     <div id="overlay" class="overlay" hidden>
       <section class="dialog instrument" aria-labelledby="dialog-title">
         <p class="eyebrow" id="dialog-kicker"></p><h2 id="dialog-title"></h2><p id="dialog-info"></p>
         <details id="pause-render-settings" class="render-settings" hidden>
-          <summary>Grafika</summary>
-          <p id="pause-render-fallback" hidden>Ustawienia zostaną zapisane. Presety grafiki działają w trybie WebGL.</p>
+          <summary>Graphics</summary>
+          <p id="pause-render-fallback" hidden>Settings are saved. Graphics presets require WebGL.</p>
         </details>
         <button id="dialog-action" class="primary" type="button"></button>
-        <button id="menu" class="quiet" type="button">WRÓĆ DO MENU</button>
+        <button id="menu" class="quiet" type="button">BACK TO MENU</button>
       </section>
     </div>
   </main>

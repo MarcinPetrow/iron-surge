@@ -1,10 +1,10 @@
 "use strict";
 
 const vehicleLoadouts = {
-  assault:{name:"Szturmowy", equipment:"Podwójne działo i pancerz dodatkowy", width:1.02, height:1.02, length:1},
-  scout:{name:"Rozpoznawczy", equipment:"Lekkie działo i maszt optyczny", width:.91, height:.87, length:.92},
-  support:{name:"Impulsowy", equipment:"Projektor impulsowy i boczne moduły", width:1.04, height:.97, length:1.06},
-  engineer:{name:"Inżynieryjny", equipment:"Kabina robocza i lemiesz", width:1.08, height:1.03, length:.99}
+  assault:{name:"Assault", equipment:"Twin cannon and add-on armor", width:1.02, height:1.02, length:1},
+  scout:{name:"Recon", equipment:"Light cannon and optical mast", width:.91, height:.87, length:.92},
+  support:{name:"Pulse", equipment:"Pulse projector and side modules", width:1.04, height:.97, length:1.06},
+  engineer:{name:"Engineering", equipment:"Work cab and dozer blade", width:1.08, height:1.03, length:.99}
 };
 
 const vehicleFinishes = [
@@ -16,11 +16,11 @@ const vehicleFinishes = [
 ];
 
 const vehicleProfiles = {
-  behemoth:{code:"EX-33", name:"EX-33 Behemoth", equipment:"Lemiesz segmentowy i chwytak", size:[1.12,1.04,1.08], accent:[1,.37,.08], armor:[1.07,1.02,.91]},
-  goliath:{code:"HVT-9", name:"HVT-9 Goliath", equipment:"Podnoszone wentylatory i kompaktowa wieża", size:[1.11,1.025,1.10], accent:[1,.17,.10], armor:[1.05,1.01,.99]},
-  cerberus:{code:"ZR-44", name:"ZR-44 Cerberus", equipment:"Podwójne zasobniki na wspólnej platformie", size:[1.08,.95,1.08], accent:[1,.12,.07], armor:[1.04,1.02,.98]},
-  forgehammer:{code:"RQ-88", name:"RQ-88 Forgehammer", equipment:"Szeroki emiter, lemiesz i wysięgnik", size:[1.15,1.10,1.08], accent:[1,.48,.08], armor:[1.12,1.05,.91]},
-  vigilant:{code:"SK-71", name:"SK-71 Vigilant", equipment:"Radar panelowy i boczne moduły", size:[1.02,.96,1.02], accent:[.20,.82,1], armor:[.92,1.01,1.10]}
+  behemoth:{code:"EX-33", name:"EX-33 Behemoth", equipment:"Segmented blade and grabber", size:[1.12,1.04,1.08], accent:[1,.37,.08], armor:[1.07,1.02,.91]},
+  goliath:{code:"HVT-9", name:"HVT-9 Goliath", equipment:"Lift fans and compact turret", size:[1.11,1.025,1.10], accent:[1,.17,.10], armor:[1.05,1.01,.99]},
+  cerberus:{code:"ZR-44", name:"ZR-44 Cerberus", equipment:"Twin pods on a shared mount", size:[1.08,.95,1.08], accent:[1,.12,.07], armor:[1.04,1.02,.98]},
+  forgehammer:{code:"RQ-88", name:"RQ-88 Forgehammer", equipment:"Wide emitter, dozer blade, and boom", size:[1.15,1.10,1.08], accent:[1,.48,.08], armor:[1.12,1.05,.91]},
+  vigilant:{code:"SK-71", name:"SK-71 Vigilant", equipment:"Panel radar and side modules", size:[1.02,.96,1.02], accent:[.20,.82,1], armor:[.92,1.01,1.10]}
 };
 
 function vehicleRandom(seed,group) {

@@ -4,27 +4,27 @@ const HDR_MAX_BYTES = 40*1024*1024;
 const HDR_RANGE_LOG = 12;
 
 function readRadianceHdr(bytes) {
-  const sizeError = "Panorama HDR musi mieć format 2:1, do 4096 × 2048 pikseli.";
-  const dataError = "Dane pikseli HDR są niekompletne lub uszkodzone.";
-  if (bytes.length > HDR_MAX_BYTES) throw new Error("Plik HDR przekracza 40 MiB.");
+  const sizeError = "The HDR panorama must use a 2:1 aspect ratio and be at most 4096 × 2048 pixels.";
+  const dataError = "The HDR pixel data is incomplete or corrupt.";
+  if (bytes.length > HDR_MAX_BYTES) throw new Error("The HDR file exceeds 40 MiB.");
   let offset = 0;
   const line = () => {
     const end = bytes.indexOf(10,offset);
-    if (end < 0 || end > 16384) throw new Error("Nieprawidłowy nagłówek Radiance HDR.");
+    if (end < 0 || end > 16384) throw new Error("Invalid Radiance HDR header.");
     const value = String.fromCharCode(...bytes.subarray(offset,end)).trim();
     offset = end+1;
     return value;
   };
-  if (!["#?RADIANCE","#?RGBE"].includes(line())) throw new Error("Wybierz panoramę Radiance HDR.");
+  if (!["#?RADIANCE","#?RGBE"].includes(line())) throw new Error("Choose a Radiance HDR panorama.");
   let format;
   for (let entry=line(); entry; entry=line()) {
     if (!entry.startsWith("FORMAT=")) continue;
-    if (format !== undefined) throw new Error("Plik HDR zawiera powtórzone pole FORMAT.");
+    if (format !== undefined) throw new Error("The HDR file contains a duplicate FORMAT field.");
     format = entry.slice(7);
   }
-  if (format !== "32-bit_rle_rgbe") throw new Error("Obsługiwane są panoramy Radiance RGBE.");
+  if (format !== "32-bit_rle_rgbe") throw new Error("Supported panoramas use the Radiance RGBE format.");
   const dimensions = /^-Y\s+(\d+)\s+\+X\s+(\d+)$/.exec(line());
-  if (!dimensions) throw new Error("Oczekiwano zapisu panoramy HDR w kolejności -Y +X.");
+  if (!dimensions) throw new Error("The HDR panorama must use -Y +X scan order.");
   const height = Number(dimensions[1]), width = Number(dimensions[2]);
   if (height < 1 || height > 2048 || width !== height*2) throw new Error(sizeError);
 
@@ -90,7 +90,7 @@ function sampleRadiancePanorama({width,height,pixels},[x,y,z]) {
 
 function importHdrEnvironment(bytes,exposure = 0) {
   if (!Number.isFinite(exposure) || exposure < -8 || exposure > 8) {
-    throw new Error("Korekta panoramy HDR musi mieścić się w zakresie od −8 do +8 EV.");
+    throw new Error("HDR panorama exposure must be between −8 and +8 EV.");
   }
   const image = readRadianceHdr(bytes);
   const gain = 2**exposure;
@@ -101,7 +101,7 @@ function importHdrEnvironment(bytes,exposure = 0) {
 
 function packMapPanorama(source,name) {
   const bytes = [...source.sharp,...source.rough].map(face => String.fromCharCode(...face)).join("");
-  return {version:1,name:name.trim().slice(0,80) || "Panorama HDR",width:source.width,height:source.height,
+  return {version:1,name:name.trim().slice(0,80) || "HDR Panorama",width:source.width,height:source.height,
     exposure:source.exposure,cubeData:btoa(bytes)};
 }
 

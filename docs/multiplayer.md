@@ -1,36 +1,36 @@
-# Multiplayer Iron Surge na GitHub Pages
+# Iron Surge Multiplayer on GitHub Pages
 
-## Hosting i wariant pierwszej wersji
+## Hosting and initial scope
 
-Iron Surge pozostaje pod obecnym adresem GitHub Pages. Strona, renderer, interfejs pokoi i pliki map nadal są zasobami statycznymi. GitHub Pages udostępnia klienta. Symulację wspólnego meczu prowadzi przeglądarka gospodarza. [GitHub Docs o GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)
+Iron Surge is hosted at its existing GitHub Pages address. The page, renderer, lobby interface, and map files are static assets. GitHub Pages serves the client. The host's browser runs the shared match simulation. [GitHub Pages documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)
 
-Pierwszy zakres to prywatna kooperacja dla 2–4 osób na jednej istniejącej mapie. Zespół realizuje wspólne cele i ewakuację. Gracz, którego pojazd zatonie albo zostanie zniszczony, przechodzi w obserwację. Misja kończy się porażką, gdy wszyscy uczestnicy zostaną wyeliminowani. Pierwsza wersja używa sesji gościnnych i prywatnych pokoi.
+The first version supports private co-op for 2–4 people on one existing map. The team completes shared objectives and extracts together. A player switches to spectator mode when their vehicle sinks or is destroyed. The mission fails when all players are eliminated. Players join private rooms as guests.
 
-Karty tej samej przeglądarki dołączają kodem pokoju lub przez kartę otwartą przez gospodarza. Gracze korzystający z osobnych urządzeń dołączają przez WebRTC DataChannel. Ręczna wymiana zaproszenia i odpowiedzi przekazuje informacje potrzebne do ustalenia drogi połączenia. [Specyfikacja WebRTC](https://www.w3.org/TR/webrtc/) · [RFC 8445 o ICE](https://www.rfc-editor.org/rfc/rfc8445.html)
+Tabs in the same browser join with a room code or through a tab opened by the host. Players on separate devices join through a WebRTC DataChannel. Exchanging an invitation and answer gives both browsers the information they need to establish a connection. [WebRTC specification](https://www.w3.org/TR/webrtc/) · [ICE specification](https://www.rfc-editor.org/rfc/rfc8445.html)
 
-## Autorytet meczu i synchronizacja
+## Match authority and synchronization
 
-Kampania i multiplayer korzystają z tego samego kroku symulacji w `simulation.js`. Kampania wywołuje go lokalnie. Gospodarz wywołuje go ze sterowaniem wszystkich graczy w stałym kroku 30 Hz. Gospodarz rozstrzyga ruch, trafienia, amunicję, HP, zatonięcie, AI, zniszczenia przeszkód i zakończenie misji. Klienci otrzymują wyniki i odtwarzają dym, odłamki, cienie oraz LOD lokalnie.
+Campaign and multiplayer use the same simulation step in `simulation.js`. The campaign runs it locally. A multiplayer host runs it at a fixed 30 Hz using all players' inputs. The host resolves movement, hits, ammunition, HP, sinking, AI, obstacle destruction, and mission completion. Clients receive the results and render smoke, debris, shadows, and LOD locally.
 
-| Komunikat | Zawartość |
+| Message | Contents |
 | --- | --- |
-| `join` i `ready` | Kod pokoju, wersja protokołu, wersja zasad, identyfikator mapy, wersja generatora i hash pliku. Gotowość po zbudowaniu mapy. |
-| `input` | Kolejny numer, kierunek jazdy, celowanie, klawisze akcji i stan strzału. Zdarzenia takie jak przełączenie poduszkowca mają identyfikator do deduplikacji. |
-| `snapshot` | Numer kroku, ostatnie potwierdzone wejście i stan istotnych jednostek oraz celów. Wstępnie 15 aktualizacji na sekundę. |
-| Zdarzenia | Efekty trafień i zniszczeń przekazywane w migawkach. |
+| `join` and `ready` | Room code, protocol version, rules version, map ID, generator version, and file hash. Clients report readiness after building the map. |
+| `input` | Sequence number, driving direction, aim, action keys, and firing state. Actions such as switching to hover mode carry an ID for deduplication. |
+| `snapshot` | Simulation step, last acknowledged input, and state of relevant units and objectives. The initial cadence is 15 updates per second. |
+| Events | Hit and destruction effects sent in snapshots. |
 
-Klient natychmiast przewiduje ruch własnego czołgu i koryguje go po potwierdzeniu wejścia. Pozostałe pojazdy interpoluje między migawkami z początkowym buforem około 100 ms. Trafienia i zużycie amunicji są odczytywane ze stanu gospodarza. Przy rosnącej kolejce wysyłki połączenie WebRTC pomija migawki przed dodaniem ich do kolejki.
+Each client immediately predicts its own tank's movement and reconciles it when the host acknowledges the input. It interpolates other vehicles between snapshots using an initial buffer of about 100 ms. Hit and ammunition state come from the host. As the WebRTC send queue grows, the connection skips snapshots before queueing them.
 
-Mapa jest identyfikowana przez hash SHA-256 uzgodnionych bajtów pliku, wersję generatora i wersję zasad. MVP używa jednej mapy dostarczanej razem z klientem. Własne pliki z [edytora map](edytor-map.md) można dodać po wdrożeniu wspólnej walidacji i uzgodnieniu sposobu dystrybucji. Sesja startuje, gdy wszystkim klientom zgadzają się wersje i potwierdzili gotowość.
+The map is identified by the SHA-256 hash of the agreed file bytes, the generator version, and the rules version. The first release uses a single bundled map. Custom files from the [map editor](edytor-map.md) can be added after shared validation and distribution are defined. A session starts when every client has matching versions and has marked itself ready.
 
-## Wdrożenie i odbiór
+## Deployment and acceptance
 
-1. Uruchomić wspólną symulację w dwóch kartach na komputerze. Porównać wyniki ruchu, strzałów, zniszczeń i zatonięcia z kampanią.
-2. Sprawdzić wymianę zaproszenia i odpowiedzi WebRTC oraz komunikat po nieudanym połączeniu.
-3. Przeprowadzić mecz między dwiema sieciami oraz próbę dla czterech klientów. Sprawdzić opóźnienie 100–180 ms, krótkie zerwanie, niezgodność mapy i obserwację po zatonięciu jednego z graczy.
+1. Run a shared simulation in two tabs on one computer. Compare movement, hits, destruction, and sinking against the campaign.
+2. Check the WebRTC invitation and answer exchange, including the message for a failed connection.
+3. Test a match across two networks and a four-player match. Cover 100–180 ms of latency, a brief disconnect, a map mismatch, and spectating after a player sinks.
 
-## Gra przez internet na GitHub Pages
+## Play online on GitHub Pages
 
-Wybierz **Multiplayer → Połączenie → Przez internet · WebRTC**. Gospodarz wybiera **Utwórz pokój → Wygeneruj zaproszenie** i wysyła skopiowany tekst jednemu graczowi. Gracz wkleja zaproszenie w swoim menu, wybiera **Przygotuj odpowiedź** i odsyła tekst. Gospodarz wkleja odpowiedź i wybiera **Połącz gracza**. Każdy kolejny gracz dostaje własne zaproszenie. Gdy w pokoju jest 2–4 graczy i wszyscy potwierdzili gotowość, gospodarz uruchamia **Strefę zalewu**.
+Choose **Multiplayer → Connection → Online · WebRTC**. The host selects **Create room → Generate invitation** and sends the copied text to one player. The player pastes the invitation in their menu, selects **Generate answer**, and sends the answer back. The host pastes it and selects **Connect player**. Each additional player needs a separate invitation. Once 2–4 players have joined and marked themselves ready, the host starts **Flood Zone**.
 
-W tym trybie strona działa na GitHub Pages, a mecz prowadzi otwarta karta gospodarza. WebRTC używa publicznego STUN do ustalenia możliwej drogi połączenia. Niektóre sieci wymagają przekaźnika TURN. Zamknięcie karty gospodarza kończy mecz. [Przewodnik WebRTC po połączeniach](https://webrtc.org/getting-started/peer-connections)
+GitHub Pages serves the game, and the host's open tab keeps the match running. WebRTC uses public STUN to find a viable connection route. Some networks require a TURN relay. Closing the host's tab ends the match. [WebRTC peer connection guide](https://webrtc.org/getting-started/peer-connections)

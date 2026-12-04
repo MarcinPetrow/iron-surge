@@ -48,8 +48,8 @@ Set `IRON_NATIVE_CONTEXT=1` to run the same scripts in Node's ordinary JavaScrip
 | BEN-010 | Flat 4 × 4 km synthetic imported area, fixed camera. Includes terrain and streamed vegetation. |
 | BEN-013 | Same map extent, 10,000 seeded rectangular building footprints and 101 straight roads. Camera at street level. A uniform grid provides repeatability. Real intersections, waterways and mixed roofs need another stored fixture. |
 | BEN-014 | Same open terrain, camera/player advances 1.25 m per sample along a fixed path. A short streaming probe. Inputs, steering and simulation are outside this fixture. |
-| BEN-016 | Campaign mission “Złamany sygnał”, explicit 1/60 s simulation steps, geometry for the player and four range-relevant vehicles in the sampled view, seeded smoke. Inspection-only baseline for a small combined workload. |
-| BEN-018 | Alternates “Złamany sygnał” and “Strefa zalewu”. One renderer retains shared assets across maps and loads cold vegetation each time. Covers logical buffer lifetime, with renderer creation/disposal and long soak to follow. |
+| BEN-016 | Campaign mission “Broken Signal”, explicit 1/60 s simulation steps, geometry for the player and four range-relevant vehicles in the sampled view, seeded smoke. Inspection-only baseline for a small combined workload. |
+| BEN-018 | Alternates “Broken Signal” and “Flood Zone”. One renderer retains shared assets across maps and loads cold vegetation each time. Covers logical buffer lifetime, with renderer creation/disposal and long soak to follow. |
 
 ## Measured results
 
@@ -122,7 +122,7 @@ First browser capture should use the current WebGL path at the four requested si
 
 ## Phase 1 browser capture
 
-Open the game with `?perf=1` appended to the launcher URL. This also works with a local `file:` launcher. Select **Rozpocznij pomiar**, play the same route or repeat the same editor operation, then select **Zakończ pomiar** and **Eksportuj pomiar JSON**. The capture stops automatically after 600 recorded frames. GPU query results can arrive after capture stops. The export control enables when pending queries finish or reach their timeout. Game frame intervals use the animation frame timestamps, with gaps dropped across scene switches, pauses and hidden tabs. Editor frames are demand-driven. Editor intervals describe time between redraws and the export leaves editor FPS empty.
+Open the game with `?perf=1` appended to the launcher URL. This also works with a local `file:` launcher. Select **Start recording**, play the same route or repeat the same editor operation, then select **Stop recording** and **Export recording as JSON**. The capture stops automatically after 600 recorded frames. GPU query results can arrive after capture stops. The export control enables when pending queries finish or reach their timeout. Game frame intervals use the animation frame timestamps, with gaps dropped across scene switches, pauses and hidden tabs. Editor frames are demand-driven. Editor intervals describe time between redraws and the export leaves editor FPS empty.
 
 Use the console for a custom capture length or repeatable label.
 
@@ -445,7 +445,7 @@ The comparator reports the change in median workload CPU time against the 3% tar
 
 The optional BEN-014 sweep repeats an 80-frame route with forward movement, a right-angle turn, reversal and teleports to and from a distant cell. The 160-frame telemetry run reconciled the renderer's draws, triangles and uploads with the command recorder. It measured 46 grass-window changes, 183.38 MiB of cumulative grass uploads, a 400.52 ms grass CPU P95 and a 4,825.33 ms whole-sample maximum. This stresses render streaming in the command recorder with scripted camera movement. Physics and live presentation are outside the route. Large jumps remain an outstanding cost. [Benchmark runner](../benchmarks/engine-baseline.cjs).
 
-BEN-018 completed 30 alternating map preparations in one renderer. Logical vertex buffers were stable per map across all 15 visits at 88.06 MiB for “Złamany sygnał” and 113.73 MiB for “Strefa zalewu”. Color and depth allocations were 27.36 MiB and 12.69 MiB on every visit. The fixture checks current logical ownership after map replacement. Browser context lifecycle, driver allocations and editor/gallery soak still require a real browser run.
+BEN-018 completed 30 alternating map preparations in one renderer. Logical vertex buffers were stable per map across all 15 visits at 88.06 MiB for “Broken Signal” and 113.73 MiB for “Flood Zone”. Color and depth allocations were 27.36 MiB and 12.69 MiB on every visit. The fixture checks current logical ownership after map replacement. Browser context lifecycle, driver allocations and editor/gallery soak still require a real browser run.
 
 ```bash
 IRON_STREAMING_SWEEP=1 IRON_CAPTURE=1 node benchmarks/engine-baseline.cjs BEN-014 160
@@ -643,7 +643,7 @@ The fixture fingerprint is `9ff13e45fccc9fbb42aa22b03bf9e1d86607cb68dd3fb84c8b9e
 
 ## Phase 7 — campaign and co-op replay
 
-Fixed inputs on “Strefa zalewu” exercised driving, hover transitions, jumping, firing and scenery damage. The 60-second campaign and four-player authority replays produced identical state digests with the pre-spatial runtime and the current runtime. The campaign destroyed one prop and two enemies over 3,600 ticks. The co-op run destroyed two props and four enemies over 1,800 ticks. The digest includes player and enemy state, shots, objectives, scenery health and published co-op effects. The working-tree control starts after the Phase 2 reflection change.
+Fixed inputs on “Flood Zone” exercised driving, hover transitions, jumping, firing and scenery damage. The 60-second campaign and four-player authority replays produced identical state digests with the pre-spatial runtime and the current runtime. The campaign destroyed one prop and two enemies over 3,600 ticks. The co-op run destroyed two props and four enemies over 1,800 ticks. The digest includes player and enemy state, shots, objectives, scenery health and published co-op effects. The working-tree control starts after the Phase 2 reflection change.
 
 Both accelerated co-op variants completed 108,000 ticks across 22 sessions, with 42 scenery destructions and 107 enemy wreck events. The digests matched across the full hour of simulated time. The fixture restarts at terminal outcomes and measures simulation and authority processing. Continuous browser operation and wreck rendering costs remain unmeasured. [Simulation replay](../benchmarks/simulation-replay.cjs).
 
@@ -656,7 +656,7 @@ IRON_RUNTIME=/path/to/pre-spatial-runtime node benchmarks/simulation-replay.cjs 
 
 ### BEN-015 A/B — wreck geometry assembly
 
-The shared fixture triggers three scenery destructions and three vehicle destructions in “Strefa zalewu”. The first scheduled event is at frame 66, followed by one event every 12 frames. Production wreck physics, particles and geometry assembly run at a fixed 1/60 s simulation step with seeded visual effects. The browser fixture exports burst, physics and mesh assembly timings separately.
+The shared fixture triggers three scenery destructions and three vehicle destructions in “Flood Zone”. The first scheduled event is at frame 66, followed by one event every 12 frames. Production wreck physics, particles and geometry assembly run at a fixed 1/60 s simulation step with seeded visual effects. The browser fixture exports burst, physics and mesh assembly timings separately.
 
 The optimization reads the part's transform once and preserves the existing float32 rounding step before translation. Wreck clipping now appends contiguous runs of fully visible triangles together, keeping partially clipped triangles in their original order. [Wreck assembly](../wrecks.js), [regression tests](../tests/wrecks.cjs).
 

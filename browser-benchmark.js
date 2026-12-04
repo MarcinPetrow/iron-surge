@@ -62,10 +62,10 @@
       VISUAL_REFERENCE_VEHICLE_MODES.includes(options.referenceVehicleMode)));
   start.disabled = !valid;
   if (!valid) {
-    status.textContent = "Nieprawidłowe ustawienia benchmarku.";
+    status.textContent = "Invalid benchmark settings.";
     return;
   }
-  status.textContent = `${scenario} · ${width} × ${height} · ${samples} klatek pomiarowych`;
+  status.textContent = `${scenario} · ${width} × ${height} · ${samples} measured frames`;
   canvas.width = width;
   canvas.height = height;
   download.addEventListener("click",api.download);
@@ -145,9 +145,9 @@
   }
 
   document.addEventListener("visibilitychange",() => {
-    if (document.hidden) finish(false,"Pomiar przerwany po ukryciu karty. Odśwież stronę, aby powtórzyć.");
+    if (document.hidden) finish(false,"The benchmark stopped when the tab was hidden. Refresh to run it again.");
   });
-  canvas.addEventListener("webglcontextlost",() => finish(false,"Utracono kontekst WebGL. Odśwież stronę, aby powtórzyć."));
+  canvas.addEventListener("webglcontextlost",() => finish(false,"The WebGL context was lost. Refresh to run the benchmark again."));
 
   start.addEventListener("click",async () => {
     if (running || start.disabled) return;
@@ -155,9 +155,9 @@
     let source, effectiveQuality = quality;
     const file = hdrFile?.files?.[0];
     if (file) {
-      status.textContent = "Wczytuję panoramę HDR…";
+      status.textContent = "Loading HDR panorama…";
       try {
-        if (file.size > HDR_MAX_BYTES) throw new Error("Plik HDR przekracza 40 MiB.");
+        if (file.size > HDR_MAX_BYTES) throw new Error("The HDR file exceeds 40 MiB.");
         const gain = hdrExposure.valueAsNumber;
         const bytes = new Uint8Array(await file.arrayBuffer());
         source = importHdrEnvironment(bytes,gain);
@@ -177,7 +177,7 @@
     try {
       const started = performance.now();
       const gl = canvas.getContext("webgl",{alpha:true,antialias:true});
-      if (!gl) throw new Error("WebGL jest niedostępny.");
+      if (!gl) throw new Error("WebGL is unavailable.");
       const renderer = new Renderer(canvas,gl,{indexedTerrain,prefetchGrass,quality:effectiveQuality,drawingSize:{width,height}});
       if (source) renderer.setEnvironmentSource(source);
       const device = gl.getExtension("WEBGL_debug_renderer_info");
@@ -203,8 +203,8 @@
           staticTriangles,buildings,terrainBytes:renderer.terrainBytes});
       };
       if (!repeat) load(0);
-      if (source && !renderer.environmentMaps) throw new Error("Nie udało się uruchomić odbić z panoramy HDR.");
-      status.textContent = "Trwa pomiar. Pozostaw kartę widoczną.";
+      if (source && !renderer.environmentMaps) throw new Error("Could not enable reflections from the HDR panorama.");
+      status.textContent = "Benchmark in progress. Keep this tab visible.";
       const frame = now => {
         if (!running) return;
         let sample;
@@ -216,7 +216,7 @@
           }
           const metrics = workload.frameAt(i);
           if (gl.drawingBufferWidth!==width || gl.drawingBufferHeight!==height) {
-            throw new Error("WebGL nie udostępnił żądanego rozmiaru bufora.");
+            throw new Error("WebGL could not provide the requested drawing buffer size.");
           }
           if (i===0) api.event("benchmark.first-frame",metrics.cpuMs,{
             scene,sceneColorFormat:renderer.sceneColorFormat(),environmentMapActive:Boolean(renderer.environmentMaps)
@@ -244,7 +244,7 @@
           if (done) {
             if (visual) canvas.toBlob(blob => {
               if (!blob) {
-                status.textContent = "Pomiar zakończony. Zapis PNG jest niedostępny.";
+                status.textContent = "Benchmark complete. PNG export is unavailable.";
                 return;
               }
               screenshot = blob;
@@ -253,7 +253,7 @@
             api.event("benchmark.end",null,{ok:true});
           }
           if (sample) api.finish(sample);
-          if (done) finish(true,"Pomiar zakończony.");
+          if (done) finish(true,"Benchmark complete.");
           else raf = requestAnimationFrame(frame);
         } catch (error) {
           finish(false,error.message);
