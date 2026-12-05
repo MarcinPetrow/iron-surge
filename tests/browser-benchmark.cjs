@@ -2,20 +2,19 @@
 
 const assert = require("node:assert/strict");
 const {createHash,webcrypto} = require("node:crypto");
-const {existsSync,readFileSync} = require("node:fs");
+const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 const {compareCaptures} = require("../benchmarks/compare-browser.cjs");
 
-const root = join(__dirname,"..");
-const runtime = existsSync(join(root,"benchmark.html")) ? root : join(root,"dist");
+const runtime = join(__dirname,"..","dist");
 const html = readFileSync(join(runtime,"benchmark.html"),"utf8");
 const scripts = [...html.matchAll(/src="([a-z-]+\.js)\?v=([a-f0-9]{12})"/g)];
 
 function run(indexed,profileRenderer = true,extra = "",hdrSupported = false,hdrBytes = null) {
   const elements = new Map(), pending = new Map(), listeners = new Map();
-  const commands = {drawCalls:0,triangles:0,timerExtensionRequests:0};
+  const commands = {drawCalls:0,triangles:0,timerExtensionRequests:0,particleBlendCalls:0};
   for (const id of ["benchmark-start","benchmark-download","benchmark-status","benchmark-scene",
     "reference-controls","reference-camera","reference-environment","reference-vehicle","reference-exposure","reference-shadow-sweep","reference-point-light","reference-hdr-file","reference-hdr-exposure","reference-png","reference-map"]) {
     elements.set(id,{addEventListener(type,callback) { listeners.set(id+type,callback); }});
@@ -36,7 +35,7 @@ function run(indexed,profileRenderer = true,extra = "",hdrSupported = false,hdrB
   canvas.clientWidth = 120;
   canvas.clientHeight = 68;
   canvas.getContext = () => gl;
-  const gl = new Proxy({FRAMEBUFFER_COMPLETE:1}, {get(target,key) {
+  const gl = new Proxy({FRAMEBUFFER_COMPLETE:1,ZERO:0,ONE:1}, {get(target,key) {
     if (key in target) return target[key];
     if (key==="drawingBufferWidth") return canvas.width;
     if (key==="drawingBufferHeight") return canvas.height;
@@ -54,15 +53,23 @@ function run(indexed,profileRenderer = true,extra = "",hdrSupported = false,hdrB
       commands.drawCalls++;
       commands.triangles += (key==="drawArrays" ? b : a)/3;
     };
+    if (key==="blendFuncSeparate") return (_,__,sourceAlpha,destinationAlpha) => {
+      assert.equal(sourceAlpha,0);
+      assert.equal(destinationAlpha,1);
+      commands.particleBlendCalls++;
+    };
     if (key.startsWith("create")) return () => ({});
     return () => {};
   }});
   let time = 0, id = 0;
   const document = {getElementById:id => elements.get(id),addEventListener() {},
     scripts:scripts.map(([,name,version]) => ({getAttribute:() => name+"?v="+version}))};
+  const location = new URL("file:///game/benchmark.html?frames=2&warmup=1&size=320x180&indexedTerrain="+Number(indexed)+
+    "&profileRenderer="+Number(profileRenderer));
+  for (const [key,value] of new URLSearchParams(extra)) location.searchParams.set(key,value);
+  const frameLimit = Number(location.searchParams.get("frames"))+Number(location.searchParams.get("warmup"))+1;
   const context = vm.createContext({document,crypto:webcrypto,btoa,URL,URLSearchParams,window:{devicePixelRatio:1.5,matchMedia:() => ({matches:false})},
-    location:new URL("file:///game/benchmark.html?frames=2&warmup=1&size=320x180&indexedTerrain="+Number(indexed)+
-      "&profileRenderer="+Number(profileRenderer)+extra),
+    location,
     performance:{now:() => ++time},requestAnimationFrame(callback) {pending.set(++id,callback); return id;},
     cancelAnimationFrame(key) {pending.delete(key);}});
   for (const [,name,version] of scripts) {
@@ -72,14 +79,15 @@ function run(indexed,profileRenderer = true,extra = "",hdrSupported = false,hdrB
   }
   const started = listeners.get("benchmark-startclick")();
   const finishRun = () => {
-    for (let frame=0;frame<4 && pending.size;frame++) {
+    for (let frame=0;frame<frameLimit && pending.size;frame++) {
       const callbacks = [...pending.values()];
       pending.clear();
       callbacks.forEach(callback => callback(frame*16.5));
     }
     assert.equal(pending.size,0);
     assert.equal(elements.get("benchmark-download").disabled,false);
-    const mapIssues = vm.runInContext("JSON.stringify(mapTestIssues(visualReferenceMap()))",context);
+    const mapIssues = vm.runInContext(`JSON.stringify(mapTestIssues(visualReferenceMap("clear",0,false,false,
+      isVisualFirefightCamera(new URLSearchParams(location.search).get("camera")))))`,context);
     const exportedLighting = vm.runInContext("JSON.stringify(visualReferenceMap(\"night\",.75).lighting)",context);
     return {exportedLighting,report:JSON.parse(JSON.stringify(context.ironPerformance.report())),commands,pngCaptures,mapIssues};
   };
@@ -114,6 +122,49 @@ test("the visual reference captures one fixed camera and an editor-compatible ma
   assert.deepEqual(rain.report.frames.map(frame => frame.camera),report.frames.map(frame => frame.camera));
   assert.ok(rain.report.frames.every(frame => frame.resources.particleBytes>0));
   assert.notEqual(rain.report.frames[0].resources.dynamicBytes,report.frames[0].resources.dynamicBytes);
+});
+
+test("the vehicle explosion reference captures the destroyed tank and a fixed particle pose", () => {
+  const {report,pngCaptures} = run(false,true,"&case=VIS-REF&camera=blast-close&environment=night&quality=low");
+  assert.equal(pngCaptures,1);
+  const config = report.events.find(event => event.name==="benchmark.config");
+  assert.equal(config.referenceCamera,"blast-close");
+  assert.equal(config.referenceEnvironment,"night");
+  assert.deepEqual(report.frames.map(frame => frame.counts.vehicles),[1,1]);
+  assert.deepEqual(report.frames.map(frame => frame.camera.eye),[[2,4.6,-14],[2,4.6,-14]]);
+  const [first,second] = report.frames.map(frame => frame.resources.particleBytes);
+  assert.ok(first>0);
+  assert.equal(first,second);
+});
+
+test("the sustained firefight records overlapping destruction and projectiles", () => {
+  const {report,pngCaptures,commands,mapIssues} = run(false,true,"&case=VIS-REF&camera=firefight-side&warmup=25&quality=low");
+  assert.equal(pngCaptures,1);
+  assert.equal(mapIssues,"[]");
+  assert.ok(commands.particleBlendCalls>0);
+  const config = report.events.find(event => event.name==="benchmark.config");
+  assert.equal(config.referenceCycleTicks,180);
+  assert.equal(config.referenceCamera,"firefight-side");
+  assert.deepEqual(report.frames.map(frame => frame.camera.eye),[[-17,4.8,-23],[-17,4.8,-23]]);
+  assert.deepEqual(report.frames.map(frame => frame.combat.tick),[25,26]);
+  assert.deepEqual(report.frames.map(frame => frame.combat.kills),[3,3]);
+  assert.deepEqual(report.frames.map(frame => frame.counts.vehicles),[3,3]);
+  assert.ok(report.frames.every(frame => frame.combat.shots>0 && frame.combat.liveParticles>300));
+});
+
+test("the mixed arsenal uses the gameplay beam and projectile batches", () => {
+  const {report,pngCaptures,mapIssues} = run(false,true,"&case=VIS-REF&camera=arsenal&warmup=14&frames=32&quality=low");
+  assert.equal(pngCaptures,1);
+  assert.equal(mapIssues,"[]");
+  const config = report.events.find(event => event.name==="benchmark.config");
+  assert.equal(config.referenceCycleTicks,180);
+  const byTick = new Map(report.frames.map(frame => [frame.combat.tick,frame]));
+  assert.equal(byTick.get(15).combat.weapon,"grenade");
+  assert.equal(byTick.get(24).combat.weapon,"rail");
+  assert.equal(byTick.get(24).combat.beams,1);
+  assert.equal(byTick.get(31).combat.weapon,"plasma");
+  assert.equal(byTick.get(43).combat.weapon,"cryo");
+  assert.ok(byTick.get(44).combat.shots>0);
 });
 
 test("the moving shadow reference changes the camera while keeping the scene fixed", () => {
@@ -186,13 +237,14 @@ test("a low-quality capture skips optional passes and retains the requested draw
 test("VIS-REF imports a local HDR panorama and records its capture identity", async () => {
   const hdr = Buffer.concat([Buffer.from("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 2\n"),
     Buffer.from([128,64,32,130,32,64,128,130])]);
-  const {report,pngCaptures} = await run(false,true,"&case=VIS-REF",false,hdr);
+  const {report,pngCaptures} = await run(false,true,"&case=VIS-REF&probe=1",false,hdr);
   const config = report.events.find(event => event.name==="benchmark.config");
   assert.deepEqual(config.referenceHdr,{name:"reference.hdr",width:2,height:1,exposure:-.5,
     sha256:createHash("sha256").update(hdr).digest("hex")});
   assert.equal(config.quality.environmentMap,true);
   assert.equal(pngCaptures,1);
-  assert.ok(report.frames.every(frame => frame.environmentMapActive));
+  assert.ok(report.frames.every(frame => frame.environmentMapActive && frame.reflectionProbeActive));
+  assert.equal(config.referenceProbe,true);
 });
 
 test("HDR only uses one composite when bloom is disabled", () => {
@@ -202,7 +254,7 @@ test("HDR only uses one composite when bloom is disabled", () => {
   const firstFrame = report.events.find(event => event.name==="benchmark.first-frame");
   assert.equal(firstFrame.sceneColorFormat,"rgba16f");
   assert.equal(firstFrame.environmentMapActive,true);
-  assert.ok(report.frames.every(frame => frame.environmentMapActive));
+  assert.ok(report.frames.every(frame => frame.environmentMapActive && !frame.reflectionProbeActive));
 });
 
 test("custom settings capture view range and LOD with a single standalone AA composite", () => {

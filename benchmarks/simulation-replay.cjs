@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {createHash} = require("node:crypto");
-const {existsSync,readFileSync} = require("node:fs");
+const {readFileSync} = require("node:fs");
 const {join,resolve} = require("node:path");
 const {performance} = require("node:perf_hooks");
 const vm = require("node:vm");
@@ -12,7 +12,7 @@ const seconds = Number(secondsArg);
 assert.ok(["campaign","coop"].includes(mode) && Number.isInteger(seconds) && seconds>0 && seconds<=3600,
   "Usage: node benchmarks/simulation-replay.cjs campaign|coop [seconds up to 3600]");
 const root = join(__dirname,"..");
-const runtime = resolve(process.env.IRON_RUNTIME ?? (existsSync(join(root,"index.html")) ? root : join(root,"dist")));
+const runtime = resolve(process.env.IRON_RUNTIME ?? join(root,"dist"));
 const source = createHash("sha256"), state = createHash("sha256");
 const context = vm.createContext({mode,seconds,performance,record(snapshot) {
   state.update(JSON.stringify(snapshot)).update("\n");

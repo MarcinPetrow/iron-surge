@@ -1,13 +1,12 @@
 const assert = require("node:assert/strict");
 const {createHash,webcrypto} = require("node:crypto");
-const {existsSync,readFileSync} = require("node:fs");
+const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const vm = require("node:vm");
 const {BroadcastChannel} = require("node:worker_threads");
 const {setTimeout: wait} = require("node:timers/promises");
 
-const projectRoot = join(__dirname,"..");
-const gameDirectory = existsSync(join(projectRoot,"index.html")) ? projectRoot : join(projectRoot,"dist");
+const gameDirectory = join(__dirname,"..","dist");
 const html = readFileSync(join(gameDirectory,"index.html"),"utf8");
 const scripts = [...html.matchAll(/<script [^>]*src="([^"]+)"/g)].map(([,src]) => src);
 const mapHash = html.match(/data-sha256="([a-f0-9]{64})"/)[1];
@@ -518,6 +517,19 @@ async function editorTest() {
   tab.click("map-undo");
   tab.flushFrame();
   assert.equal(tab.run("editor.map.lighting"),undefined);
+  tab.element("map-kind").value = "probe";
+  tab.click("map-add");
+  tab.flushFrame();
+  assert.equal(tab.run("preview.simulation.mission.reflectionProbe.width"),24);
+  tab.run("editor.changeObject(editor.selected,{x:10,height:6})");
+  tab.flushFrame();
+  assert.equal(tab.run("preview.simulation.mission.reflectionProbe.x"),10);
+  assert.equal(tab.run("preview.simulation.mission.reflectionProbe.height"),6);
+  assert.equal(tab.run("preview.renderer.surface"),surfaceBeforeLighting);
+  tab.click("map-remove");
+  tab.flushFrame();
+  assert.equal(tab.run("preview.simulation.mission.reflectionProbe"),undefined);
+  assert.equal(tab.run("preview.renderer.surface"),surfaceBeforeLighting);
   tab.element("map-kind").value = "light";
   tab.click("map-add");
   tab.flushFrame();

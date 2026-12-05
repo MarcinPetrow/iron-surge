@@ -429,10 +429,6 @@ function presentEffect(type, ...args) {
     session.wrecks.burst(unit,session.time,entityLod(unit,renderer.eye,23,65),point);
     delete unit.vehicleMeshes;
   } else if (type === "sceneryWreck") session.wrecks.burstScenery(...args);
-  else if (type === "grenadeTrail") {
-    const [position,velocity] = args;
-    session.particles.add("smoke",position,velocity,.11,.44,FX_SMOKE,.49);
-  }
   else session.particles[type](...args);
 }
 
@@ -627,11 +623,7 @@ function renderScene(sample) {
       drawSupplyCrate(mesh,pack,time,near(pack,player,31));
     } else viewRejected++;
   }
-  for (const shot of shots) drawProjectile(effects,shot,time);
-  for (const beam of session.beams) {
-    const fade = clamp((beam.expires-time)/.24,0,1);
-    drawRailEffect(effects,beam.start,beam.end,beam.color,fade,time);
-  }
+  drawActiveProjectiles(effects,shots,session.beams,time);
   for (const unit of enemies) {
     if (!unit.warning || unit.hp <= 0) continue;
     const {base,muzzle} = enemyFiringPose(unit,time), bearing = gunDirection(unit);

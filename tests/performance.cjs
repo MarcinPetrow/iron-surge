@@ -1,13 +1,12 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const {readFileSync,existsSync} = require("node:fs");
+const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-const root = join(__dirname,"..");
-const runtime = existsSync(join(root,"index.html")) ? root : join(root,"dist");
+const runtime = join(__dirname,"..","dist");
 const source = readFileSync(join(runtime,"performance.js"),"utf8");
 
 function environment() {

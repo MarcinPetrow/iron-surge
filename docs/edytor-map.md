@@ -26,6 +26,8 @@ To light an area, choose **Point Light** and select **Place in scene**. Set its 
 
 Saved panoramas render in WebGL at **Medium**, **High**, and **Ultra** quality. In **Custom**, enable **HDR environment reflections on armor**. The **Low** preset skips those textures.
 
+To use a panorama inside a specific room or bay, add a **Reflection Probe** in the **Scenery** layer. Place its marker over the center of the area and adjust its width, depth, and height to match the room. When selected, the outline marks its footprint. The probe box starts at the terrain height under the marker. It uses the map's attached HDR panorama, with reflections fading into the map lighting near the box edges. Maps support one probe and can save its placement before a panorama is attached.
+
 ## Working in the editor
 
 | View | Actions |

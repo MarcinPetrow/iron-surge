@@ -1,6 +1,6 @@
 # Iron Surge material standard
 
-Use the shared families below to author the reference assets. The runtime currently uses numeric material IDs and procedural forward shading. The values for the future material library are starting points for review under the same lighting, camera and exposure settings. Retain the current shader behavior until a family is explicitly migrated. [Material IDs](../../world.js) · [Current shading](../../render.js)
+Use the shared families below to author the reference assets. The runtime currently uses numeric material IDs and procedural forward shading. The values for the future material library are starting points for review under the same lighting, camera and exposure settings. Retain the current shader behavior until a family is explicitly migrated. [Material IDs](../../dist/world.js) · [Current shading](../../dist/render.js)
 
 ## Families
 

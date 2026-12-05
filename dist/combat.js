@@ -2,17 +2,17 @@
 
 const WEAPONS = [
   {name:"Cannon", info:"Fast kinetic rounds · unlimited", effect:"shot",
-    color:[1,.75,.34], speed:64, range:144, damage:32, reload:.28, cost:0},
+    color:[1,.75,.34], hostileColor:[1,.29,.16], speed:64, range:144, damage:32, reload:.28, cost:0},
   {name:"Pulse", info:"Heavy ion bolt · extra damage to mission targets", effect:"pulse",
-    color:[.28,.92,1], speed:89, range:186, damage:83, reload:.80, cost:1, structure:1.12},
+    color:[.28,.92,1], hostileColor:[.81,.43,1], speed:89, range:186, damage:83, reload:.80, cost:1, structure:1.12},
   {name:"Grenade Launcher", info:"Heavy arcing round · 5 m blast radius", effect:"grenade",
-    color:[1,.48,.21], speed:35, range:87, damage:78, reload:.91, cost:1, gravity:17.6, splash:5},
+    color:[1,.68,.26], hostileColor:[1,.34,.15], speed:35, range:87, damage:78, reload:.91, cost:1, gravity:17.6, splash:5},
   {name:"Rail Beam", info:"Instant beam · pierces vehicles, blocked by cover", effect:"rail",
-    color:[.96,.36,1], range:150, damage:72, reload:1.03, cost:1, pierce:4},
+    color:[.73,.54,1], hostileColor:[1,.34,.70], range:150, damage:72, reload:1.03, cost:1, pierce:4},
   {name:"Plasma", info:"Slow plasma orb · 6 m splash radius", effect:"plasma",
-    color:[.49,1,.25], speed:30, range:102, damage:66, reload:.94, cost:1, splash:6},
+    color:[.49,1,.25], hostileColor:[1,.82,.22], speed:30, range:102, damage:66, reload:.94, cost:1, splash:6},
   {name:"Cryo", info:"Cryogenic shard · briefly slows vehicles it hits", effect:"cryo",
-    color:[.47,.72,1], speed:56, range:112, damage:42, reload:.63, cost:1, chill:3.8}
+    color:[.47,.72,1], hostileColor:[.52,1,.91], speed:56, range:112, damage:42, reload:.63, cost:1, chill:3.8}
 ];
 
 const ENEMY_TYPES = {
@@ -58,21 +58,24 @@ function drawProjectile(mesh, shot, time) {
   const bright = color.map(c => lerp(c,1,.43));
   if (weapon.effect === "plasma") {
     const pale = color.map(c => lerp(c,1,.48));
-    body(1.88,.59,.012,.182,colorScale(color,.72),glow,6,false);
+    const wake = Math.min(shot.traveled ?? 2.45,shot.enemy ? 1.75 : 2.45);
+    if (wake>.59) body(wake,.59,.012,.182,colorScale(color,.72),glow,6,false);
     const sections = [[.79,.035],[.66,.244],[.51,.326],[.37,.363],[.23,.329],[.103,.240],[.022,.111],[0,.020]];
     for (let i=1;i<sections.length;i++) {
       const [back,r0] = sections[i-1], [front,r1] = sections[i];
       const shade = i<4 ? colorScale(color,.81+i*.026) : bright.map(c => c*(.5+i*.039));
       body(back,front,r0,r1,shade,glow,14,i===sections.length-1);
     }
-    for (let i=0;i<4;i++) {
-      const spin = time*7.5+i*TAU/4;
+    const bands = shot.enemy ? 3 : 4;
+    for (let i=0;i<bands;i++) {
+      const spin = time*7.5+i*TAU/bands;
       const at = (r,a,d) => point(r*Math.cos(spin+a),r*Math.sin(spin+a),d);
       mesh.quad(at(.282,-.24,.67),at(.393,-.08,.38),at(.387,.15,.30),at(.280,.16,.58),pale,glow);
     }
   } else if (weapon.effect === "cryo") {
     const frost = [.74,.90,1];
-    body(1.10,.52,.012,.084,color,glow,5,false);
+    const wake = Math.min(shot.traveled ?? 2.35,shot.enemy ? 1.5 : 2.35);
+    if (wake>.52) body(wake,.52,.012,.084,color,glow,5,false);
     for (let i=0;i<5;i++) {
       const phase = time*5.8+i*TAU/5;
       const a = point(.18*Math.cos(phase),.18*Math.sin(phase),.24);
@@ -80,16 +83,27 @@ function drawProjectile(mesh, shot, time) {
       mesh.triangle(a,b,tip,i%2 ? frost : color,glow);
       mesh.triangle(b,a,point(0,0,.62),colorScale(color,i%2 ? .85 : .68),glow);
     }
-    for (let i=0;i<3;i++) {
+    const shards = shot.enemy ? 2 : 3;
+    for (let i=0;i<shards;i++) {
       const angle = time*4.8+i*TAU/3;
       const chip = (d,r,a) => point(r*Math.cos(angle+a),r*Math.sin(angle+a),d);
-      mesh.triangle(chip(.42+.05*i,.18,0),chip(.81,.13,-.24),chip(.67,.245,.21),frost,glow);
+      const tail = Math.max(.81,wake*(.64+i*.13));
+      mesh.triangle(chip(.42+.05*i,.18,0),chip(tail,.13,-.24),chip(tail*.83,.245,.21),frost,glow);
     }
   } else if (weapon.effect === "pulse") {
-    body(1.52,.49,.012,.102,color,glow,6,false);
+    const wake = Math.min(shot.traveled ?? 3.8,shot.enemy ? 2.7 : 3.8);
+    if (wake>.55) {
+      body(wake,.49,.009,.105,color,glow,5,false);
+      if (!shot.enemy) {
+        for (const side of [-1,1]) {
+          mesh.triangle(point(side*.28,0,wake*.83),point(side*.045,.027,.56),
+            point(side*.11,-.025,.61),bright,glow);
+        }
+      }
+    }
     body(.57,.38,.102,.22,color,glow,8,false);
     body(.38,.14,.22,.173,bright,glow,8,false);
-    body(.14,0,.173,.016,[.82,1,1],glow,8);
+    body(.14,0,.173,.016,color.map(c => lerp(c,1,.75)),glow,8);
     for (let i=0;i<3;i++) {
       const angle = time*8+i*TAU/3;
       const fin = (d,r,a) => point(r*Math.cos(angle+a),r*Math.sin(angle+a),d);
@@ -102,7 +116,7 @@ function drawProjectile(mesh, shot, time) {
     body(.56,.22,.192,.183,olive,platedSteel,12);
     body(.225,.064,.183,.129,steel,platedSteel,12);
     body(.064,0,.129,.074,dark,platedSteel,12);
-    body(.54,.483,.206,.204,colorScale(color,.63),paint,12,false);
+    body(.54,.483,.206,.204,colorScale(color,.84),glow,12,false);
     body(.263,.23,.195,.191,colorScale(color,.49),paint,12,false);
     body(.754,.741,.067,.075,colorScale(color,.67),glow,8);
     for (let i=0;i<4;i++) {
@@ -111,7 +125,11 @@ function drawProjectile(mesh, shot, time) {
       mesh.cylinder(rib(.635,.191),rib(.563,.202),.012,.012,dark,platedSteel,5);
     }
   } else {
-    body(1.32,.27,.009,.046,color,glow,5,false);
+    const trace = Math.min(shot.traveled ?? 3.1,shot.enemy ? 2.6 : 3.1);
+    if (shot.enemy && trace>1.3) {
+      body(trace,trace-.48,.009,.029,color,glow,5,false);
+      body(trace-.86,.26,.014,.048,color,glow,5,false);
+    } else if (trace>.26) body(trace,.26,.009,.055,color,glow,5,false);
     body(.42,.31,.064,.080,[.185,.205,.231],platedSteel,8);
     body(.31,.104,.082,.071,[.52,.40,.27],platedSteel,8);
     body(.104,0,.071,.017,bright,glow,8);
@@ -123,22 +141,39 @@ function drawBeam(mesh, start, end, color, width) {
   mesh.cylinder(start,end,width*.7,width,color,MATERIAL.glow,6,false);
 }
 
-function drawRailEffect(mesh,start,end,color,fade,time) {
+function drawActiveProjectiles(mesh,shots,beams,time) {
+  for (const shot of shots) drawProjectile(mesh,shot,time);
+  for (const beam of beams) {
+    const fade = clamp((beam.expires-time)/.24,0,1);
+    drawRailEffect(mesh,beam.start,beam.end,beam.color,fade,time,beam.enemy);
+  }
+}
+
+function drawRailEffect(mesh,start,end,color,fade,time,enemy = false) {
   const span = sub(end,start), length = Math.hypot(...span);
   if (fade<=0 || length<.015) return;
   const axis = span.map(v => v/length);
   const right = normalized(cross(Math.abs(axis[1])>.91 ? [1,0,0] : [0,1,0],axis));
   const up = cross(axis,right);
-  const envelope = colorScale(color,fade);
-  const core = colorScale(color.map(v => lerp(v,1,.72)),fade);
-  drawBeam(mesh,start,end,core,.071*fade);
-  const pieces = clamp(Math.ceil(length/.78),12,28);
-  for (const side of [-1,1]) {
+  const envelope = colorScale(color,fade*.84);
+  const core = colorScale(color.map(v => lerp(v,1,.78)),fade);
+  drawBeam(mesh,start,end,core,.105*fade);
+  const pieces = clamp(Math.ceil(length/.92),10,26);
+  const width = .033*fade;
+  for (const side of enemy ? [1] : [1,-1]) {
     const at = i => {
       const t = i/pieces, angle = t*Math.min(length*2.46,17)+side*Math.PI*.5-time*29;
-      const radius = (.043+.082*Math.sin(t*Math.PI))*fade;
+      const radius = (.052+.23*Math.sin(t*Math.PI))*fade;
       return start.map((v,j) => v+span[j]*t+radius*(right[j]*Math.cos(angle)+up[j]*Math.sin(angle)));
     };
-    for (let i=0;i<pieces;i++) drawBeam(mesh,at(i),at(i+1),envelope,.022*fade);
+    let a = at(0);
+    for (let i=1;i<=pieces;i++) {
+      const b = at(i);
+      for (const basis of [right,up]) {
+        mesh.quad(a.map((v,j) => v-basis[j]*width),a.map((v,j) => v+basis[j]*width),
+          b.map((v,j) => v+basis[j]*width),b.map((v,j) => v-basis[j]*width),envelope,MATERIAL.glow);
+      }
+      a = b;
+    }
   }
 }

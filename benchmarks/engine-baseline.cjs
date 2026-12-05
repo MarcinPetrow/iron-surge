@@ -14,7 +14,7 @@ assert.ok(scenarios.includes(scenario) && Number.isSafeInteger(samples) && sampl
   "Usage: node benchmarks/engine-baseline.cjs BEN-010|BEN-013|BEN-014|BEN-015|BEN-016|BEN-018|VIS-REF samples WIDTHxHEIGHT");
 const [,width,height] = resolution.map(Number);
 const root = join(__dirname,"..");
-const runtime = resolve(process.env.IRON_RUNTIME ?? (existsSync(join(root,"index.html")) ? root : join(root,"dist")));
+const runtime = resolve(process.env.IRON_RUNTIME ?? join(root,"dist"));
 const captureTelemetry = process.env.IRON_CAPTURE==="1";
 const cameraSweep = scenario==="BEN-016" && process.env.IRON_CAMERA_SWEEP==="1";
 const reflectionTurn = scenario==="BEN-010" && process.env.IRON_REFLECTION_TURN==="1";
@@ -36,10 +36,12 @@ const referencePointLight = process.env.IRON_REFERENCE_POINT_LIGHT==="1";
 const referenceShadowSweep = process.env.IRON_REFERENCE_SHADOW_SWEEP==="1";
 const referenceExposure = Number(process.env.IRON_REFERENCE_EXPOSURE ?? 0);
 const referenceVehicleMode = process.env.IRON_REFERENCE_VEHICLE ?? "tracked";
+const referenceProbe = process.env.IRON_REFERENCE_PROBE==="1";
 const referenceHdrPath = process.env.IRON_REFERENCE_HDR;
 const referenceHdrExposure = Number(process.env.IRON_REFERENCE_HDR_EXPOSURE ?? 0);
 const qualityPreset = process.env.IRON_RENDER_QUALITY ?? (referenceHdrPath ? "custom" : "high");
 assert.ok(!referenceHdrPath || scenario==="VIS-REF" && qualityPreset==="custom","A local HDR file requires VIS-REF and the Custom preset");
+assert.ok(!referenceProbe || referenceHdrPath,"A local reflection probe requires an HDR panorama");
 function readReferenceHdr(maxBytes) {
   const stat = statSync(referenceHdrPath);
   assert.ok(stat.isFile() && stat.size<=maxBytes,"HDR source must be a regular file of at most 40 MiB");
@@ -234,7 +236,7 @@ const bindingsForFixture = {assert,performance,crypto:webcrypto,gl,begin,record,
   scenario,samples,width,height,captureTelemetry,cameraSweep,reflectionTurn,streamingSweep,streamingWater,streamingPace,
   indexedTerrain,prefetchGrass,referenceCamera,referenceEnvironment,referenceExposure,referenceShadowSweep,referencePointLight,referenceVehicleMode,qualityPreset,antiAliasing,excludeBloom,hdrScene,
   viewDistanceScale,lodScale,shadowScale,shadowReach,localLights,particleDensity,floodHaze,textureSize,terrainDetail,waterDetail,environmentLighting,environmentMap,
-  referenceHdrPath,referenceHdrExposure,readReferenceHdr,
+  referenceHdrPath,referenceHdrExposure,readReferenceHdr,referenceProbe,
   flushIdle() {
     const callbacks = [...idleCallbacks.values()];
     idleCallbacks.clear();
@@ -259,12 +261,11 @@ for (const name of files) {
   sources.push({name,script});
 }
 if (referenceHdrPath) {
-  const script = readFileSync(join(root,"hdr-environment.js"),"utf8");
+  const script = readFileSync(join(root,"dist","hdr-environment.js"),"utf8");
   sources.push({name:"hdr-environment",script});
   hash.update("hdr-environment").update("\0").update(script).update("\0");
 }
-const workloadPath = existsSync(join(root,"benchmark-workload.js")) ?
-  join(root,"benchmark-workload.js") : join(root,"dist","benchmark-workload.js");
+const workloadPath = join(root,"dist","benchmark-workload.js");
 const workloadScript = readFileSync(workloadPath,"utf8");
 const fixtureSHA256 = createHash("sha256").update(workloadScript).digest("hex");
 sources.push({name:"benchmark-workload",script:workloadScript});
@@ -306,7 +307,7 @@ const fixture = `
     assert.ok(VISUAL_REFERENCE_VEHICLE_MODES.includes(referenceVehicleMode),"Unknown reference vehicle mode");
   }
   const workload = createEngineBenchmark(renderer,{scenario,samples,cameraSweep,reflectionTurn,streamingSweep,streamingWater,streamingPace,
-    referenceCamera,referenceEnvironment,referenceExposure,referenceShadowSweep,referencePointLight,referenceVehicleMode,drawingSize:[width,height]});
+    referenceCamera,referenceEnvironment,referenceExposure,referenceShadowSweep,referencePointLight,referenceProbe,referenceVehicleMode,drawingSize:[width,height]});
   let scene;
   function load(pass) {
     begin();
@@ -330,7 +331,7 @@ const fixture = `
     for (let i=0;i<samples+6;i++) frameAt(i);
   }
   if (referenceHdr) assert.ok(renderer.environmentMaps,"HDR cubemap unavailable");
-  record({kind:"adapter",adapterMs:workload.adapterMs,quality:renderer.quality,referenceHdr,sceneColorFormat:renderer.sceneColorFormat?.(),environmentMapActive:Boolean(renderer.environmentMaps)});
+  record({kind:"adapter",adapterMs:workload.adapterMs,quality:renderer.quality,referenceHdr,sceneColorFormat:renderer.sceneColorFormat?.(),environmentMapActive:Boolean(renderer.environmentMaps),reflectionProbeActive:Boolean(renderer.environmentMaps?.rangeLog && renderer.probeBounds)});
 `;
 begin();
 if (prefetchGrass) bindingsForFixture.idle = idle;
@@ -360,10 +361,11 @@ console.log(JSON.stringify({scenario,samples,size,node:process.version,runtimeSH
   captureTelemetry,cameraSweep,reflectionTurn,streamingSweep,streamingWater,streamingPace,prefetchGrass,grassIdleBudget,
   qualityPreset,antiAliasing:qualityPreset==="custom" && antiAliasing,
   postProcessing:qualityPreset!=="low" && !(qualityPreset==="custom" && excludeBloom),
-  ...(scenario==="VIS-REF" ? {referenceCamera:referenceCamera ?? "wide",referenceVehicleMode,referenceExposure,referenceShadowSweep,referencePointLight,
+  ...(scenario==="VIS-REF" ? {referenceCamera:referenceCamera ?? "wide",referenceVehicleMode,referenceExposure,referenceShadowSweep,referencePointLight,referenceProbe,
     referenceEnvironment:referenceEnvironment ?? (referenceCamera==="night" ? "night" : "clear")} : {}),
   referenceHdr:durations.at(-1).referenceHdr,nativeContext,indexedTerrain,uintIndices,
-  quality:durations.at(-1).quality,sceneColorFormat:durations.at(-1).sceneColorFormat,environmentMapActive:durations.at(-1).environmentMapActive,adapterMs:durations.at(-1).adapterMs,firstLoad:loads[0],firstFrame:frames[0],
+  quality:durations.at(-1).quality,sceneColorFormat:durations.at(-1).sceneColorFormat,environmentMapActive:durations.at(-1).environmentMapActive,
+  reflectionProbeActive:durations.at(-1).reflectionProbeActive,adapterMs:durations.at(-1).adapterMs,firstLoad:loads[0],firstFrame:frames[0],
   load:summary(loads,["terrainMs","prepareMs","buffers","textures","depth","staticChunks","staticTriangles"]),
   frames:summary(sampled,["cpuMs","simulationMs","assembleMs","renderMs","destructionMs","wreckPhysicsMs","wreckDrawMs",
     "wreckParts","grassMs","forestMs","grassUpdates",

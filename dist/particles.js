@@ -4,26 +4,40 @@ const FX_LIMIT = 760;
 const FX = Object.freeze({
   dust: {shape:0, drag:1.7, lift:.16, growth:1.9, ambient:true},
   smoke: {shape:0, drag:.83, lift:.51, growth:1.4},
-  thickSmoke: {shape:0, drag:.62, lift:1.03, growth:1.12},
-  blast: {shape:6, glow:true, drag:1.1, lift:.83, growth:.94},
+  thickSmoke: {shape:0, drag:.62, lift:1.03, growth:1.12, priority:true},
+  blast: {shape:6, glow:true, drag:1.1, lift:.83, growth:.94, priority:true},
   vapor: {shape:0, drag:2.5, lift:.81, growth:1.85, ambient:true},
   flash: {shape:1, glow:true, light:true, growth:.76},
   muzzle: {shape:1, glow:true, light:true, oriented:true, growth:.61},
   spark: {shape:2, glow:true, streak:true, gravity:14, drag:.69, bounce:.36},
   droplet: {shape:2, streak:true, gravity:15, drag:.72, splash:true, ambient:true},
   debris: {shape:3, gravity:17, drag:.41, bounce:.32},
+  ice: {shape:3, glow:true, gravity:5.8, drag:1.55, bounce:.16},
   ripple: {shape:4, surface:true, growth:4.1, ambient:true},
   wake: {shape:7, surface:true, advected:true, drag:.39, growth:1.17, ambient:true},
   scorch: {shape:5, surface:true, growth:.08},
   ember: {shape:2, glow:true, streak:true, gravity:3.9, drag:1.27, bounce:.24},
   fire: {shape:1, glow:true, growth:.66, lift:1.7},
   ion: {shape:4, glow:true, growth:2.9},
-  shock: {shape:4, glow:true, surface:true, growth:3.7}
+  shock: {shape:4, glow:true, surface:true, growth:3.7},
+  detonation: {shape:8, glow:true, light:true, growth:.4},
+  blastWave: {shape:9, glow:true, surface:true, growth:5.2, priority:true},
+  cannonFlash: {shape:10, glow:true, light:true, oriented:true, growth:.31},
+  pulseFlash: {shape:11, glow:true, light:true, oriented:true, growth:.62},
+  pulseImpact: {shape:11, glow:true, surface:true, growth:2.55}
 });
 
 const FX_WATER = [.65,.87,1];
 const FX_HEAT = [1,.36,.085];
 const FX_SMOKE = [.27,.276,.31];
+const FX_WEAPON_MUZZLES = {
+  shot:["cannonFlash",2.35,.94,.135],
+  pulse:["pulseFlash",.62,.92,.21],
+  grenade:["cannonFlash",1.82,1.08,.16],
+  rail:["cannonFlash",3.1,.94,.19],
+  plasma:["pulseFlash",1.1,1.09,.24],
+  cryo:["pulseFlash",.68,.67,.145]
+};
 
 class ParticleSystem {
   constructor(mission, capacity = FX_LIMIT, random = Math.random) {
@@ -54,9 +68,8 @@ class ParticleSystem {
     if (routine && this.free.length <= Math.min(72,Math.floor(this.capacity*.18))) return;
     let p = this.free.pop();
     if (!p) {
-      if (!style.light && type !== "thickSmoke" && type !== "blast") return;
-      const replace = this.live.findIndex(candidate => !candidate.style.light &&
-        candidate.type !== "thickSmoke" && candidate.type !== "blast");
+      if (!style.light && !style.priority) return;
+      const replace = this.live.findIndex(candidate => !candidate.style.light && !candidate.style.priority);
       if (replace < 0) return;
       p = this.live[replace];
       const last = this.live.pop();
@@ -86,7 +99,8 @@ class ParticleSystem {
       const v = this.range(speed*.28,speed);
       const ray = normalized([dx+this.range(-spread,spread),dy+this.range(-spread,spread),dz+this.range(-spread,spread)]);
       const size = style.streak ? this.range(.019,.050) : this.range(.045,.14);
-      const life = type === "debris" ? this.range(.76,1.65) : type === "ember" ? this.range(.52,1.36) : this.range(.21,.69);
+      const life = type === "debris" ? this.range(.76,1.65) :
+        type === "ember" || type === "ice" ? this.range(.52,1.36) : this.range(.21,.69);
       const shade = this.range(.66,1.08);
       this.add(type,point,ray.map(n => n*v),size,life,colorScale(color,shade),.91);
     }
@@ -149,15 +163,23 @@ class ParticleSystem {
     }
   }
 
-  muzzle(point, direction, color, pulse, enemy) {
-    this.add("muzzle",point,direction.map(n => n*1.38),pulse ? .82 : .58,.125,color,1);
+  muzzle(point, direction, color, pulse, enemy, effect) {
+    const [flash,speed,size,life] = Object.hasOwn(FX_WEAPON_MUZZLES,effect) ?
+      FX_WEAPON_MUZZLES[effect] : ["muzzle",1.38,pulse ? .82 : .58,.125];
+    this.add(flash,point,direction.map(n => n*speed),enemy && effect==="shot" ? .72 : size,life,color,1);
     const offset = point.map((v,i) => v + direction[i]*.3);
     this.add(pulse ? "ion" : "fire",offset,direction.map(n => n*3.2),pulse ? .19 : .32,.16,color,.79);
-    this.spray("spark",offset,direction,enemy ? 4 : 8,pulse ? 12 : 18,color,.37);
-    this.add("smoke",point,[direction[0]*1.4, .36+direction[1]*1.4,direction[2]*1.4],.31,.96,FX_SMOKE,.57);
+    this.spray(effect==="cryo" ? "ice" : "spark",offset,direction,enemy ? 4 : 8,pulse ? 12 : 18,color,.37);
+    const vapor = effect==="cryo" || effect==="plasma";
+    this.add(vapor ? "vapor" : "smoke",point,[direction[0]*1.4,.36+direction[1]*1.4,direction[2]*1.4],
+      effect==="grenade" ? .48 : .31,.96,vapor ? colorScale(color,.51) : FX_SMOKE,.57);
   }
 
-  impact(point, normal, surface, incoming, color, pulse) {
+  grenadeTrail(point, velocity) {
+    this.add("smoke",point,velocity,.20,.69,FX_SMOKE,.58);
+  }
+
+  impact(point, normal, surface, incoming, color, pulse, effect) {
     const n = normal;
     const surfacePoint = point.map((v,i) => v + n[i]*.031);
     const incident = dot(incoming,n);
@@ -176,68 +198,87 @@ class ParticleSystem {
       this.spray("debris",surfacePoint,reflected,pulse ? 15 : 9,8,dust);
       this.add("dust",surfacePoint,[reflected[0],.55,reflected[2]],.53,1.2,dust,.68);
     } else {
-      this.spray("spark",surfacePoint,reflected,pulse ? 21 : 15,16,pulse ? color : [1,.67,.27],.65);
+      const sparkColor = pulse || effect === "shot" ? color : [1,.67,.27];
+      this.spray("spark",surfacePoint,reflected,pulse ? 21 : 15,effect === "shot" ? 22 : 16,sparkColor,effect === "shot" ? .46 : .65);
       this.add("smoke",surfacePoint,[n[0]*.72,.55+n[1]*.4,n[2]*.72],.21,.91,FX_SMOKE,.58);
       if (surface !== "armor") this.add("scorch",surfacePoint,[0,0,0],pulse ? .43 : .27,6.2,[.045,.039,.050],.67,n);
     }
-    this.add("flash",surfacePoint,[0,0,0],pulse ? .65 : .37,.105,color,.83);
-    if (pulse) this.add("ion",surfacePoint,[0,.22,0],.30,.29,color,.7);
+    this.add("flash",surfacePoint,[0,0,0],pulse ? .65 : effect === "shot" ? .52 : .37,.105,color,.83);
+    if (effect === "pulse") {
+      const ring = point.map((v,i) => v+n[i]*.13);
+      this.add("pulseImpact",ring,[0,0,0],.56,.36,color,.83,n);
+    } else if (pulse) this.add("ion",surfacePoint,[0,.22,0],.30,.29,color,.7);
   }
 
-  weaponImpact(weapon, point, normal) {
+  weaponImpact(weapon, point, normal, color = weapon.color) {
     const offset = point.map((v,i) => v+normal[i]*.10);
-    const {color,effect} = weapon;
+    const {effect} = weapon;
     if (effect === "grenade") {
-      this.add("flash",offset,[0,.37,0],1.21,.21,[1,.67,.31],.97);
-      this.add("shock",offset,[0,0,0],.91,.39,[1,.58,.26],.64,normal);
+      this.add("flash",offset,[0,.37,0],1.54,.22,color,.97);
+      this.add("blastWave",offset,[0,0,0],1.03,.47,color,.62,normal);
+      this.add("blast",offset,[normal[0],1.8,normal[2]],.92,.55,color,.81);
       this.spray("debris",offset,normal,16,12,[.41,.31,.24],1.12);
-      this.add("smoke",offset,[0,1.14,0],.78,1.58,[.29,.25,.23],.78);
+      this.add("thickSmoke",offset,[0,1.62,0],.79,1.86,[.29,.25,.23],.78);
     } else if (effect === "plasma") {
-      this.add("shock",offset,[0,0,0],1.18,.56,color,.93,normal);
-      this.add("flash",offset,[0,.8,0],1.35,.25,color,1);
+      this.add("pulseImpact",offset,[0,0,0],1.06,.53,color,.93,normal);
+      this.add("detonation",offset,[0,.8,0],1.95,.28,color,.77);
       this.spray("ember",offset,normal,19,12,color,1.3);
-      this.add("vapor",offset,[0,.9,0],.69,1.15,[.46,.67,.26],.72);
+      this.add("vapor",offset,[0,.9,0],.74,1.15,colorScale(color,.55),.72);
     } else if (effect === "cryo") {
-      this.add("vapor",offset,[0,.4,0],.68,1.04,[.64,.80,1],.87);
-      this.spray("spark",offset,normal,13,9,[.60,.86,1],1.1);
-      this.add("shock",offset,[0,0,0],.40,.46,color,.62,normal);
+      this.add("smoke",offset,[0,.4,0],.84,1.02,colorScale(color,.78),.81);
+      this.spray("ice",offset,normal,16,9,color,1.1);
+      this.add("pulseImpact",offset,[0,0,0],.49,.42,color,.68,normal);
     } else if (effect === "rail") {
-      this.add("shock",offset,[0,0,0],.43,.32,color,.91,normal);
-      this.spray("spark",offset,normal,7,17,[1,.61,.99],.42);
+      this.add("pulseImpact",offset,[0,0,0],.48,.29,color,.91,normal);
+      this.spray("spark",offset,normal,9,23,color,.34);
     }
   }
 
-  explosion(point, large) {
-    const scale = large ? 1.48 : 1;
+  explosion(point, large, vehicle = false) {
+    const scale = large ? 1.48 : vehicle ? 1.42 : 1;
     const [x,y,z] = point;
-    this.add("flash",point,[0,.45,0],2.62*scale,.30,[1,.72,.39],1);
-    this.add("blast",point,[0,2.0,0],1.9*scale,.78,[1,.59,.23],.85);
+    if (vehicle) this.add("detonation",point,[0,.9,0],4.7*scale,.38,[1,.58,.23],.92);
+    else this.add("flash",point,[0,.45,0],2.62*scale,.30,[1,.72,.39],1);
+    this.add("blast",point,[0,2.0,0],1.9*scale,vehicle ? .98 : .78,[1,.59,.23],.85);
     this.spray("spark",point,[0,.78,0],large ? 60 : 43,24*scale,FX_HEAT,1.66);
     this.spray("debris",point,[0,.78,0],large ? 27 : 20,14*scale,[.32,.29,.26],1.36);
-    for (let i=0;i<9;i++) {
-      const angle = i*TAU/9+this.range(-.24,.24), radius = this.range(.32,.95)*scale;
+    const lobes = vehicle ? 12 : 9;
+    for (let i=0;i<lobes;i++) {
+      const angle = i*TAU/lobes+this.range(-.24,.24), radius = this.range(.32,vehicle ? 1.55 : .95)*scale;
       const dx = Math.cos(angle), dz = Math.sin(angle);
       const offset = [x+dx*radius,y+this.range(-.29,.53),z+dz*radius];
       const tint = i%3 === 0 ? [1,.74,.38] : [1,.44,.14];
-      this.add("blast",offset,[dx*this.range(1,3.2),this.range(.8,3.1),dz*this.range(1,3.2)],
-        this.range(.72,1.49)*scale,this.range(.39,.82),tint,.68);
+      this.add("blast",offset,[dx*this.range(1,3.2),this.range(.8,vehicle ? 4.7 : 3.1),dz*this.range(1,3.2)],
+        this.range(.72,vehicle ? 2.0 : 1.49)*scale,this.range(.39,vehicle ? 1.0 : .82),tint,.68);
     }
     for (let i=0;i<14;i++) {
       const angle = i*TAU/14, radius = this.range(.56,1.82)*scale;
       const dx = Math.cos(angle), dz = Math.sin(angle);
       const offset = [x+dx*radius,Math.max(this.floorAt(x,z)+.12,y+this.range(-.62,.92)),z+dz*radius];
       const speed = this.range(.85,2.4)*scale;
-      this.add("thickSmoke",offset,[dx*speed+.28,this.range(.82,2.85),dz*speed-.17],
-        this.range(.56,1.36)*scale,this.range(2.6,5.1),colorScale([.132,.127,.132],this.range(.71,1.21)),.97);
+      this.add("thickSmoke",offset,[dx*speed+.28,this.range(.82,vehicle ? 4.2 : 2.85),dz*speed-.17],
+        this.range(.56,vehicle ? 1.68 : 1.36)*scale,this.range(2.6,5.1),colorScale([.132,.127,.132],this.range(.71,1.21)),.97);
     }
     const ground = this.floorAt(x,z);
     const material = this.surface(x,z);
     if (material === "water") this.splash([x,ground+.04,z],[0,1,0],large ? 22 : 16,scale);
     else {
       const normal = this.floor?.normalAt?.(x,z) ?? [0,1,0];
-      this.add("shock",[x,ground+.10,z],[0,0,0],1.72*scale,.63,[1,.56,.26],.66,normal);
-      if (material !== "lava") this.add("dust",[x,ground+.43,z],[.68,.51,-.42],2.16*scale,1.66,
-        colorScale(this.mission.ground,1.36),.72);
+      if (vehicle) this.add("blastWave",[x,ground+.37,z],[0,0,0],2.5*scale,.78,[1,.71,.36],.87,normal);
+      else this.add("shock",[x,ground+.10,z],[0,0,0],1.72*scale,.63,[1,.56,.26],.66,normal);
+      if (material !== "lava") {
+        const dust = colorScale(this.mission.ground,1.36);
+        this.add("dust",[x,ground+.43,z],[.68,.51,-.42],2.16*scale,1.66,dust,.72);
+        if (vehicle) {
+          for (let i=0;i<8;i++) {
+            const angle = i*TAU/8+this.range(-.18,.18);
+            const dx = Math.cos(angle), dz = Math.sin(angle);
+            const px = x+dx*scale, pz = z+dz*scale;
+            this.add("dust",[px,this.floorAt(px,pz)+.17,pz],[dx*5,.36,dz*5],
+              this.range(.7,1.1)*scale,this.range(.78,1.21),dust,.53);
+          }
+        }
+      }
     }
     this.fires.push({point,scale,age:0,life:large ? 8.8 : 6.6,next:0,
       bursts:large ? [.15,.41,.67] : [.17,.43]});

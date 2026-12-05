@@ -3,6 +3,7 @@
 const ENVIRONMENT_CUBE_SIZE = 32;
 const ENVIRONMENT_RADIANCE_RANGE = 4;
 const ENVIRONMENT_CUBE_BYTES = 2*6*ENVIRONMENT_CUBE_SIZE**2*4;
+const DISABLED_PROBE_HALF_SIZE = [0,0,0];
 
 const LIGHT_PROJECTION = `
   uniform vec3 sun, lightRight, lightUp;
@@ -120,9 +121,15 @@ const LIGHTING_FRAGMENT = `
 #ifdef ENVIRONMENT_MAP
   uniform samplerCube sharpEnvironment, roughEnvironment;
   uniform float environmentRangeLog;
+  uniform vec3 probeCenter, probeHalfSize;
   vec3 environmentRadiance(vec3 encoded) {
     if (environmentRangeLog > 0.0) return exp2(encoded*environmentRangeLog)-1.0;
     return encoded*${ENVIRONMENT_RADIANCE_RANGE.toFixed(1)};
+  }
+  vec3 sampleEnvironment(vec3 direction,float roughness) {
+    vec3 sharp = environmentRadiance(textureCube(sharpEnvironment,direction).rgb);
+    vec3 blurred = environmentRadiance(textureCube(roughEnvironment,direction).rgb);
+    return mix(sharp,blurred,smoothstep(.15,.83,roughness));
   }
 #endif
   uniform vec2 zoom;
@@ -724,14 +731,26 @@ const LIGHTING_FRAGMENT = `
         vec3 reflectedSky = reflect(-view,n);
         float upperSky = smoothstep(-.16,.71,reflectedSky.y);
         float rim = pow(1.0-clamp(dot(geometryNormal,view),0.0,1.0),3.0);
-#ifdef ENVIRONMENT_MAP
-        vec3 sharp = environmentRadiance(textureCube(sharpEnvironment,reflectedSky).rgb);
-        vec3 blurred = environmentRadiance(textureCube(roughEnvironment,reflectedSky).rgb);
-        vec3 environment = mix(sharp,blurred,smoothstep(.15,.83,roughness));
-        color += environment*(.12+rim*.16)*(1.0-roughness*.55);
-#elif defined(HEMISPHERIC_LIGHTING)
+#ifdef HEMISPHERIC_LIGHTING
         float reflectedHemisphere = mix(upperSky,reflectedSky.y*.5+.5,roughness);
-        color += mix(groundFill,skyFill,reflectedHemisphere)*(.12+rim*.16)*(1.0-roughness*.55);
+        vec3 environment = mix(groundFill,skyFill,reflectedHemisphere);
+#ifdef ENVIRONMENT_MAP
+        if (probeHalfSize.x <= 0.0) {
+          environment = sampleEnvironment(reflectedSky,roughness);
+        } else {
+          vec3 fromCenter = p-probeCenter;
+          vec3 fraction = abs(fromCenter)/probeHalfSize;
+          float edge = max(fraction.x,max(fraction.y,fraction.z));
+          if (edge < 1.0) {
+            vec3 directionSign = mix(vec3(-1.0),vec3(1.0),step(vec3(0.0),reflectedSky));
+            vec3 travel = (directionSign*probeHalfSize-fromCenter)/
+              (directionSign*max(abs(reflectedSky),vec3(.0001)));
+            vec3 hitFromCenter = fromCenter+reflectedSky*min(travel.x,min(travel.y,travel.z));
+            environment = mix(sampleEnvironment(hitFromCenter,roughness),environment,smoothstep(.75,1.0,edge));
+          }
+        }
+#endif
+        color += environment*(.12+rim*.16)*(1.0-roughness*.55);
 #else
         float scatter = .28 + upperSky*.72;
         color += vec3(.064,.084,.112)*scatter*(.62+rim*.65);
@@ -957,6 +976,31 @@ const PARTICLE_FRAGMENT = `
       float ring = 1.0-smoothstep(.026,.095,abs(radius-.77+rough));
       float inner = 1.0-smoothstep(.021,.065,abs(radius-.55+rough));
       alpha = ring*.81 + inner*.26;
+    } else if (kind > 10.5) {
+      float ring = 1.0-smoothstep(.03,.13,abs(radius-.63));
+      float outer = 1.0-smoothstep(.02,.07,abs(radius-.85));
+      float core = 1.0-smoothstep(.05,.45,radius);
+      alpha = ring*.72 + outer*.23 + core*.55;
+      color = mix(color,vec3(.87,.97,1.0),core*.53);
+    } else if (kind > 9.5) {
+      float advance = clamp((coord.x+.52)/1.52,0.0,1.0);
+      float cone = (1.0-smoothstep(.04,.44*(1.0-advance)+.05,abs(coord.y))) *
+        smoothstep(-.73,-.28,coord.x)*(1.0-smoothstep(.58,1.0,coord.x));
+      float halo = 1.0-smoothstep(.1,.77,length(vec2(coord.x+.28,coord.y)));
+      alpha = max(cone*.91,halo*.42);
+      color = mix(color,vec3(1.0,.95,.82),cone*.46);
+    } else if (kind > 8.5) {
+      float grainValue = texture2D(grain,coord*.52+drift).r;
+      float edge = radius + (grainValue-.5)*.13;
+      float front = 1.0-smoothstep(.016,.095,abs(edge-.78));
+      float shoulder = 1.0-smoothstep(.045,.19,abs(edge-.70));
+      alpha = (front*.82+shoulder*.29) * (.44+grainValue*.56);
+      color = mix(color*.48,vec3(1.0,.90,.69),front*.52);
+    } else if (kind > 7.5) {
+      float core = 1.0-smoothstep(.035,.34,radius);
+      float halo = exp2(-5.5*radius)*(1.0-smoothstep(.47,1.0,radius));
+      alpha = core*.72 + halo*.28;
+      color = mix(color,vec3(1.0,.98,.90),core);
     } else if (kind > 6.5) {
       float foam = texture2D(grain,coord*vec2(.52,.81)+drift).r;
       float taper = 1.0-smoothstep(.56,1.0,abs(coord.x));
@@ -1699,7 +1743,7 @@ class Renderer extends Camera {
     const prefix = environmentMap ? "#define ENVIRONMENT_MAP 1\n" : "";
     const fragment = prefix+(environmentLighting ? "#define HEMISPHERIC_LIGHTING 1\n" : "")+LIGHTING_FRAGMENT;
     const fillUniforms = environmentLighting ? ["skyFill","groundFill"] : [];
-    if (environmentMap) fillUniforms.push("sharpEnvironment","roughEnvironment","environmentRangeLog");
+    if (environmentMap) fillUniforms.push("sharpEnvironment","roughEnvironment","environmentRangeLog","probeCenter","probeHalfSize");
     return gpuProgram(this.gl, SCENE_VERTEX, fragment, ["point", "color", "normal", "material","surfacePoint"],
       [...CAMERA_UNIFORMS, ...LIGHT_UNIFORMS, "clipNear", "viewDistanceScale", "grassCenter", "grassDensity", "fog", "mist", "sunlight", "ambient", "shadowMap", "grain", "surfaceDetail", "leafMask",
         "terrainDetail", "waterDetail", "exposureScale", ...fillUniforms,
@@ -1880,6 +1924,11 @@ class Renderer extends Camera {
     const previous = this.mission;
     this.mission = mission;
     this.exposureScale = 2 ** (mission.exposure ?? 0);
+    const probe = mission.reflectionProbe;
+    this.probeBounds = probe && this.surface ? {
+      id:probe.id,center:[probe.x,this.surface.heightAt(probe.x,probe.z)+probe.height*.5,probe.z],
+      halfSize:[probe.width*.5,probe.height*.5,probe.depth*.5]
+    } : null;
     this.sun = normalized(mission.sun);
     this.lightRight = normalized(cross(this.sun,[0,1,0]));
     this.lightUp = cross(this.lightRight,this.sun);
@@ -1898,7 +1947,6 @@ class Renderer extends Camera {
   prepare(mission, index, terrain = makeTerrain(mission,index)) {
     if (this.usesPlayerQuality) this.applyRenderQuality(getPlayerRenderQuality());
     const gl = this.gl;
-    this.setEnvironment(mission);
     this.grassPrefetch?.cancel();
     for (const layer of this.grassLayers) gl.deleteBuffer(layer.buffer);
     this.grassLayers = [terrain.grassField,terrain.grassBlades].filter(Boolean)
@@ -1914,6 +1962,7 @@ class Renderer extends Camera {
       this.dryRects.set([x,z,w*.5,d*.5],i*4);
     });
     this.setTerrain(terrain);
+    this.setEnvironment(mission);
     this.terrainFixtures = terrain.lights;
     this.setPointLights(mission.pointLights);
     this.floods = terrain.floods;
@@ -2189,12 +2238,13 @@ class Renderer extends Camera {
     }
     gl.enable(gl.BLEND);
     gl.depthMask(false);
+    // The scene is opaque. Particle opacity affects its color, not the canvas alpha channel.
     if (length.alpha) {
-      gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+      gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
       gl.drawArrays(gl.TRIANGLES,0,length.alpha);
     }
     if (length.total > length.alpha) {
-      gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
+      gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ZERO,gl.ONE);
       gl.drawArrays(gl.TRIANGLES,length.alpha,length.total-length.alpha);
     }
     gl.depthMask(true);
@@ -2571,6 +2621,7 @@ class Renderer extends Camera {
       sample.textureSize = this.textureSize;
       sample.sceneColorFormat = this.sceneColorFormat();
       sample.environmentMapActive = Boolean(this.environmentMaps);
+      sample.reflectionProbeActive = Boolean(this.environmentMaps?.rangeLog && this.probeBounds);
       sample.terrainFormat = this.terrainIndices ? "uint32-indexed" : "triangles";
       sample.viewport = {width,height,dpr};
       sample.camera = {eye:[...this.eye],front:[...this.front],zoom:[...this.zoom]};
@@ -2664,6 +2715,14 @@ class Renderer extends Camera {
       gl.bindTexture(gl.TEXTURE_CUBE_MAP,environmentMaps.rough);
       gl.uniform1i(uniforms.roughEnvironment,6);
       gl.uniform1f(uniforms.environmentRangeLog,environmentMaps.rangeLog);
+      const bounds = environmentMaps.rangeLog ? this.probeBounds : null;
+      if (bounds) {
+        const offset = this.editorMoves?.get(bounds.id);
+        gl.uniform3fv(uniforms.probeCenter,offset ? bounds.center.map((value,i) => value+offset[i]) : bounds.center);
+        gl.uniform3fv(uniforms.probeHalfSize,bounds.halfSize);
+      } else {
+        gl.uniform3fv(uniforms.probeHalfSize,DISABLED_PROBE_HALF_SIZE);
+      }
     }
     gl.uniform1f(uniforms.reflectionPass,Number(mirrored));
     gl.uniform1f(uniforms.reflectionsEnabled,Number(reflection));

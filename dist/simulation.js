@@ -244,7 +244,7 @@ class MissionSimulation {
     const gunLength = firing?.length ?? PLAYER_GUN_LENGTH;
     const muzzle = firing?.muzzle ?? base.map((v,i) => v+direction[i]*gunLength);
     const {profile} = unit;
-    const color = enemy && unit.weapon === 0 ? [1,.29,.16] : weapon.color;
+    const color = enemy && weapon.hostileColor ? weapon.hostileColor : weapon.color;
     const velocity = enemy && unit.weapon === 0 ? 34 : weapon.speed;
     const range = enemy ? Math.min(weapon.range,profile.range+(weapon.pierce ? 0 : 16)) : weapon.range;
     const power = enemy ? profile.damage : weapon.damage;
@@ -255,14 +255,14 @@ class MissionSimulation {
     }
     unit.cooldown = enemy ? profile.reload : weapon.reload;
     const energized = weapon.effect !== "shot" && weapon.effect !== "grenade";
-    this.emit("muzzle",muzzle,direction,color,energized,enemy);
+    this.emit("muzzle",muzzle,direction,color,energized,enemy,weapon.effect);
     this.emit("sound",weapon.effect,muzzle);
     if (weapon.pierce) {
       this.fireBeam({weapon,bearing:direction,color,power,enemy},base,muzzle,range);
       return;
     }
     const [x,y,z] = muzzle;
-    const shot = {x,y,z,bearing:direction,velocity,enemy,weapon,color,power,life:range/velocity,nextTrail:0};
+    const shot = {x,y,z,bearing:direction,velocity,enemy,weapon,color,power,life:range/velocity,traveled:0,nextTrail:0};
     if (weapon.gravity) shot.motion = direction.map(value => value*velocity);
     const close = this.traceShot(base,direction,gunLength,enemy);
     if (close) this.impact(shot,close);
@@ -285,7 +285,7 @@ class MissionSimulation {
       shot.power *= .74;
     }
     const start = dot(sub(end,muzzle),bearing) > 0 ? muzzle : base;
-    this.beams.push({start,end,color,expires:this.time+.24});
+    this.beams.push({start,end,color,enemy,expires:this.time+.24});
   }
 
   chilled(unit) {
@@ -305,7 +305,7 @@ class MissionSimulation {
     if (unit.hp > 0) return;
     const height = isTarget ? unit.groundY ?? 0 : tankRideHeight(unit,this.time);
     const blast = [unit.x,height+1.35,unit.z];
-    this.emit("explosion",blast,isTarget);
+    this.emit("explosion",blast,isTarget,!isTarget);
     this.emit("sound","explosion",blast);
     if (isTarget) {
       const remaining = this.targets.filter(target => target.hp > 0).length;
@@ -487,8 +487,8 @@ class MissionSimulation {
     if (hit.unit) this.applyWeaponDamage(shot,hit.unit,hit.structure,shot.power,hit.point);
     if (hit.prop) this.damageScenery(hit.prop,shot.power*(weapon.structure ?? 1));
     if (weapon.splash) this.splashDamage(shot,hit);
-    this.emit("impact",hit.point,hit.normal,hit.surface,bearing,color,weapon.effect !== "shot" && !weapon.gravity);
-    this.emit("weaponImpact",weapon,hit.point,hit.normal);
+    this.emit("impact",hit.point,hit.normal,hit.surface,bearing,color,weapon.effect !== "shot" && !weapon.gravity,weapon.effect);
+    this.emit("weaponImpact",weapon,hit.point,hit.normal,color);
     this.emit("sound",weapon.gravity ? "grenade-impact" : weapon.splash ? "plasma-impact" : hit.surface,hit.point);
   }
 
@@ -514,15 +514,20 @@ class MissionSimulation {
       shot.x += x*travel;
       shot.y += y*travel;
       shot.z += z*travel;
+      shot.traveled = (shot.traveled ?? 0)+travel;
       const position = [shot.x,shot.y,shot.z];
       if (shot.life <= 0) {
         if (shot.motion) this.impact(shot,{point:position,normal:[0,1,0],surface:"armor"});
         continue;
       }
       if (this.time >= shot.nextTrail) {
-        if (shot.weapon.effect === "plasma") {
-          this.emit("add","fire",position,[0,.25,0],.24,.43,shot.color,.68);
-          shot.nextTrail = this.time+.047;
+        const {effect} = shot.weapon;
+        if (effect==="plasma") {
+          this.emit("add","fire",position,[0,.25,0],.28,.32,shot.color,.62);
+          shot.nextTrail = this.time+.05;
+        } else if (effect==="cryo") {
+          this.emit("add","vapor",position,[0,.06,0],.20,.41,colorScale(shot.color,.71),.54);
+          shot.nextTrail = this.time+.065;
         } else if (shot.motion) {
           this.emit("grenadeTrail",position,[x*.25,.33,z*.25]);
           shot.nextTrail = this.time+.066;

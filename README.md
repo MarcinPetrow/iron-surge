@@ -1,0 +1,86 @@
+# Iron Surge
+
+Iron Surge is a browser-based 3D tank action game. Command the experimental IS-09, destroy the rogue machine network's objectives, then reach extraction. Switch between tracks and hover to cross terrain and hazards, use cover, and pick the right weapon for each engagement.
+
+## The game
+
+- **Four campaign missions** take you through the refinery of Broken Signal, the dams of Flood Zone, the caldera of Machine Core, and the large Industrial Belt.
+- **Six weapons** have distinct roles and visual cues. Use the Cannon, Pulse, Grenade Launcher, Rail Beam, Plasma, and Cryo. The Cannon has unlimited rounds, and the other weapons consume charges.
+- **Private co-op for 2–4 players** supports same-browser rooms and direct WebRTC connections. The host runs Flood Zone, and the team shares objectives and extraction. [Multiplayer guide](docs/multiplayer.md)
+- **Map Editor** creates, previews, validates, and playtests missions. Export portable `.ironmap.json` files or generate a map from geographic data. The **3D Models** gallery and **Vehicle Generator** let you inspect the same seeded vehicle geometry used in the game. [Editor guide](docs/edytor-map.md)
+
+| Input | Action |
+| --- | --- |
+| W, A, S, D or arrow keys | Drive and turn |
+| Mouse | Look and aim |
+| Left click or F | Fire |
+| Space | Jump in track mode |
+| 1–6 | Select a weapon |
+| Q | Switch between tracks and hover |
+| C | Switch camera |
+| M | Toggle the sector map |
+| Esc | Pause |
+
+Choose **Graphics** in the launcher or during gameplay to use the Low, Medium, High, Ultra, or Custom preset. The game saves local graphics preferences.
+
+## Engine and algorithms
+
+Iron Surge uses plain JavaScript, a custom forward WebGL 1 renderer, and a simplified Canvas 2D fallback. The game and benchmark are static HTML entry points with ordered browser scripts. Python can serve the files directly.
+
+| System | Implementation |
+| --- | --- |
+| **Simulation and hits** | `MissionSimulation` owns movement, AI, ammunition, damage, and objectives. Each projectile sweeps its travel segment to find the nearest contact. A static spatial grid narrows the candidate list to cells intersected by the segment. Conservative sphere tests reject distant actor hits before ray–box tests against posed vehicles. Terrain hits use stepped height tests followed by bisection. [Simulation](dist/simulation.js) · [Terrain and solid queries](dist/maps.js) |
+| **Terrain and generation** | A typed heightfield uses binary search along each grid axis and interpolation within the selected triangle. Mesh generation and collision use the same terrain model. Seeded pseudorandom generation makes vehicles and vegetation reproducible. Height-error simplification reduces distant terrain geometry while preserving its shared edges. [Terrain](dist/maps.js) · [Vehicle generator](dist/vehicle-model.js) |
+| **Visibility and rendering** | A terrain quadtree groups chunk bounds for frustum and distance rejection. Visible chunks choose a level of detail and adjacent draw ranges can be merged. Dynamic entities are tested against the scene, reflection and shadow views before mesh assembly. A frame draws the enabled shadow and reflection passes, the forward scene and particles, then optional bloom and compositing. [Spatial tests](dist/spatial.js) · [Renderer](dist/render.js) |
+| **Lighting and surface shading** | Material IDs select procedural surface detail and roughness-dependent lighting. Directional shadows use a texel-stabilized map. Water combines Fresnel reflections, animated normals, shoreline foam and depth-based color. Compatible WebGL contexts can use an optional half-float scene buffer. Saved HDR panoramas bake into sharp and rough cubemaps for plated surfaces, with support for a box-projected local reflection probe. [Shaders and quality settings](dist/render.js) · [HDR importer](dist/hdr-environment.js) |
+| **City maps and editor** | Geographic vectors are projected into local meters, clipped and simplified for a bounded map. Earcut triangulates polygon rings, including holes. Terrarium elevation samples and simplified footprints feed rendering, collision and route checks. A breadth-first search over terrain and collision cells compares track and hover reachability. Drafts are stored in IndexedDB and city exports carry the data needed to reopen them offline. [City geometry](dist/city-map.js) · [Route analysis](dist/map-analysis.js) · [Map schema](dist/map-definition.js) |
+| **Co-op synchronization** | The host advances the existing mission simulation at 30 Hz and normally publishes snapshots at 15 Hz. Guests predict their own vehicle, reconcile acknowledged inputs and interpolate remote poses. The transport drops snapshots when the WebRTC send queue grows. Protocol, generator and map fingerprints are checked before a match. [Authority](dist/coop-state.js) · [Presentation](dist/coop.js) · [Transport](dist/coop-peer.js) |
+
+### Performance optimizations
+
+- **Draw less geometry.** Terrain, vehicles, forest and grass use distance-based detail and view-specific culling. Planar reflections can be skipped when no eligible receiver is visible on the supported path. An opt-in indexed terrain mode deduplicates vertex records within each draw range and uses 32-bit indices when the WebGL extension is available. [Renderer](dist/render.js)
+- **Reuse vegetation storage.** Grass and foliage use packed 24-byte vertices. Grass tiles retain buffer ranges as the camera moves, upload entering ranges with `bufferSubData`, and cache recently exited tiles. Forest descriptors and GPU buffers are bounded, with a 24 MiB logical budget for forest buffers. Idle grass prefetch is an opt-in benchmark and renderer path. [Tile generation and caching](dist/maps.js) · [GPU uploads](dist/render.js)
+- **Bound effects and light work.** A reusable pool caps live particles at 760. The renderer culls particles before upload, sorts transparent particles back to front, and batches transparent and additive particles separately. A dominant flash supplies transient lighting alongside a preset-limited set of nearby fixtures. Wrecks stop contact updates when settled. [Particles](dist/particles.js) · [Wrecks](dist/wrecks.js)
+- **Scale render targets and post-processing.** Presets control resolution, shadow reach, reflections, vegetation, and effect detail. Framebuffers are reused while their size and format are compatible. Bloom extracts bright pixels and blurs them at reduced resolution. [Graphics presets and measurements](docs/rendering/PERFORMANCE_BASELINE.md#rendering-quality-presets)
+
+## Run, test, and benchmark
+
+From the repository root, serve the playable files with Python 3 and open [http://127.0.0.1:8000/](http://127.0.0.1:8000/).
+
+```bash
+python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
+```
+
+The campaign, vehicle previews, and local editor work from the bundled files. Importing new city data and setting up online co-op require network access. The project has no build step or npm setup. Use Node.js to run the test suite and syntax checks.
+
+```bash
+node --test tests/*.cjs
+
+for file in dist/*.js
+do
+  node --check "$file" || exit 1
+done
+```
+
+The [browser benchmark](dist/benchmark.html) exports frame intervals, CPU spans, draw calls, uploads, resource estimates, and asynchronous GPU timings where the browser exposes timer queries. VIS-REF has reproducible cameras and PNG capture. With the local server running, open the [Mixed Arsenal benchmark](http://127.0.0.1:8000/benchmark.html?case=VIS-REF&camera=arsenal&size=1280x720) to see all six weapons in one scene.
+
+```bash
+IRON_NATIVE_CONTEXT=1 IRON_CAPTURE=1 IRON_REFERENCE_CAMERA=arsenal \
+  node benchmarks/engine-baseline.cjs VIS-REF 180 1280x720
+```
+
+The Node recorder measures CPU work and rendering submissions through a mock WebGL context. Use the browser or a hardware replay for rasterization and presentation measurements. [Benchmarks and baseline](docs/rendering/PERFORMANCE_BASELINE.md) · [Combat VFX report](docs/rendering/PHASE_13_REPORT.md)
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| [`dist/`](dist/) | Playable source and runtime assets. Edit the game here. |
+| [`tests/`](tests/) | Node tests for simulation, co-op, maps, rendering and benchmark capture. |
+| [`benchmarks/`](benchmarks/) | Local profiling tools, deterministic workloads and capture comparison. |
+| [`docs/`](docs/) | Game tools, art direction, architecture and performance records. |
+| [`VISUAL_REWORK_PLAN.md`](VISUAL_REWORK_PLAN.md) | Visual roadmap and implementation status. |
+
+The repository-root HTML pages preserve the game and benchmark entry URLs for static hosting. They forward the query string and fragment to the corresponding page under `dist/`. A deployment that serves `dist/` directly can use its HTML pages as the entry points.
+
+When changing a versioned script or stylesheet, update its `?v=` value to the first 12 characters of its SHA-256 hash in each runtime page that references it. Keep the existing script order. [Repository guidelines](AGENTS.md)

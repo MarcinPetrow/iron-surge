@@ -205,7 +205,7 @@ class MapPreview {
     const ground = this.renderer.surface.heightAt(x,z);
     const lift = kind === "scenery" ? (object.height ?? 5)+.45 : kind === "target" ? 5.5 :
       kind === "light" ? (object.height ?? 3) : kind === "start" || kind === "enemy" ? 2.4 : 1.15;
-    const world = [x,ground+lift,z];
+    const world = [x,ground+(kind === "probe" ? (object.height ?? 8)*.5 : lift),z];
     const distance = Math.hypot(...sub(world,this.renderer.eye));
     if (distance > this.viewRange) return null;
     const point = this.renderer.project(world);
@@ -244,7 +244,7 @@ class MapPreview {
       }
     }
     if (candidate) return candidate;
-    const area = objects.findLast(object => MAP_RECTANGLES.has(object.kind) &&
+    const area = objects.findLast(object => object.kind !== "probe" && MAP_RECTANGLES.has(object.kind) &&
       insideRect(x,z,[object.x,object.z,object.width,object.depth]));
     return area ? {object:area,world:ground} : null;
   }
@@ -394,8 +394,8 @@ class MapPreview {
     if (a.radius !== b.radius || a.profile !== b.profile || a.template !== b.template ||
         a.seed !== b.seed || a.hazard !== b.hazard || a.city !== b.city) return true;
     if (a.objects === b.objects) return false;
-    const before = a.objects.filter(({kind}) => kind !== "light");
-    const after = b.objects.filter(({kind}) => kind !== "light");
+    const before = a.objects.filter(({kind}) => kind !== "light" && kind !== "probe");
+    const after = b.objects.filter(({kind}) => kind !== "light" && kind !== "probe");
     return before.length !== after.length || before.some((object,i) => object !== after[i]);
   }
 
@@ -683,7 +683,8 @@ class MapPreview {
     if (MAP_RECTANGLES.has(object.kind) && Number.isFinite(object.width)) {
       const corners = [[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v]) => {
         const x = object.x+u*object.width*.5, z = object.z+v*object.depth*.5;
-        return renderer.project([x,renderer.surface.heightAt(x,z)+.22,z]);
+        const floor = object.kind === "probe" ? renderer.surface.heightAt(object.x,object.z) : renderer.surface.heightAt(x,z);
+        return renderer.project([x,floor+.22,z]);
       });
       if (corners.every(Boolean)) {
         ctx.strokeStyle = "#fff3c9";
@@ -723,6 +724,7 @@ class MapPreview {
         if (this.source.lighting !== definition.lighting) Object.assign(mission,mapLightingFor(definition));
         if (this.source.objects !== definition.objects) {
           mission.pointLights = mapPointLights(definition.objects);
+          mission.reflectionProbe = definition.objects.find(({kind}) => kind==="probe");
           this.renderer.setPointLights?.(mission.pointLights);
         }
         this.renderer.setEnvironment(mission);

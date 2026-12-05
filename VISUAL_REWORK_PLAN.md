@@ -1,8 +1,8 @@
 # IRON SURGE — VISUAL QUALITY REWORK
 
 **Document:** VISUAL_REWORK_PLAN.md
-**Version:** 1.1
-**Status:** Phase 04 in progress · map lighting, exposure and point lights implemented · hemispheric lighting, HDR scene and map-authored panoramas · hardware validation pending
+**Version:** 1.2
+**Status:** Phase 13 initial combat VFX package closed with limitations · Phase 04 lighting and material calibration next
 **Reference:** Performance Rework checkpoint of 2026-12-03
 **Target:** Production-quality visual experience
 
@@ -108,7 +108,7 @@ Cinematic presentation is secondary to gameplay readability.
 **Audit input:** Current WebGL 1 and Canvas 2D runtime at the paused Performance Rework checkpoint.
 **Open validation:** Browser and GPU measurements on representative hardware.
 
-The maintainer paused Performance Rework and moved the visual audit forward. Phase 00 uses the current runtime as its working reference. Its CPU and submission baseline is reproducible. Browser frame budgets and GPU comparisons remain provisional until measured on representative hardware. [Performance Rework checkpoint](iron-surge-git/docs/ENGINE-OPTIMIZATION-ROADMAP.md#checkpoint--2026-12-03)
+The maintainer paused Performance Rework and moved the visual audit forward. Phase 00 uses the current runtime as its working reference. Its CPU and submission baseline is reproducible. Browser frame budgets and GPU comparisons remain provisional until measured on representative hardware. [Performance Rework checkpoint](docs/ENGINE-OPTIMIZATION-ROADMAP.md#checkpoint--2026-12-03)
 
 ### 3.1 Identify Current Architecture
 
@@ -1125,7 +1125,7 @@ Evaluate planar reflections and screen-space reflections separately.
 
 ## 16. Phase 13 — Combat Visual Effects
 
-**Priority:** P1
+**Priority:** P0 for the initial combat VFX package
 
 ### Required Effect Categories
 
@@ -1470,13 +1470,24 @@ Core visual identity must remain consistent across all presets.
 | 10 | Vehicles | P1 |
 | 11 | Props and decals | P1 |
 | 12 | Atmosphere | P2 |
-| 13 | Combat VFX | P1 |
+| 13 | Combat VFX | P0 for the initial package |
 | 14 | HUD | P1 |
 | 15 | Environmental storytelling | P2 |
 | 16 | Editor integration | Continuous |
 | 17 | Advanced rendering | P3 |
 
 Dependencies take precedence over numerical phase order.
+
+### Next implementation sequence
+
+Phase 13 uses the existing particle system, local lighting, selective bloom and quality controls. Phase 04 remains open for material calibration and GPU validation. Broader material and environment work resumes after the initial combat VFX package.
+
+1. **Vehicle destruction · implemented.** The reference blast sequences a core flash with a halo, an expanding ground-level shockwave, layered fire and debris, and smoke. The flash uses the existing transient light slot. VIS-REF offers a combat-distance view and a close-up. [Reference captures and validation](docs/rendering/PERFORMANCE_BASELINE.md#vehicle-explosion-reference)
+2. **Overlapping effects · reference implemented.** The combat reference loops three staggered vehicle detonations during sustained ballistic and pulse fire. Compare a fixed frame on Low and High, and use BEN-015 for destruction load. Browser software rendering verifies the overlap and the main flash and shockwave on Low. Hardware timing and a live mission readability check remain open. [Sustained firefight results](docs/rendering/PERFORMANCE_BASELINE.md#sustained-firefight-reference)
+3. **Cannon and Pulse · implemented.** The Cannon uses a directional flash, a tapered tracer and a narrow impact spark fan. Pulse uses a launch ring, an energy wake and a ring on contact. Friendly and hostile shots have distinct colors and trail shapes. Both route through the normal campaign and co-op presentation. [Weapon effect comparison](docs/rendering/PERFORMANCE_BASELINE.md#cannon-and-pulse-effects)
+4. **Grenade Launcher, Rail Beam, Plasma and Cryo · implemented.** The mixed arsenal view exercises all six weapon profiles during overlapping vehicle detonations. Firefox software rendering verified the weapon cues and impact routes. The stock Broken Signal replay succeeded on Low and High, and native GPU timings cover the mixed arsenal passes. [Phase 13 completion report](docs/rendering/PHASE_13_REPORT.md)
+
+The initial combat VFX package is **PASS WITH LIMITATIONS**. Resume the remaining Phase 04 material and shadow work. Follow the [implementation backlog](docs/rendering/VISUAL_REWORK_BACKLOG.md#implementation-order) for dependencies and acceptance evidence.
 
 ---
 
@@ -1615,6 +1626,4 @@ Prioritize:
 
 A simpler implementation that produces a convincing visual result and stable frame times is preferable to a technically advanced implementation with inconsistent results.
 
-Start with Phase 00.
-
-Complete the architecture audit and produce an implementation backlog based on the actual codebase before beginning the visual rework.
+Phase 00 established the architecture audit and backlog. Continue with the [next implementation sequence](#next-implementation-sequence).

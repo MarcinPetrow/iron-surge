@@ -2,7 +2,7 @@
 
 Industrial military science fiction. Vehicles, terrain and infrastructure should read as parts of the same working environment. Convey weight through broad armor plates, exposed load-bearing supports, low vehicle stances and firm ground contact. Reserve small mechanical details for places where their function and scale are visible.
 
-The Goliath artwork sets the reference for armor layering, running gear and maintenance wear. The playable IS-09 sets the reference for the scale and silhouettes that players already recognize. Use the existing mission lighting and vehicle placement as starting points for the new comparisons. [Vehicle generator](../../vehicle-model.js) · [Playable vehicle](../../world.js)
+The Goliath artwork sets the reference for armor layering, running gear and maintenance wear. The playable IS-09 sets the reference for the scale and silhouettes that players already recognize. Use the existing mission lighting and vehicle placement as starting points for the new comparisons. [Vehicle generator](../../dist/vehicle-model.js) · [Playable vehicle](../../dist/world.js)
 
 ## Vehicles and structures
 
@@ -23,7 +23,7 @@ The Goliath artwork sets the reference for armor layering, running gear and main
 | **Machine Core** | Ash, basalt, heat-marked steel and localized warm lava light. | Use the core fortification silhouette and marked working routes to separate cover from the hazard. |
 | **Industrial Belt** | A common architectural kit spans the sectors. Local ground cover and weathering distinguish the refinery, mine, dam, port and terminal. | Use each sector's infrastructure and silhouette as a landmark. Repeat functional modules while varying bay layout, damage and access routes. |
 
-The current campaign defines the mission names and sector layout. These rules describe how future visual changes should communicate the sites' functions. [Campaign maps](../../maps.js)
+The current campaign defines the mission names and sector layout. These rules describe how future visual changes should communicate the sites' functions. [Campaign maps](../../dist/maps.js)
 
 ## Natural terrain and atmosphere
 

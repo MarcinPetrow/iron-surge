@@ -1,9 +1,8 @@
 const assert = require("node:assert/strict");
-const {existsSync,readFileSync} = require("node:fs");
+const {readFileSync} = require("node:fs");
 const vm = require("node:vm");
 const {join} = require("node:path");
-const projectRoot = join(__dirname,"..");
-const gameDirectory = existsSync(join(projectRoot,"index.html")) ? projectRoot : join(projectRoot,"dist");
+const gameDirectory = join(__dirname,"..","dist");
 const context = vm.createContext({assert,console});
 for (const name of ["world","spatial","maps","combat","vehicle-model","simulation"]) {
   vm.runInContext(readFileSync(join(gameDirectory,name+".js"),"utf8"),context,{filename:name});

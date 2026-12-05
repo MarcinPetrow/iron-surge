@@ -1,11 +1,10 @@
 const assert = require("node:assert/strict");
 const {webcrypto} = require("node:crypto");
-const {existsSync,readFileSync} = require("node:fs");
+const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const vm = require("node:vm");
 
-const projectRoot = join(__dirname,"..");
-const gameDirectory = existsSync(join(projectRoot,"index.html")) ? projectRoot : join(projectRoot,"dist");
+const gameDirectory = join(__dirname,"..","dist");
 const context = vm.createContext({assert,console,crypto:webcrypto,btoa,atob});
 for (const name of ["world","spatial","maps","combat","vehicle-model","render","hdr-environment","map-definition","simulation","map-editor"]) {
   const script = readFileSync(join(gameDirectory,name+".js"),"utf8");
@@ -77,7 +76,12 @@ vm.runInContext(`
   const nightMission = missionFromMapDefinition(nightMap);
   const panorama = packMapPanorama({...bakeEnvironmentCube(() => [2,1,.5],HDR_RANGE_LOG),
     width:64,height:32,exposure:-.5},"sunset.hdr");
-  const panoramaMap = readMapDefinition(JSON.stringify({...generated,lighting:{...lighting,panorama}}));
+  const probe = {id:"test-probe",kind:"probe",x:4,z:-15,width:16,depth:12,height:6};
+  const panoramaMap = readMapDefinition(JSON.stringify({...generated,lighting:{...lighting,panorama},
+    objects:[...generated.objects,probe]}));
+  assert.deepEqual(missionFromMapDefinition(panoramaMap).reflectionProbe,probe);
+  assert.throws(() => readMapDefinition(JSON.stringify({...generated,objects:[{...probe,height:1}]})),/Reflection probe width/);
+  assert.throws(() => readMapDefinition(JSON.stringify({...generated,objects:[probe,{...probe,id:"second-probe"}]})),/Only one object/);
   assert.deepEqual(panoramaMap.lighting.panorama,panorama);
   assert.equal(missionFromMapDefinition(panoramaMap).environmentPanorama,panoramaMap.lighting.panorama);
   assert.equal(unpackMapPanorama(panoramaMap.lighting.panorama).sharp.length,6);

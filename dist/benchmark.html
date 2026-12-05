@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Iron Surge — Rendering Benchmark</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: #101419; color: #e8ebee; }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: 1rem; }
+    h1 { margin: 0; font-size: 1.1rem; }
+    button { font: inherit; padding: .35rem .65rem; }
+    a { color: #71ddf2; }
+    #reference-controls:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+    #reference-hdr-file { display: block; max-width: 100%; }
+    #reference-hdr-exposure { width: 5rem; }
+    #benchmark-status { margin: 0; }
+    canvas { display: block; width: min(100%, 1600px); height: auto; margin: auto; background: #05070a; }
+  </style>
+  <script defer src="performance.js?v=ea7fea85c838"></script>
+  <script defer src="world.js?v=02d70084ca4f"></script>
+  <script defer src="spatial.js?v=983a7e892e74"></script>
+  <script defer src="maps.js?v=23cebd341bd5"></script>
+  <script defer src="particles.js?v=93fd71792fb7"></script>
+  <script defer src="render.js?v=459e770b6684"></script>
+  <script defer src="combat.js?v=8b044a3b9fbe"></script>
+  <script defer src="vehicle-model.js?v=15138d39156a"></script>
+  <script defer src="wrecks.js?v=d324ab2bef55"></script>
+  <script defer src="city-earcut.js?v=0166384a7bc3"></script>
+  <script defer src="city-map.js?v=74220503fd2b"></script>
+  <script defer src="map-definition.js?v=c3826a93d4d9"></script>
+  <script defer src="simulation.js?v=346d7883ac1c"></script>
+  <script defer src="benchmark-workload.js?v=cbbf89166a84"></script>
+  <script defer src="hdr-environment.js?v=65817199764a"></script>
+  <script defer src="browser-benchmark.js?v=3bd6d4d16d8b"></script>
+</head>
+<body>
+  <header>
+    <h1>Rendering Benchmark</h1>
+    <button id="benchmark-start" type="button">Start benchmark</button>
+    <button id="benchmark-download" type="button" disabled>Download JSON</button>
+    <a href="benchmark.html?case=VIS-REF">Reference scene</a>
+    <div id="reference-controls" hidden>
+      <label>Camera
+        <select id="reference-camera">
+          <option value="wide">Wide view</option>
+          <option value="gameplay">Gameplay</option>
+          <option value="vehicle">Vehicle</option>
+          <option value="forest">Forest</option>
+          <option value="industrial">Industrial site</option>
+          <option value="night">Night view</option>
+          <option value="combat">Combat</option>
+          <option value="blast">Vehicle explosion</option>
+          <option value="blast-close">Vehicle explosion close-up</option>
+          <option value="firefight">Sustained firefight</option>
+          <option value="firefight-side">Firefight side view</option>
+          <option value="arsenal">Mixed arsenal</option>
+        </select>
+      </label>
+      <label>Conditions
+        <select id="reference-environment">
+          <option value="clear">Day</option>
+          <option value="overcast">Overcast</option>
+          <option value="sunset">Sunset</option>
+          <option value="night">Night</option>
+          <option value="fog">Fog</option>
+          <option value="rain">Rain</option>
+        </select>
+      </label>
+      <label>Exposure (EV)<input id="reference-exposure" type="number" min="-1.5" max="1.5" step="any"></label>
+      <label>Vehicle
+        <select id="reference-vehicle">
+          <option value="tracked">Tracks</option>
+          <option value="hover">Hovercraft</option>
+        </select>
+      </label>
+      <label><input id="reference-shadow-sweep" type="checkbox"> Shadow motion test</label>
+      <label><input id="reference-point-light" type="checkbox"> Point light</label>
+      <label>HDR panorama (.hdr)<input id="reference-hdr-file" type="file" accept=".hdr,image/vnd.radiance"></label>
+      <label>Panorama exposure (EV)<input id="reference-hdr-exposure" type="number" min="-8" max="8" step="any" value="0" disabled></label>
+      <button id="reference-png" type="button" disabled>Download PNG</button>
+      <button id="reference-map" type="button">Download editor map</button>
+    </div>
+    <p id="benchmark-status" role="status"></p>
+  </header>
+  <canvas id="benchmark-scene" aria-label="Iron Surge benchmark scene"></canvas>
+</body>
+</html>

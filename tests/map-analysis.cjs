@@ -1,11 +1,10 @@
 const assert = require("node:assert/strict");
 const {webcrypto} = require("node:crypto");
-const {existsSync,readFileSync} = require("node:fs");
+const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const vm = require("node:vm");
 
-const projectRoot = join(__dirname,"..");
-const gameDirectory = existsSync(join(projectRoot,"index.html")) ? projectRoot : join(projectRoot,"dist");
+const gameDirectory = join(__dirname,"..","dist");
 const context = vm.createContext({assert,console,crypto:webcrypto,performance});
 for (const name of ["world","spatial","maps","combat","vehicle-model","map-definition","simulation","map-analysis"]) {
   const script = readFileSync(join(gameDirectory,name+".js"),"utf8");

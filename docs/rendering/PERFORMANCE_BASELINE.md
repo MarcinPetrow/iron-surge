@@ -4,7 +4,7 @@
 
 The local reference was captured on 2026-12-03 with Node v20.20.2 and the ordinary JavaScript execution mode. It uses the Performance Rework runtime `56ce204c4a8559b2d78b531f5a8c73bb2d73fafd5d153c1eea3dfe9ef467edb7` and workload `9ff13e45fccc9fbb42aa22b03bf9e1d86607cb68dd3fb84c8b9eae7f77d67a73`. Indexed terrain and grass idle prefetch were disabled. The viewport was 1920 × 1080 at DPR 1 in the command recorder. Each row is a single reference run. Use five alternating pairs for change acceptance. [Performance checkpoint](../ENGINE-OPTIMIZATION-ROADMAP.md#checkpoint--2026-12-03)
 
-The Node recorder runs production generation, CPU work and submission through synthetic WebGL calls. Timings describe that CPU workload, and the draw, triangle, upload and allocation counters describe the recorded commands. Browser presentation, GPU timings and actual driver allocations remain open. [Recorder](../../iron-surge-git/benchmarks/engine-baseline.cjs)
+The Node recorder runs production generation, CPU work and submission through synthetic WebGL calls. Timings describe that CPU workload, and the draw, triangle, upload and allocation counters describe the recorded commands. Browser presentation, GPU timings and actual driver allocations remain open. [Recorder](../../benchmarks/engine-baseline.cjs)
 
 ## Current results
 
@@ -49,18 +49,18 @@ node benchmarks/engine-baseline.cjs BEN-018 6 1920x1080
 
 ## Hardware and capture gates
 
-- Start with `benchmark.html` served from the local game directory. Use `?case=BEN-016&size=1920x1080&sweep=1` for the campaign control and `?case=BEN-014&size=1920x1080&sweep=1&water=1` for streaming. Preserve the seed, camera path, warm-up, sampling configuration, resolution, scenario, revision or hashes, hardware, driver, browser and active capabilities. Save JSON once GPU queries settle. Repeat with representative hardware and the applicable resolution matrix. [Browser benchmark](../../benchmark.html) · [A/B procedure](../ENGINE-PERFORMANCE-BASELINE.md#repeatable-browser-ab)
-- Use the raw positive browser frame intervals for average FPS and frame-time P50/P95/P99. Compute 1% and 0.1% low FPS as 1000 divided by the average interval of the slowest corresponding fraction. Retain the interval count and use sufficiently long captures for the tails. Report per-pass CPU and GPU separately. Mark unsupported or disjoint GPU timings as unavailable. [Telemetry](../../performance.js)
-- Reuse submitted triangles, draws, uploads, logical buffers and textures, terrain prepare timings and tile cache counters. Track visible objects by family where counters exist. Active material counts, shader switches, unique visible triangles, asset streaming latency beyond the existing CPU preparation and upload counters, and real driver memory need separate instrumentation or a trace. Record cold and warm runs separately. [Renderer counters](../../render.js)
+- Start with `benchmark.html` served from the local game directory. Use `?case=BEN-016&size=1920x1080&sweep=1` for the campaign control and `?case=BEN-014&size=1920x1080&sweep=1&water=1` for streaming. Preserve the seed, camera path, warm-up, sampling configuration, resolution, scenario, revision or hashes, hardware, driver, browser and active capabilities. Save JSON once GPU queries settle. Repeat with representative hardware and the applicable resolution matrix. [Browser benchmark](../../dist/benchmark.html) · [A/B procedure](../ENGINE-PERFORMANCE-BASELINE.md#repeatable-browser-ab)
+- Use the raw positive browser frame intervals for average FPS and frame-time P50/P95/P99. Compute 1% and 0.1% low FPS as 1000 divided by the average interval of the slowest corresponding fraction. Retain the interval count and use sufficiently long captures for the tails. Report per-pass CPU and GPU separately. Mark unsupported or disjoint GPU timings as unavailable. [Telemetry](../../dist/performance.js)
+- Reuse submitted triangles, draws, uploads, logical buffers and textures, terrain prepare timings and tile cache counters. Track visible objects by family where counters exist. Active material counts, shader switches, unique visible triangles, asset streaming latency beyond the existing CPU preparation and upload counters, and real driver memory need separate instrumentation or a trace. Record cold and warm runs separately. [Renderer counters](../../dist/render.js)
 - Build screenshot capture into Phase 02 so a fixed camera, environment, seed, resolution, flag set and simulation tick produce repeatable references. Previous software OpenGL ES comparisons cover street, bridge, return and editor views. Keep gameplay camera and HUD sets alongside offline geometry comparisons. [Capture backlog](VISUAL_REWORK_BACKLOG.md)
 
 Performance thresholds and default-quality budgets stay provisional until browser measurements establish representative variance. The latest forest scratch change deserves a campaign comparison because it reduced transient allocation volume while the measured campaign CPU P95 moved from 6.94 to 7.25 ms. [Forest results](../ENGINE-PERFORMANCE-BASELINE.md#reuse-temporary-forest-mesh-storage-within-a-render-pass)
 
 ## Visual reference scene
 
-The Phase 02 scene is a Southern Floodgates study with an authored area of roughly 100 × 100 m. The outer map uses the standard campaign extent so the background ridge sits beyond the reference views. The scene uses a fixed seed, the existing tracked or hover player and enemy, a water channel, a crossing with road access from both sides, a hangar, a floodgate on a service platform, and seeded vegetation. The combat camera stages a seeded muzzle and impact effect. The animation clock stays at tick 60 while capture and performance sampling run. [Fixture source](../../benchmark-workload.js)
+The Phase 02 scene is a Southern Floodgates study with an authored area of roughly 100 × 100 m. The outer map uses the standard campaign extent so the background ridge sits beyond the reference views. The scene uses a fixed seed, the existing tracked or hover player and enemy, a water channel, a crossing with road access from both sides, a hangar, a floodgate on a service platform, and seeded vegetation. The combat camera stages a seeded muzzle and impact effect. The animation clock stays at tick 60 while capture and performance sampling run. [Fixture source](../../dist/benchmark-workload.js)
 
-Open the **Reference scene** link on the benchmark page or use `benchmark.html?case=VIS-REF&camera=vehicle&environment=rain&vehicle=hover&size=1920x1080`. Choose a camera, environment and vehicle mode, start the run, then download PNG and telemetry JSON. The PNG filename identifies the camera, environment and vehicle mode. JSON also includes the animation tick, resolution, flags, device and timings. **Download editor map** exports the underlying map for the existing import flow. Camera, player mode, capture effects and lighting overrides live in the benchmark. [Benchmark page](../../benchmark.html) · [Editor guide](../edytor-map.md)
+Open the **Reference scene** link on the benchmark page or use `benchmark.html?case=VIS-REF&camera=vehicle&environment=rain&vehicle=hover&size=1920x1080`. Choose a camera, environment and vehicle mode, start the run, then download PNG and telemetry JSON. The PNG filename identifies the camera, environment and vehicle mode. JSON also includes the animation tick, resolution, flags, device and timings. **Download editor map** exports the underlying map for the existing import flow. Camera, player mode, capture effects and lighting overrides live in the benchmark. [Benchmark page](../../dist/benchmark.html) · [Editor guide](../edytor-map.md)
 
 | Camera ID | View |
 |---|---|
@@ -71,6 +71,11 @@ Open the **Reference scene** link on the benchmark page or use `benchmark.html?c
 | `industrial` | Gate, workshop and related infrastructure |
 | `night` | Industrial approach, using night light by default |
 | `combat` | Player, enemy and the staged muzzle and impact effects |
+| `blast` | Vehicle destruction from combat distance |
+| `blast-close` | Close view of the same vehicle destruction and shockwave |
+| `firefight` | Three overlapping vehicle blasts and sustained ballistic and pulse fire |
+| `firefight-side` | Close side angle on the same firefight timeline |
+| `arsenal` | Combined six-weapon fire against overlapping vehicle detonations |
 
 The six environment IDs are `clear`, `overcast`, `sunset`, `night`, `fog` and `rain`. Switch `vehicle` between `tracked` and `hover` to compare the same camera and pose. Rain uses a fixed, seeded distribution of streaks in the view and a cooler, clouded lighting profile. Animated weather and game-wide wetness are Phase 12 work. Scene measurements use a fixed view, with live gameplay and streaming covered by the preceding fixtures.
 
@@ -82,9 +87,79 @@ IRON_NATIVE_CONTEXT=1 IRON_CAPTURE=1 IRON_GEOMETRY_DIGEST=1 IRON_REFERENCE_CAMER
 
 The initial reference ran all seven cameras. For the environment comparison, the local recorder used the same vehicle camera at 1920 × 1080 across all six presets. Clear, overcast, sunset, night and fog produced the same geometry upload digest. The rain variant staged 160 particles for that camera. Two rain/hover replays matched geometry uploads and recorded draw, triangle and particle counts. The same rain/hover view rendered twice in software OpenGL ES at 1000 × 625 matched pixel for pixel. The browser test checks capture metadata, the PNG callback and validation of the exported map definition. All 13 test files passed. The historical rows above continue to describe the paused Performance Rework fixture fingerprint. Real GPU and browser capture validation remains open.
 
+## Vehicle explosion reference
+
+The **Vehicle explosion** and **Vehicle explosion close-up** cameras show the same seeded enemy destruction 13 simulation steps after the hit. Both use the gameplay damage event, particle pool and wreckage. Open `benchmark.html?case=VIS-REF&camera=blast&environment=clear&quality=high` and change `camera=blast-close` for the close-up. The frame holds the same pose for every sample so a later revision can be compared at the same angle and setting.
+
+The new vehicle effect adds a hot core with its own halo, a textured expanding shockwave on dry terrain, larger fire and smoke lobes, and outward-moving ground dust. The flash uses the existing transient light slot. Low retains the flash and shockwave with post-processing disabled. The extra dust uses the existing ambient particle limit. Water continues to use the splash. Static structures retain their existing explosion profile.
+
+Software OpenGL ES rendered both daylight views. The gameplay-distance RGB digest changed from `b7110fcaf836` to `6dda021e3087`, and the close-up digest changed from `07bdf3b3e22b` to `cbd9260969ae`. The close-up shows the bright core behind debris and the shockwave spreading separately across the road. Software replay also rendered the night close-up with the hover player, Low quality and post-processing disabled.
+
+A paired 180-frame High BEN-015 command-recorder run at 1920 × 1080 produced the following results. This fixture staggers vehicle and scenery destruction.
+
+| Metric | Baseline P50 / P95 / P99 | Reworked P50 / P95 / P99 |
+|---|---:|---:|
+| Draw calls | 620 / 620 / 620 | 620 / 620 / 620 |
+| Live particles | 289 / 515 / 536 | 299 / 547 / 575 |
+| Submitted particles | 205 / 367 / 383 | 214 / 397 / 422 |
+| Particle upload (bytes) | 78,144 / 134,376 / 145,992 | 81,312 / 145,200 / 159,984 |
+| CPU workload (ms) | 9.31 / 11.32 / 23.01 | 7.67 / 10.71 / 17.85 |
+
+All 14 Node test files passed. The focused checks cover the frozen explosion pose and preservation of the core and shockwave on Low when the particle pool is full. CPU timings are a local sample. The sustained firefight comparison appears below. Live mission gameplay and hardware GPU timing remain open.
+
+## Sustained firefight reference
+
+Select **Sustained firefight** in the reference benchmark. The scene runs a 180-tick loop with scripted aim and stock gameplay projectiles and impact effects. Three vehicles are destroyed on ticks 12, 16 and 19. Surviving vehicles continue firing. The next cycle restores the same actors and effect seeds. A Firefox run across the loop boundary recorded ticks 178, 179, 0, 1 and 2, with the destroyed-vehicle count resetting on tick 0. The PNG filename and per-frame JSON identify the captured tick. The JSON reports destroyed vehicles, live projectiles and live particles for each sampled frame.
+
+Open `benchmark.html?case=VIS-REF&camera=firefight&size=960x540&warmup=6&frames=21&quality=high` to capture tick 26, then rerun with `quality=low` or `environment=night`. Firefox with llvmpipe rendered those three views. At tick 26, all three blasts overlapped while three projectiles and 371 particles were live. The daylight Low and High views retain the main blast rings and visible projectiles. In the High night view the flash silhouettes nearby wrecks while terrain and unlit targets are harder to see.
+
+The Low browser capture exposed colored fringes where additive effects overlapped smoke on the canvas. The particle passes now preserve destination alpha alongside their existing RGB blend. The same Low capture went from alpha values of 136–255 to 255 throughout, and the colored fringes disappeared.
+
+A 180-frame local command-recorder comparison at 1280 × 720 measured the following submission counts.
+
+| Metric | Low P50 / P95 / P99 | High P50 / P95 / P99 |
+|---|---:|---:|
+| Draw calls | 188 / 188 / 188 | 496 / 496 / 496 |
+| Live particles | 418 / 487 / 499 | 418 / 487 / 499 |
+| Submitted scene particles | 402 / 456 / 468 | 418 / 487 / 499 |
+| Particle upload (bytes) | 106,128 / 120,384 / 123,552 | 135,168 / 166,584 / 170,016 |
+
+The scripted workload keeps particles and wrecks comparable while presets vary scene detail and rendering passes. Particle upload includes the reflection pass where enabled. These counts establish a comparison for weapon VFX. A representative GPU frame-time budget and a live mission check remain open.
+
+## Cannon and Pulse effects
+
+The Cannon has an oriented muzzle flash, an elongated tracer and a tighter impact spark fan. Hostile Cannon tracers have a gap between two segments and use a red-orange tint. Pulse has a muzzle ring, a tapered bolt wake and two expanding rings at surface contact. Friendly Pulse bolts use cyan with two trailing fins. Hostile bolts use violet with a single wake. Trail length is limited by the distance the projectile has traveled from the muzzle.
+
+Use `benchmark.html?case=VIS-REF&camera=firefight-side&size=960x540&warmup=0&frames=25&quality=high` for the simultaneous Pulse launch at tick 24. Use `frames=7` for the first Cannon hit and `frames=44` for the later contact comparison. Firefox with llvmpipe rendered those views. The browser test recorded both Pulse impacts in the last sequence, one on armor and one on metal. The primary signals were visible on Low without bloom and on High at night. A separate campaign smoke check started Broken Signal, fired both weapons through the normal controls, and verified consumption of one Pulse charge.
+
+The 180-frame 1280 × 720 command-recorder run kept draw calls at 188 on Low and 496 on High. P95 particle upload stayed at 120,384 bytes on Low and moved from 166,584 to 166,848 bytes on High. The added shapes use the existing effects batch. These counts describe the fixture. The mixed-weapon comparison appears below. Representative hardware GPU timing stays open.
+
+## Mixed arsenal reference
+
+The Grenade Launcher uses a heavy muzzle flash, a smoke trail along the projectile arc and a fireball with a surface shockwave. Rail Beam uses a bright core and twisting ribbons, with one strand on hostile beams and two on friendly beams. Plasma has a broad glowing wake and a hot expanding impact with embers. Cryo has angular shards, a thin vapor trail and a lingering cold impact cloud. The new signals share the existing effect batch and particle pool. Each shot keeps the existing damage, velocity, reload and collision behavior.
+
+Select **Mixed arsenal** or open `benchmark.html?case=VIS-REF&camera=arsenal&size=960x540&warmup=0&frames=27&quality=high`. This captures tick 26 with three overlapping detonations and a live rail beam. Set `frames=19` for the airborne grenade, `frames=38` for the Plasma wake, and `frames=51&environment=night` for Cryo in flight. The JSON reports the selected weapon, projectiles and beams. Use `frames=83` for the later mixed impacts.
+
+Firefox with llvmpipe rendered those views. At tick 26 it reported four projectiles, one beam and 429 live particles. The rail beam remained visible on Low without bloom. Impact inspection confirmed grenade in water, Rail Beam on metal, and Plasma and Cryo on armor. A campaign input smoke test fired all four weapons in Broken Signal and consumed four charges.
+
+The 180-frame local command-recorder run at 1280 × 720 measured the following submission counts. This reference has a different camera and firing schedule from the original firefight.
+
+| Metric | Low P50 / P95 / P99 | High P50 / P95 / P99 |
+|---|---:|---:|
+| Draw calls | 153 / 153 / 153 | 433 / 433 / 433 |
+| Live particles | 436 / 476 / 499 | 436 / 476 / 499 |
+| Submitted scene particles | 412 / 458 / 486 | 434 / 475 / 499 |
+| Particle upload (bytes) | 108,768 / 120,912 / 128,304 | 142,560 / 186,120 / 192,456 |
+
+The local run peaked at 507 live particles against the existing pool of 760. The rail mesh uses up to 220 triangles per friendly beam, down from a maximum of 684 in the previous version. The screenshot comparison uses software rendering.
+
+Headless Firefox also ran the same fixture on the Radeon 8060S host, with 60 warm-up frames and 180 measured frames per preset. Firefox reported AMD with a generic Radeon name. End-to-end frame intervals (P50 / P95 / P99) were **17.06 / 33.14 / 34.12 ms on Low** and **17.06 / 33.16 / 34.12 ms on High**. The tab missed some 60 Hz frame intervals on both presets. WebGL timer queries were unavailable, so these numbers measure the whole frame cadence. Native per-pass measurements on this Radeon appear in the phase report. A broader hardware sample remains open. [Phase 13 completion report](PHASE_13_REPORT.md)
+
+An additional Broken Signal run drove about 29 m on tracks and 16 m in hover before returning to tracks. The player fired the Cannon and Plasma while enemies returned fire and finished the check at 90 HP. The later full Broken Signal replay reached extraction with the same outcome on Low and High. All 60 Node tests passed. [Phase 13 completion report](PHASE_13_REPORT.md)
+
 ## Rendering quality presets
 
-The **Graphics** panel in the launcher and the in-game menu shares one set of preset and custom controls. In a mission, open **Pause → Graphics**. In co-op, open **Match → Graphics**. Each WebGL change redraws the current scene and saves the selection without reloading the mission or advancing the local simulation for that redraw. Game, gallery, generator and editor WebGL views use the same resolved values. Canvas 2D keeps its fallback renderer. The settings are separate from map schema and simulation. The renderer reuses unchanged resources and disposes displaced targets when switching settings. Shadow and post shader programs are retained within the context. [Launcher](../../index.html) · [Renderer](../../render.js)
+The **Graphics** panel in the launcher and the in-game menu shares one set of preset and custom controls. In a mission, open **Pause → Graphics**. In co-op, open **Match → Graphics**. Each WebGL change redraws the current scene and saves the selection without reloading the mission or advancing the local simulation for that redraw. Game, gallery, generator and editor WebGL views use the same resolved values. Canvas 2D keeps its fallback renderer. The settings are separate from map schema and simulation. The renderer reuses unchanged resources and disposes displaced targets when switching settings. Shadow and post shader programs are retained within the context. [Launcher](../../dist/index.html) · [Renderer](../../dist/render.js)
 
 | Preset | Scene scale | Shadow target relative to High | Reflection scale | Bloom and composite | Texture filtering | Forest range | Grass density |
 |---|---:|---:|---:|---|---|---:|---:|
@@ -321,7 +396,7 @@ The shader derives sky and ground fill from the active sky, fog, ambient and ter
 |---|---|
 | Analytic hemispheric fill and armor highlight | Offer as an opt-in comparison in Custom. The implementation uses two extra RGB uniforms, the existing targets and the existing draw passes. |
 | HDR cubemaps and prefiltered image-based lighting | Custom includes a procedural two-level cubemap trial for armor. Evaluate imported HDR assets and calibrated material response after defining linear color conventions. |
-| Local reflection probes | Defer until environment asset needs and texture memory budgets are measured on representative hardware. |
+| Local reflection probes | One authored box probe reuses the map panorama. Evaluate multiple probes after measuring GPU cost. |
 
 ```bash
 IRON_NATIVE_CONTEXT=1 IRON_CAPTURE=1 IRON_GEOMETRY_DIGEST=1 IRON_RENDER_QUALITY=custom \
@@ -389,3 +464,22 @@ The test panorama hash was `f09b025609a938516caa25a8224de2de66eab46494b8e72ecee2
 Maps can embed a versioned pair of generated cubemaps in `lighting.panorama`. Their 48 KiB texture payload becomes a 64 KiB base64 value in JSON. The editor preview and gameplay consume the same baked data. An exposure or palette change reuses the imported cubes. Removing the panorama restores the active graphics preset's environment path. The default High preset renders an authored panorama on WebGL maps. Medium and Ultra also support it, while Low skips it and Custom uses its environment map setting. The default campaign and maps without an authored panorama retain their existing graphics preset behavior.
 
 Software OpenGL ES at 1000 × 625 reproduced the procedural and imported sunset vehicle captures after serializing and reopening the map. The Low check rendered with the authored panorama present in the map data and with its GPU cubemaps disabled.
+
+
+## Local reflection probes
+
+To compare global and local reflections, open `benchmark.html?case=VIS-REF&camera=vehicle&environment=sunset&probe=1` and select an HDR panorama. The same view with `probe=0` uses global panorama reflections. The report records both the requested flag and whether the renderer applied a probe. A map downloaded after the capture includes the probe and baked panorama when both were selected.
+
+A map supports one rectangular probe. The shader intersects the reflected ray with the box and samples the panorama in the direction from the box center to the hit point. It blends the result into hemispheric lighting near the edges. Outside the box it uses the palette-based reflection. The box is anchored at the terrain height under the editor marker. Edits and movement reuse the same terrain and baked textures.
+
+```bash
+IRON_NATIVE_CONTEXT=1 IRON_CAPTURE=1 IRON_GEOMETRY_DIGEST=1 IRON_REFERENCE_CAMERA=vehicle \
+  IRON_REFERENCE_ENVIRONMENT=sunset IRON_REFERENCE_HDR=/path/to/panorama.hdr IRON_REFERENCE_PROBE=1 \
+  node benchmarks/engine-baseline.cjs VIS-REF 40 1920x1080
+```
+
+The two 40-frame runs at 1920 × 1080 matched geometry upload digests, with 461 draws, 515,744 triangles, 9,879,168 geometry upload bytes, 28,739,202 total texture bytes, and one planar reflection pass per measured frame. The probe adds shader work but uses the same cubemaps and passes. Hardware GPU cost remains open.
+
+Software OpenGL ES at 1000 × 625 reproduced the default daylight image and the global sunset panorama control pixel for pixel. Moving the probe outside the visible scene produced the same image as hemispheric lighting alone. The local sunset probe produced a distinct image inside the box. All 14 test files passed.
+
+Runtime fingerprint `932fb0e556bcd85bc2bd72fdb0f819bb316c15cd1a73d0e00a4aae6ee6227e2d`. Fixture fingerprint `cc79cef8250530c1056446fee5ecf72caf5520c8b56f1c3dada87ea51343c12c`.

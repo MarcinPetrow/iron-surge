@@ -2,7 +2,7 @@
 
 const MAP_COLORS = {
   start:"#8aeaff", exit:"#86f7ae", target:"#ffbb69", enemy:"#f78177", supply:"#a3cf9a",
-  road:"#555f6a", crossing:"#b6bfc7", island:"#526b54", relief:"#9b8e63", scenery:"#ab8999", light:"#fbe693", sector:"#aeb5bf"
+  road:"#555f6a", crossing:"#b6bfc7", island:"#526b54", relief:"#9b8e63", scenery:"#ab8999", light:"#fbe693", probe:"#9ccaff", sector:"#aeb5bf"
 };
 const MAP_SCENERY_NAMES = {crane:"Crane",basalt:"Basalt Formation",gantry:"Gantry",dam:"Dam",hangar:"Hangar"};
 
@@ -10,7 +10,7 @@ const MAP_EDITOR_LAYERS = {
   heights:["relief"],
   roads:["road"],
   hazards:["crossing","island"],
-  scenery:["scenery","light"],
+  scenery:["scenery","light","probe"],
   mission:["sector","start","exit","target","enemy","supply"]
 };
 function mapEditorLayer(kind) {
@@ -18,7 +18,7 @@ function mapEditorLayer(kind) {
 }
 
 function mapEditorCanRotate(object) {
-  return object.width !== object.depth && (["road","island","relief"].includes(object.kind) ||
+  return object.width !== object.depth && (["road","island","relief","probe"].includes(object.kind) ||
     object.kind === "scenery" && object.model === "container");
 }
 
@@ -280,6 +280,7 @@ class MapEditor {
     if (kind === "relief") object.height = 8;
     if (kind === "scenery") Object.assign(object,{height:5,model:"container"});
     if (kind === "light") Object.assign(object,{height:3,tone:"neutral",strength:1.5});
+    if (kind === "probe") Object.assign(object,{width:24,depth:24,height:8});
     if (kind === "enemy") object.model = "scout";
     if (kind === "target") Object.assign(object,{model:map.profile,core:false});
     if (kind === "sector") Object.assign(object,{title:"New Sector",radius:35});

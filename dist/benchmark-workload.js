@@ -4,6 +4,9 @@ const ENGINE_BENCHMARK_SCENARIOS = ["BEN-010","BEN-013","BEN-014","BEN-015","BEN
 const ENGINE_BENCHMARK_SEED = 91273;
 
 const VISUAL_REFERENCE_TICK = 60;
+const VISUAL_FIREFIGHT_TICKS = 180;
+const VISUAL_FIREFIGHT_DETONATIONS = [12,16,19];
+const VISUAL_ARSENAL_SHOTS = {3:0,15:2,21:1,24:3,31:4,43:5,83:0,96:2,114:3,156:5};
 const VISUAL_REFERENCE_VEHICLE_MODES = ["tracked","hover"];
 const VISUAL_REFERENCE_CAMERAS = {
   gameplay:[[-8,6,-36],[-8,1.8,12]],
@@ -12,7 +15,12 @@ const VISUAL_REFERENCE_CAMERAS = {
   forest:[[-47,8,-27],[-33,3,14]],
   industrial:[[6,9,-35],[26,5,12]],
   night:[[-8,7,-39],[15,2,11]],
-  combat:[[-16,6,-32],[1,2,-7]]
+  combat:[[-16,6,-32],[1,2,-7]],
+  blast:[[-16,6,-32],[8,2,-6]],
+  "blast-close":[[2,4.6,-14],[10,2,-5]],
+  firefight:[[-9,7.8,-39],[3,2,-5]],
+  "firefight-side":[[-17,4.8,-23],[-1,1.9,-11]],
+  arsenal:[[-17,5.6,-25],[1,2.1,-10]]
 };
 const VISUAL_REFERENCE_ENVIRONMENTS = {
   ...MAP_LIGHTING_PRESETS,
@@ -22,7 +30,11 @@ const VISUAL_REFERENCE_ENVIRONMENTS = {
     sun:[-.57,.66,.48],sunlight:[.37,.41,.47],ambient:[.37,.43,.48]}
 };
 
-function visualReferenceMap(environment = "clear",exposure = 0,pointLight = false) {
+function isVisualFirefightCamera(camera) {
+  return camera==="firefight" || camera==="firefight-side" || camera==="arsenal";
+}
+
+function visualReferenceMap(environment = "clear",exposure = 0,pointLight = false,reflectionProbe = false,firefight = false) {
   const profile = Object.hasOwn(MAP_LIGHTING_PRESETS,environment) ? environment : "default";
   const place = (id,kind,x,z,props = {}) => ({id,kind,x,z,...props});
   const prop = (id,model,x,z,width,height,depth) => place(id,"scenery",x,z,{model,width,height,depth});
@@ -34,8 +46,15 @@ function visualReferenceMap(environment = "clear",exposure = 0,pointLight = fals
     ...(profile !== "default" || exposure !== 0 ? {lighting:{profile,exposure}} : {}),
     objects:[
       place("player","start",-8,-22),
+      ...(reflectionProbe ? [place("service-probe","probe",-6,-21,{width:11,depth:12,height:7})] : []),
       ...(pointLight ? [place("service-light","light",-11,-21,{height:3.5,tone:"warm",strength:3})] : []),
-      place("opponent","enemy",10,-5,{model:"gunner"}),
+      ...(firefight ? [
+        place("blast-west","enemy",-6,-10,{model:"gunner"}),
+        place("blast-center","enemy",3,-7,{model:"guard"}),
+        place("blast-east","enemy",12,-8,{model:"raider"}),
+        place("ion-cover","enemy",-14,0,{model:"ion"}),
+        place("gunner-cover","enemy",20,-4,{model:"gunner"})
+      ] : [place("opponent","enemy",10,-5,{model:"gunner"})]),
       place("floodgate-control","target",32,-3,{model:1,core:false}),
       place("supplies","supply",-1,-16),
       place("exit","exit",14,44),
@@ -56,6 +75,36 @@ function visualReferenceMap(environment = "clear",exposure = 0,pointLight = fals
   };
 }
 
+function stageReferenceFirefight(sim,tick,arsenal) {
+  const {player,enemies} = sim;
+  const [west,,,ion,gunner] = enemies;
+  const aimAndShoot = (shooter,target,enemy) => {
+    if (shooter.hp<=0 || target.hp<=0) return;
+    const dx = target.x-shooter.x, dz = target.z-shooter.z;
+    shooter.aim = Math.atan2(dx,dz);
+    const height = gunPivot(target,sim.time)[1]-gunPivot(shooter,sim.time)[1];
+    shooter.elevation = aimElevation(height,Math.hypot(dx,dz),WEAPONS[shooter.weapon]);
+    sim.shoot(shooter,enemy);
+  };
+  sim.time = tick/60;
+  const detonation = VISUAL_FIREFIGHT_DETONATIONS.indexOf(tick);
+  if (detonation>=0) sim.damageUnit(enemies[detonation],enemies[detonation].hp,false);
+  if (arsenal) {
+    const weapon = VISUAL_ARSENAL_SHOTS[tick];
+    if (weapon!==undefined) {
+      player.weapon = weapon;
+      const target = tick<12 ? west : weapon===1 || weapon===3 || weapon===4 ? gunner : ion;
+      aimAndShoot(player,target,false);
+    }
+  } else if (tick%18===3) {
+    player.weapon = Math.floor(tick/18)%2;
+    aimAndShoot(player,tick<12 ? west : tick%36===3 ? ion : gunner,false);
+  }
+  if (tick%87===8) aimAndShoot(gunner,player,true);
+  if (tick%165===21) aimAndShoot(ion,player,true);
+  sim.updateShots(1/60);
+}
+
 function stageReferenceRain(particles,seed,eye,front,right,up,zoom) {
   const random = randomFrom(seed^0x7261696e);
   for (let i=0;i<320;i++) {
@@ -73,6 +122,8 @@ function createVisualReferenceBenchmark(renderer,options) {
   const camera = options.referenceCamera ?? "wide";
   const environment = options.referenceEnvironment ?? (camera==="night" ? "night" : "clear");
   const hover = options.referenceVehicleMode==="hover";
+  const blastView = camera==="blast" || camera==="blast-close";
+  const firefight = isVisualFirefightCamera(camera);
   const [eye,target] = VISUAL_REFERENCE_CAMERAS[camera];
   const [width,height] = options.drawingSize ?? [renderer.canvas.clientWidth,renderer.canvas.clientHeight];
   const front = normalized(sub(target,eye));
@@ -80,12 +131,28 @@ function createVisualReferenceBenchmark(renderer,options) {
   const up = cross(front,right);
   const zoom = [CAMERA_ZOOM/Math.max(width/height,.65),CAMERA_ZOOM];
   const started = performance.now();
-  const definition = visualReferenceMap(environment,options.referenceExposure,options.referencePointLight);
+  const definition = visualReferenceMap(environment,options.referenceExposure,options.referencePointLight,options.referenceProbe,firefight);
   const index = definition.profile;
   const mission = {...missionFromMapDefinition(definition),...VISUAL_REFERENCE_ENVIRONMENTS[environment]};
   const adapterMs = performance.now()-started;
   const mesh = new Mesh(), effects = new Mesh();
-  let sim, particles;
+  let sim, particles, wrecks, destructibleHealth;
+
+  function resetActors() {
+    const onEffect = blastView || firefight ? (type,...args) => {
+      if (type==="wreck") wrecks.burst(args[0],sim.time,1,args[1]);
+      else if (type==="sceneryWreck") wrecks.burstScenery(args[0]);
+      else if (type==="explosion" || type==="muzzle" || type==="impact" || type==="weaponImpact" ||
+        type==="add" || type==="grenadeTrail") particles[type](...args);
+    } : undefined;
+    sim = new MissionSimulation(index,{mission,onEffect});
+    sim.player.hover = hover;
+    sim.setTerrain(renderer);
+    particles = new ParticleSystem(mission,FX_LIMIT,randomFrom(definition.seed));
+    particles.floor = renderer.surface;
+    if (blastView || firefight) wrecks = new Wreckage(randomFrom(definition.seed+1));
+    if (firefight && environment==="rain") stageReferenceRain(particles,definition.seed,eye,front,right,up,zoom);
+  }
 
   function load() {
     const start = performance.now();
@@ -93,18 +160,23 @@ function createVisualReferenceBenchmark(renderer,options) {
     const generated = performance.now();
     renderer.prepare(mission,index,terrain);
     const prepared = performance.now();
-    sim = new MissionSimulation(index,{mission});
-    sim.player.hover = hover;
-    sim.setTerrain(renderer);
-    particles = new ParticleSystem(mission,FX_LIMIT,randomFrom(definition.seed));
-    particles.floor = renderer.surface;
+    resetActors();
+    if (firefight) destructibleHealth = renderer.destructibles.map(({hp}) => hp);
     if (camera==="combat") {
       const {x,z,groundY} = sim.enemies[0];
       particles.impact([x,groundY+1,z-1.6],[0,0,-1],"armor",[0,0,1],[1,.75,.34],false);
-      particles.muzzle([-8,sim.player.groundY+2,-17],[0,0,1],[1,.75,.34],false,false);
+      particles.muzzle([-8,sim.player.groundY+2,-17],[0,0,1],WEAPONS[0].color,false,false,"shot");
       particles.update(1/60);
     }
-    if (environment==="rain") stageReferenceRain(particles,definition.seed,eye,front,right,up,zoom);
+    if (blastView) {
+      const enemy = sim.enemies[0];
+      sim.damageUnit(enemy,enemy.hp,false);
+      for (let tick=0;tick<13;tick++) {
+        wrecks.update(1/60,renderer.surface,particles,renderer.solidIndex);
+        particles.update(1/60);
+      }
+    }
+    if (environment==="rain" && !firefight) stageReferenceRain(particles,definition.seed,eye,front,right,up,zoom);
     return {terrain,scene:mission.name,terrainMs:generated-start,prepareMs:prepared-generated,
       terrainStagingBytes:renderer.terrainStagingBytes ?? renderer.staticCount*VERTEX_SIZE*4,
       staticChunks:terrain.chunks.length,staticTriangles:renderer.staticCount/3,
@@ -112,24 +184,46 @@ function createVisualReferenceBenchmark(renderer,options) {
   }
 
   function frameAt(index = 0) {
-    const start = performance.now(), time = VISUAL_REFERENCE_TICK/60;
+    const start = performance.now();
+    const tick = firefight ? index%VISUAL_FIREFIGHT_TICKS : VISUAL_REFERENCE_TICK;
+    const time = tick/60;
+    if (firefight) {
+      if (index>0 && tick===0) {
+        renderer.destructibles.forEach((prop,i) => { prop.hp = destructibleHealth[i]; });
+        resetActors();
+      }
+      stageReferenceFirefight(sim,tick,camera==="arsenal");
+      wrecks.update(1/60,renderer.surface,particles,renderer.solidIndex);
+      particles.update(1/60);
+    }
+    const simulated = performance.now();
     const shift = options.referenceShadowSweep ? 2.4*Math.sin(index*TAU/120) : 0;
     const viewEye = shift ? eye.map((coordinate,axis) => coordinate+right[axis]*shift) : eye;
     Object.assign(renderer,{eye:viewEye,front,right,up,zoom});
     mesh.clear();
+    effects.clear();
     drawTank(mesh,sim.player,time,true);
-    for (const enemy of sim.enemies) drawTank(mesh,enemy,time,false);
+    let vehicles = sim.players.length;
+    for (const enemy of sim.enemies) {
+      if (enemy.hp<=0) continue;
+      drawTank(mesh,enemy,time,false);
+      vehicles++;
+    }
     for (const objective of sim.targets) drawTarget(mesh,objective,time,0);
     for (const supply of sim.supplies) drawSupplyCrate(mesh,supply,time,true);
     const dynamicBytes = mesh.length*4;
     renderer.drawDestructibles(mesh);
+    if (wrecks) wrecks.draw(mesh,renderer.surface,sim.player);
+    drawActiveProjectiles(effects,sim.shots,sim.beams,time);
     const assembled = performance.now();
     renderer.render(mesh,effects,time,particles.live,sim.player,false);
     const ended = performance.now();
-    return {simulationMs:0,assembleMs:assembled-start,renderMs:ended-assembled,cpuMs:ended-start,
+    return {simulationMs:firefight ? simulated-start : 0,assembleMs:assembled-simulated,renderMs:ended-assembled,cpuMs:ended-start,
       forestBytes:renderer.forestBytes,particles:particles.live.length,forestTiles:renderer.forestField.tiles.size,
-      vehicles:sim.players.length+sim.enemies.length,models:sim.players.length+sim.enemies.length+sim.targets.length+sim.supplies.length,
-      dynamicBytes,destructionMs:0,wreckPhysicsMs:0,wreckDrawMs:0,wreckParts:0};
+      vehicles,models:vehicles+sim.targets.length+sim.supplies.length,
+      dynamicBytes,destructionMs:0,wreckPhysicsMs:0,wreckDrawMs:0,wreckParts:wrecks?.parts.length ?? 0,
+      ...(firefight ? {combat:{tick,kills:sim.kills,shots:sim.shots.length,beams:sim.beams.length,
+        weapon:WEAPONS[sim.player.weapon].effect,liveParticles:particles.live.length}} : {})};
   }
 
   return {repeat:false,adapterMs,load,frameAt};

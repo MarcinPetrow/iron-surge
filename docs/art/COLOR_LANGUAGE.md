@@ -1,6 +1,6 @@
 # Iron Surge functional color language
 
-Use the palette to communicate action and state across gameplay, radar, world markers and the map editor. The sRGB swatches are starting values for UI and signage. World-space colors should be checked after lighting, fog and post-processing. [Current HUD](../../style.css) · [Current radar and targeting](../../game.js)
+Use the palette to communicate action and state across gameplay, radar, world markers and the map editor. The sRGB swatches are starting values for UI and signage. World-space colors should be checked after lighting, fog and post-processing. [Current HUD](../../dist/style.css) · [Current radar and targeting](../../dist/game.js)
 
 | Role | Swatch | Required companion signal |
 |---|---|---|
@@ -13,7 +13,7 @@ Use the palette to communicate action and state across gameplay, radar, world ma
 | Military surfaces | Graphite `#303A43` | The physical silhouette and finish distinguish equipment and armor. Use brighter or darker material variations to preserve separation. |
 | Natural terrain | Muted green `#617550` | Preserve variation in soil, vegetation and slope. Ground cover remains identifiable by texture and silhouette. |
 
-An active evacuation point is an objective. Use its own extract icon or `EWAKUACJA` label alongside the objective system. The current radar uses green for exit, cyan diamonds for allies and yellow diamonds for objectives. When those displays migrate, test distinct symbols at the smallest radar size. Keep green repair and supply symbols separate from extraction. [Current radar implementation](../../game.js)
+An active evacuation point is an objective. Use its own extract icon or `EWAKUACJA` label alongside the objective system. The current radar uses green for exit, cyan diamonds for allies and yellow diamonds for objectives. When those displays migrate, test distinct symbols at the smallest radar size. Keep green repair and supply symbols separate from extraction. [Current radar implementation](../../dist/game.js)
 
 ## Readability checks
 

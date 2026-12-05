@@ -1,15 +1,14 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const {existsSync,readFileSync} = require("node:fs");
+const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-const root = join(__dirname,"..");
-const runtime = existsSync(join(root,"index.html")) ? root : join(root,"dist");
+const runtime = join(__dirname,"..","dist");
 const context = vm.createContext({assert,btoa,atob});
-for (const name of ["world","spatial","maps","particles","render","hdr-environment"]) {
+for (const name of ["world","spatial","maps","particles","render","combat","hdr-environment"]) {
   vm.runInContext(readFileSync(join(runtime,name+".js"),"utf8"),context,{filename:name+".js"});
 }
 
@@ -55,6 +54,87 @@ test("particle density filters a stable ambient subset and keeps combat cues", (
     assert.deepEqual([renderer.particleData[9],renderer.particleData[6*11+9],renderer.particleData[12*11+9]],[8,60,56]);
     assert.deepEqual(renderer.collectParticles(particles.live,camera,true),{alpha:0,total:6});
     assert.equal(JSON.stringify(particles.live),before);
+  }`,context);
+});
+
+test("vehicle detonations preserve a flash and shockwave under particle pressure", () => {
+  vm.runInContext(`{
+    const particles = new ParticleSystem({ground:[.3,.3,.3]},64,randomFrom(19));
+    particles.floorAt = () => 0;
+    particles.surface = () => "pavement";
+    for (let i=0;i<particles.capacity;i++) particles.add("spark",[0,0,10],[0,0,0],.1,1,[1,1,1]);
+    particles.explosion([0,1.35,10],false,true);
+    const flash = particles.live.find(p => p.type === "detonation");
+    const wave = particles.live.find(p => p.type === "blastWave");
+    assert.ok(flash.style.light && wave.style.surface);
+    assert.equal(particles.live.length,particles.capacity);
+    assert.equal(particles.free.length,0);
+    const size = particleSize(wave), opacity = particleOpacity(wave);
+    particles.update(.2);
+    assert.ok(particleSize(wave) > size*2);
+    assert.ok(particleOpacity(wave) < opacity);
+    const renderer = Object.assign(Object.create(Renderer.prototype),{
+      quality:resolveRenderQuality({preset:"low"}),zoom:[1,1],particleData:new Float32Array(2*6*11)
+    });
+    const camera = {eye:[0,1,0],front:[0,0,1],right:[1,0,0],up:[0,1,0]};
+    assert.deepEqual(renderer.collectParticles([flash,wave],camera,false),{alpha:0,total:12});
+    particles.explosion([0,1.35,10],false);
+    assert.equal(particles.live.filter(p => p.type === "detonation").length,1);
+    assert.equal(particles.live.filter(p => p.type === "blastWave").length,1);
+  }`,context);
+});
+
+test("cannon and Pulse preserve distinct muzzle, contact and tracer shapes", () => {
+  vm.runInContext(`{
+    const particles = new ParticleSystem({ground:[.3,.3,.3]},96,randomFrom(19));
+    const point = [0,1,10], incoming = [0,0,1], normal = [0,0,-1];
+    const [cannon,pulse] = WEAPONS;
+    particles.muzzle(point,incoming,cannon.color,false,false,cannon.effect);
+    particles.muzzle(point,incoming,pulse.hostileColor,true,true,pulse.effect);
+    particles.impact(point,normal,"armor",incoming,pulse.hostileColor,true,pulse.effect);
+    assert.equal(particles.live.find(p => p.type==="cannonFlash").style.oriented,true);
+    assert.equal(particles.live.find(p => p.type==="pulseFlash").color,pulse.hostileColor);
+    const impact = particles.live.find(p => p.type==="pulseImpact");
+    assert.equal(impact.normal,normal);
+    assert.equal(impact.style.ambient,undefined);
+    assert.equal(particles.live.filter(p => p.type==="ion").length,1);
+
+    const cylinders = [], fins = [];
+    const mesh = {cylinder:(...args) => cylinders.push(args),triangle:(...args) => fins.push(args)};
+    const shot = {x:0,y:1,z:10,bearing:incoming,color:cannon.color,weapon:cannon,traveled:1.75};
+    drawProjectile(mesh,shot,0);
+    assert.equal(cylinders[0][0][2],8.25);
+    assert.equal(cylinders.length,4);
+    cylinders.length = 0;
+    drawProjectile(mesh,{...shot,enemy:true,color:cannon.hostileColor},0);
+    assert.equal(cylinders.length,5);
+    assert.ok(cylinders[1][0][2]>cylinders[0][1][2]);
+    drawProjectile(mesh,{...shot,weapon:pulse,color:pulse.color},0);
+    assert.equal(fins.length,5);
+    fins.length = 0;
+    drawProjectile(mesh,{...shot,enemy:true,weapon:pulse,color:pulse.hostileColor},0);
+    assert.equal(fins.length,3);
+  }`,context);
+});
+
+test("special weapons keep separate impact cues and a bounded rail mesh", () => {
+  vm.runInContext(`{
+    const point = [0,1,10], normal = [0,1,0];
+    for (const [index,type] of [[2,"blastWave"],[3,"pulseImpact"],[4,"detonation"],[5,"ice"]]) {
+      const weapon = WEAPONS[index];
+      const particles = new ParticleSystem({ground:[.3,.3,.3]},96,randomFrom(19));
+      particles.weaponImpact(weapon,point,normal,weapon.hostileColor);
+      const effect = particles.live.find(p => p.type===type);
+      assert.ok(effect);
+      const tint = effect.color[1]/weapon.hostileColor[1];
+      assert.ok(Math.abs(effect.color[0]-weapon.hostileColor[0]*tint)<1e-8);
+    }
+    const friendly = new Mesh(), hostile = new Mesh();
+    const rail = WEAPONS[3], origin = [0,1,0], end = [0,1,100];
+    drawRailEffect(friendly,origin,end,rail.color,1,0);
+    drawRailEffect(hostile,origin,end,rail.hostileColor,1,0,true);
+    assert.ok(hostile.length>0 && hostile.length<friendly.length);
+    assert.ok(friendly.length/VERTEX_SIZE/3<240);
   }`,context);
 });
 
@@ -224,7 +304,10 @@ test("environment cubes preserve highlights, filter rough reflections and follow
     renderer.setEnvironment({...missions[0],environmentPanorama:panorama});
     assert.equal(renderer.environmentMaps.rangeLog,HDR_RANGE_LOG);
     const authored = renderer.environmentMaps;
-    renderer.setEnvironment({...missions[1],environmentPanorama:panorama});
+    const reflectionProbe = {id:"probe",x:2,z:5,width:10,depth:12,height:8};
+    renderer.surface = {heightAt:() => 3};
+    renderer.setEnvironment({...missions[1],environmentPanorama:panorama,reflectionProbe});
+    assert.deepEqual(renderer.probeBounds,{id:"probe",center:[2,7,5],halfSize:[5,4,6]});
     assert.equal(renderer.environmentMaps,authored);
     renderer.applyRenderQuality(resolveRenderQuality({preset:"low"}));
     assert.equal(renderer.environmentMaps,undefined);

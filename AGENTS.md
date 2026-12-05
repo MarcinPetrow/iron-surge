@@ -7,7 +7,7 @@ Iron Surge is a browser-based 3D tank game. Edit the playable source directly in
 - `world.js` defines meshes and vehicle geometry. `maps.js` generates terrain and scenery, `spatial.js` handles spatial queries, and `render.js` handles WebGL rendering.
 - `game.js` runs the mission loop and HUD. `combat.js`, `particles.js`, and `wrecks.js` handle weapons, effects, and debris.
 - `vehicle-model.js` builds seeded vehicles shared by gameplay and the previews in `gallery.js` and `generator.js`.
-- `art/` holds reference artwork. Use `dist/` for runtime assets.
+- `docs/art/` holds visual and asset standards. Use `dist/` for runtime assets. The root HTML files forward older entry URLs to `dist/`.
 
 ## Build, Test, and Development Commands
 
@@ -26,7 +26,7 @@ do
 done
 ```
 
-When changing a versioned script or stylesheet, update its `?v=` value in `dist/index.html` to the first 12 characters of its SHA-256 hash.
+When changing a versioned script or stylesheet, update its `?v=` value to the first 12 characters of its SHA-256 hash in each runtime page that references it.
 
 ## Coding Style & Naming Conventions
 
@@ -34,7 +34,7 @@ Use two-space indentation, double quotes in JavaScript, and descriptive camelCas
 
 ## Testing Guidelines
 
-There is no checked-in test suite. Run the syntax check and exercise the changed feature in the browser. For rendering changes, compare the affected scenes at multiple distances and camera angles. For terrain or vehicle changes, check the relevant mission, both vehicle modes, and the model preview where applicable.
+Run `node --test tests/*.cjs` and the syntax check. Exercise the changed feature in the browser. For rendering changes, compare the affected scenes at multiple distances and camera angles. For terrain or vehicle changes, check the relevant mission, both vehicle modes, and the model preview where applicable.
 
 ## Commit & Pull Request Guidelines
 

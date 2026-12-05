@@ -21,7 +21,7 @@ The WebGL and WebGPU entries use the API boundaries described by Khronos and W3C
 
 ## Visibility and culling
 
-Inspected paths [render.js](../render.js), [spatial.js](../spatial.js), [game.js](../game.js).
+Inspected paths [render.js](../dist/render.js), [spatial.js](../dist/spatial.js), [game.js](../dist/game.js).
 
 | ID | Technique | Priority | Status | Location or nearest path | Current quality | Expected impact | Complexity | Dependencies | Hardware/API | Risks | Recommendation |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -45,7 +45,7 @@ Inspected paths [render.js](../render.js), [spatial.js](../spatial.js), [game.js
 
 ## Level of detail
 
-Inspected paths [spatial.js](../spatial.js), [maps.js](../maps.js), [render.js](../render.js), [game.js](../game.js).
+Inspected paths [spatial.js](../dist/spatial.js), [maps.js](../dist/maps.js), [render.js](../dist/render.js), [game.js](../dist/game.js).
 
 | ID | Technique | Priority | Status | Location or nearest path | Current quality | Expected impact | Complexity | Dependencies | Hardware/API | Risks | Recommendation |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -74,7 +74,7 @@ Inspected paths [spatial.js](../spatial.js), [maps.js](../maps.js), [render.js](
 
 ## Rendering pipeline
 
-Inspected paths [render.js](../render.js), [world.js](../world.js), [game.js](../game.js).
+Inspected paths [render.js](../dist/render.js), [world.js](../dist/world.js), [game.js](../dist/game.js).
 
 | ID | Technique | Priority | Status | Location or nearest path | Current quality | Expected impact | Complexity | Dependencies | Hardware/API | Risks | Recommendation |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -111,7 +111,7 @@ Inspected paths [render.js](../render.js), [world.js](../world.js), [game.js](..
 
 ## Spatial partitioning
 
-Inspected paths [spatial.js](../spatial.js), [maps.js](../maps.js), [city-map.js](../city-map.js), [simulation.js](../simulation.js).
+Inspected paths [spatial.js](../dist/spatial.js), [maps.js](../dist/maps.js), [city-map.js](../dist/city-map.js), [simulation.js](../dist/simulation.js).
 
 | ID | Technique | Priority | Status | Location or nearest path | Current quality | Expected impact | Complexity | Dependencies | Hardware/API | Risks | Recommendation |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -136,7 +136,7 @@ Inspected paths [spatial.js](../spatial.js), [maps.js](../maps.js), [city-map.js
 
 ## World management and streaming
 
-Inspected paths [maps.js](../maps.js), [render.js](../render.js), [map-preview.js](../map-preview.js), [city-source.js](../city-source.js).
+Inspected paths [maps.js](../dist/maps.js), [render.js](../dist/render.js), [map-preview.js](../dist/map-preview.js), [city-source.js](../dist/city-source.js).
 
 | ID | Technique | Priority | Status | Location or nearest path | Current quality | Expected impact | Complexity | Dependencies | Hardware/API | Risks | Recommendation |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -164,7 +164,7 @@ Inspected paths [maps.js](../maps.js), [render.js](../render.js), [map-preview.j
 
 ## Terrain rendering
 
-Inspected paths [maps.js](../maps.js), [spatial.js](../spatial.js), [city-map.js](../city-map.js), [render.js](../render.js).
+Inspected paths [maps.js](../dist/maps.js), [spatial.js](../dist/spatial.js), [city-map.js](../dist/city-map.js), [render.js](../dist/render.js).
 
 | ID | Technique | Priority | Status | Location or nearest path | Current quality | Expected impact | Complexity | Dependencies | Hardware/API | Risks | Recommendation |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -195,7 +195,7 @@ Inspected paths [maps.js](../maps.js), [spatial.js](../spatial.js), [city-map.js
 
 ## Geometry and asset optimization
 
-Inspected paths [world.js](../world.js), [maps.js](../maps.js), [city-map.js](../city-map.js), [render.js](../render.js).
+Inspected paths [world.js](../dist/world.js), [maps.js](../dist/maps.js), [city-map.js](../dist/city-map.js), [render.js](../dist/render.js).
 
 | ID | Technique | Priority | Status | Location or nearest path | Current quality | Expected impact | Complexity | Dependencies | Hardware/API | Risks | Recommendation |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -231,7 +231,7 @@ Inspected paths [world.js](../world.js), [maps.js](../maps.js), [city-map.js](..
 
 ## Texture and material optimization
 
-Inspected paths [render.js](../render.js), [world.js](../world.js), [city-source.js](../city-source.js), [index.html](../index.html).
+Inspected paths [render.js](../dist/render.js), [world.js](../dist/world.js), [city-source.js](../dist/city-source.js), [index.html](../dist/index.html).
 
 | ID | Technique | Priority | Status | Location or nearest path | Current quality | Expected impact | Complexity | Dependencies | Hardware/API | Risks | Recommendation |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -257,7 +257,7 @@ Inspected paths [render.js](../render.js), [world.js](../world.js), [city-source
 
 ## Lighting and shadows
 
-Inspected paths [render.js](../render.js), [world.js](../world.js), [maps.js](../maps.js).
+Inspected paths [render.js](../dist/render.js), [world.js](../dist/world.js), [maps.js](../dist/maps.js).
 
 | ID | Technique | Priority | Status | Location or nearest path | Current quality | Expected impact | Complexity | Dependencies | Hardware/API | Risks | Recommendation |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -287,7 +287,7 @@ Inspected paths [render.js](../render.js), [world.js](../world.js), [maps.js](..
 
 ## Physics and collision
 
-Inspected paths [simulation.js](../simulation.js), [maps.js](../maps.js), [city-map.js](../city-map.js), [wrecks.js](../wrecks.js).
+Inspected paths [simulation.js](../dist/simulation.js), [maps.js](../dist/maps.js), [city-map.js](../dist/city-map.js), [wrecks.js](../dist/wrecks.js).
 
 | ID | Technique | Priority | Status | Location or nearest path | Current quality | Expected impact | Complexity | Dependencies | Hardware/API | Risks | Recommendation |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -327,7 +327,7 @@ Inspected paths [simulation.js](../simulation.js), [maps.js](../maps.js), [city-
 
 ## AI and navigation
 
-Inspected paths [simulation.js](../simulation.js), [map-analysis.js](../map-analysis.js), [coop-state.js](../coop-state.js).
+Inspected paths [simulation.js](../dist/simulation.js), [map-analysis.js](../dist/map-analysis.js), [coop-state.js](../dist/coop-state.js).
 
 | ID | Technique | Priority | Status | Location or nearest path | Current quality | Expected impact | Complexity | Dependencies | Hardware/API | Risks | Recommendation |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -363,7 +363,7 @@ Inspected paths [simulation.js](../simulation.js), [map-analysis.js](../map-anal
 
 ## Particles and visual effects
 
-Inspected paths [particles.js](../particles.js), [render.js](../render.js), [game.js](../game.js), [world.js](../world.js).
+Inspected paths [particles.js](../dist/particles.js), [render.js](../dist/render.js), [game.js](../dist/game.js), [world.js](../dist/world.js).
 
 | ID | Technique | Priority | Status | Location or nearest path | Current quality | Expected impact | Complexity | Dependencies | Hardware/API | Risks | Recommendation |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -390,7 +390,7 @@ Inspected paths [particles.js](../particles.js), [render.js](../render.js), [gam
 
 ## CPU architecture and memory
 
-Inspected paths [world.js](../world.js), [maps.js](../maps.js), [render.js](../render.js), [particles.js](../particles.js), [simulation.js](../simulation.js).
+Inspected paths [world.js](../dist/world.js), [maps.js](../dist/maps.js), [render.js](../dist/render.js), [particles.js](../dist/particles.js), [simulation.js](../dist/simulation.js).
 
 | ID | Technique | Priority | Status | Location or nearest path | Current quality | Expected impact | Complexity | Dependencies | Hardware/API | Risks | Recommendation |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -427,7 +427,7 @@ Inspected paths [world.js](../world.js), [maps.js](../maps.js), [render.js](../r
 
 ## Browser and WebGPU optimization
 
-Inspected paths [index.html](../index.html), [render.js](../render.js), [city-source.js](../city-source.js), [game.js](../game.js).
+Inspected paths [index.html](../dist/index.html), [render.js](../dist/render.js), [city-source.js](../dist/city-source.js), [game.js](../dist/game.js).
 
 | ID | Technique | Priority | Status | Location or nearest path | Current quality | Expected impact | Complexity | Dependencies | Hardware/API | Risks | Recommendation |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -456,7 +456,7 @@ Inspected paths [index.html](../index.html), [render.js](../render.js), [city-so
 
 ## Large urban environment optimization
 
-Inspected paths [city-source.js](../city-source.js), [city-map.js](../city-map.js), [city-earcut.js](../city-earcut.js), [maps.js](../maps.js).
+Inspected paths [city-source.js](../dist/city-source.js), [city-map.js](../dist/city-map.js), [city-earcut.js](../dist/city-earcut.js), [maps.js](../dist/maps.js).
 
 | ID | Technique | Priority | Status | Location or nearest path | Current quality | Expected impact | Complexity | Dependencies | Hardware/API | Risks | Recommendation |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -483,7 +483,7 @@ Inspected paths [city-source.js](../city-source.js), [city-map.js](../city-map.j
 
 ## Destructible environment
 
-Inspected paths [wrecks.js](../wrecks.js), [simulation.js](../simulation.js), [particles.js](../particles.js), [maps.js](../maps.js).
+Inspected paths [wrecks.js](../dist/wrecks.js), [simulation.js](../dist/simulation.js), [particles.js](../dist/particles.js), [maps.js](../dist/maps.js).
 
 | ID | Technique | Priority | Status | Location or nearest path | Current quality | Expected impact | Complexity | Dependencies | Hardware/API | Risks | Recommendation |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -504,7 +504,7 @@ Inspected paths [wrecks.js](../wrecks.js), [simulation.js](../simulation.js), [p
 
 ## Performance monitoring and diagnostics
 
-Inspected paths [game.js](../game.js), [render.js](../render.js), [map-preview.js](../map-preview.js), [benchmarks/engine-baseline.cjs](../benchmarks/engine-baseline.cjs).
+Inspected paths [game.js](../dist/game.js), [render.js](../dist/render.js), [map-preview.js](../dist/map-preview.js), [benchmarks/engine-baseline.cjs](../benchmarks/engine-baseline.cjs).
 
 | ID | Technique | Priority | Status | Location or nearest path | Current quality | Expected impact | Complexity | Dependencies | Hardware/API | Risks | Recommendation |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -547,7 +547,7 @@ Inspected paths [game.js](../game.js), [render.js](../render.js), [map-preview.j
 
 ## Adaptive performance management
 
-Inspected paths [game.js](../game.js), [render.js](../render.js), [maps.js](../maps.js), [particles.js](../particles.js).
+Inspected paths [game.js](../dist/game.js), [render.js](../dist/render.js), [maps.js](../dist/maps.js), [particles.js](../dist/particles.js).
 
 | ID | Technique | Priority | Status | Location or nearest path | Current quality | Expected impact | Complexity | Dependencies | Hardware/API | Risks | Recommendation |
 |---|---|---|---|---|---|---|---|---|---|---|---|

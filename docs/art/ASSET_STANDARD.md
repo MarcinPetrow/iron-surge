@@ -12,13 +12,13 @@ Use these authoring targets for new or revised assets. Keep existing runtime IDs
 | Snapping | Use a 1 m placement grid for structural bays and common endpoints. Allow 0.25 m alignment for doors, equipment and trim, with 15° rotation steps where snapping is offered. Free placement remains useful for rubble and vegetation. |
 | Scale references | Begin with 4 m industrial bays, a 1 m guardrail and an ~8 m clear opening for a vehicle door. Verify door, bridge and path clearance with the current tracked vehicle, hover vehicle, and the collision preview before finalizing. |
 
-World axes and metre scale follow the existing game. Grid steps and modular dimensions are proposed authoring defaults for the reference kit. [Vehicle axes](../../world.js) · [Map scale](../../maps.js)
+World axes and metre scale follow the existing game. Grid steps and modular dimensions are proposed authoring defaults for the reference kit. [Vehicle axes](../../dist/world.js) · [Map scale](../../dist/maps.js)
 
 ## Names and metadata
 
 Use stable lowercase kebab-case names for new authored assets and preserve existing procedural identifiers in code. Use `family-purpose-variant`, such as `industrial-floodgate-control-a`. Suffix exported meshes with `-lod0`, `-lod1`, `-lod2` and collision with `-collision` as applicable. Texture suffixes are `-base`, `-normal`, `-orm` and `-emissive`. Use the material families defined in the material standard.
 
-Record the asset ID, dimensions in metres, origin and attachment points, material keys, texture dimensions, per-LOD vertex and triangle counts, collision dimensions, procedural seed or source reference, and attribution for externally sourced data. Include version or migration information when an asset is referenced by saved maps. Keep authoring references in `art/` and runtime resources in `dist/`. [Material standard](MATERIAL_STANDARD.md) · [Map schema](../../map-definition.js)
+Record the asset ID, dimensions in metres, origin and attachment points, material keys, texture dimensions, per-LOD vertex and triangle counts, collision dimensions, procedural seed or source reference, and attribution for externally sourced data. Include version or migration information when an asset is referenced by saved maps. Keep authoring references in `art/` and runtime resources in `dist/`. [Material standard](MATERIAL_STANDARD.md) · [Map schema](../../dist/map-definition.js)
 
 ## Geometry, collision and LOD
 
@@ -30,7 +30,7 @@ Record the asset ID, dimensions in metres, origin and attachment points, materia
 
 Use the renderer's existing thresholds as the first review points. Forest changes should be checked immediately before and after the current 62 m and 128 m thresholds. Keep the bounding volume conservative across LODs, animation and foliage movement. Review at gameplay height and editor zoom.
 
-Use the existing box, prism or polygon authoring appropriate to the gameplay shape. Keep collision independent of render LOD, shadow detail and cosmetic quality. Align collision with traversable doors, bridge decks, barriers and terrain edges. Check shots, movement and the editor overlay using the same map data. [LOD selection](../../spatial.js) · [Collision preview](../../map-preview.js)
+Use the existing box, prism or polygon authoring appropriate to the gameplay shape. Keep collision independent of render LOD, shadow detail and cosmetic quality. Align collision with traversable doors, bridge decks, barriers and terrain edges. Check shots, movement and the editor overlay using the same map data. [LOD selection](../../dist/spatial.js) · [Collision preview](../../dist/map-preview.js)
 
 ## Texture and UV targets
 

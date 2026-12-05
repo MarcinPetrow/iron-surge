@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {createHash} = require("node:crypto");
-const {existsSync,readFileSync} = require("node:fs");
+const {readFileSync} = require("node:fs");
 const {join,resolve} = require("node:path");
 const {performance} = require("node:perf_hooks");
 const vm = require("node:vm");
@@ -12,7 +12,7 @@ const actorCount = Number(count), samples = Number(samplesArg);
 assert.ok([10,100,500,1000].includes(actorCount) && Number.isSafeInteger(samples) && samples>0,
   "Usage: node benchmarks/actor-ray.cjs 10|100|500|1000 [sample count]");
 const root = join(__dirname,"..");
-const runtime = resolve(process.env.IRON_RUNTIME ?? (existsSync(join(root,"index.html")) ? root : join(root,"dist")));
+const runtime = resolve(process.env.IRON_RUNTIME ?? join(root,"dist"));
 const hash = createHash("sha256"), digest = data => createHash("sha256").update(JSON.stringify(data)).digest("hex");
 const context = vm.createContext({actorCount,samples,performance,digest});
 for (const name of ["world","spatial","maps","combat","vehicle-model","city-map","simulation"]) {

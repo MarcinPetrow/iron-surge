@@ -26,14 +26,14 @@ const MAP_LIGHT_TONES = {
 const MAP_SCENERY = ["container","wreck","silo","crane","antenna","pylon","basalt","solar","transformer","gantry","bastion","dam","hangar"];
 const MAP_KINDS = {
   start:"Start", exit:"Extraction", target:"Target", enemy:"Enemy", supply:"Supplies",
-  road:"Road", crossing:"Bridge", island:"Island", relief:"Elevation", scenery:"Scenery", light:"Point Light", sector:"Sector"
+  road:"Road", crossing:"Bridge", island:"Island", relief:"Elevation", scenery:"Scenery", light:"Point Light", probe:"Reflection Probe", sector:"Sector"
 };
-const MAP_RECTANGLES = new Set(["road","crossing","island","relief","scenery"]);
+const MAP_RECTANGLES = new Set(["road","crossing","island","relief","scenery","probe"]);
 const MAP_FIELDS = ["schemaVersion","generatorVersion","mapId","title","seed","radius","profile","template","hazard","objects","city","lighting"];
 const MAP_OBJECT_FIELDS = {
   start:[], exit:[], target:["model","core"], enemy:["model"], supply:[],
   road:["width","depth"], crossing:["width","depth"], island:["width","depth"],
-  relief:["width","depth","height"], scenery:["width","depth","height","model"], light:["height","tone","strength"], sector:["title","radius"]
+  relief:["width","depth","height"], scenery:["width","depth","height","model"], light:["height","tone","strength"], probe:["width","depth","height"], sector:["title","radius"]
 };
 const MAP_MAX_OBJECTS = 220;
 const MAP_MAX_BYTES = 256 * 1024;
@@ -107,11 +107,14 @@ function validateMapDefinition(map) {
         typeof object.tone !== "string" || !Object.hasOwn(MAP_LIGHT_TONES,object.tone))) {
       add("A light requires a color, a height of 0.5 to 30 m, and an intensity of 0.25 to 4.",id);
     }
+    if (kind === "probe" && (!mapNumber(width,3,120) || !mapNumber(depth,3,120) || !mapNumber(height,2,40))) {
+      add("Reflection probe width and depth must be 3 to 120 m, and height must be 2 to 40 m.",id);
+    }
     if (kind === "enemy" && (typeof model !== "string" || !Object.hasOwn(ENEMY_TYPES,model))) add("Unknown enemy profile.",id);
     if (kind === "target" && (!Number.isInteger(model) || !mapNumber(model,0,3) || typeof core !== "boolean")) add("Invalid target model.",id);
     if (kind === "sector" && (!mapText(title,60) || !mapNumber(radius,1,map.radius))) add("Invalid sector name or radius.",id);
   }
-  for (const kind of ["start","exit"]) {
+  for (const kind of ["start","exit","probe"]) {
     if (map.objects.filter(object => object?.kind === kind).length > 1) add(`Only one object of this type is allowed: “${MAP_KINDS[kind]}”.`);
   }
   if (map.objects.filter(object => object?.kind === "crossing" || object?.kind === "island").length > 4) {
@@ -195,7 +198,7 @@ function missionFromMapDefinition(map) {
     ...(map.city && map.profile === 0 ? {
       ground:[.31,.37,.31],rock:[.37,.39,.39]
     } : {}),
-    ...mapLightingFor(map), pointLights:mapPointLights(map.objects),
+    ...mapLightingFor(map), pointLights:mapPointLights(map.objects), reflectionProbe:objects("probe")[0],
     name:map.title, terrainProfile:map.profile, generationSeed:map.seed,
     landmarkSet:map.template === 0 ? "railway" : map.template === 2 ? "caldera" : null,
     worldRadius:map.radius === WORLD ? undefined : map.radius,

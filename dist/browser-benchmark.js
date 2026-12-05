@@ -31,9 +31,10 @@
       referenceEnvironment:query.get("environment") ?? (referenceCamera==="night" ? "night" : "clear"),
       referenceExposure:Number(query.get("exposure") ?? 0),
       referenceShadowSweep:sweep,
-      referencePointLight:query.get("light")==="1",
+      referencePointLight:query.get("light")==="1",referenceProbe:query.get("probe")==="1",
       referenceVehicleMode:query.get("vehicle") ?? "tracked",
-      referenceTick:VISUAL_REFERENCE_TICK,drawingSize:[width,height]});
+      ...(isVisualFirefightCamera(referenceCamera) ? {referenceCycleTicks:VISUAL_FIREFIGHT_TICKS} : {referenceTick:VISUAL_REFERENCE_TICK}),
+      drawingSize:[width,height]});
   }
   const indexedTerrain = query.get("indexedTerrain")==="1";
   const prefetchGrass = query.get("prefetchGrass")==="1";
@@ -70,7 +71,7 @@
   canvas.height = height;
   download.addEventListener("click",api.download);
 
-  let pngButton, screenshot, hdrFile, hdrExposure, referenceHdr, mapPanorama;
+  let pngButton, screenshot, captureTick, hdrFile, hdrExposure, referenceHdr, mapPanorama;
   if (visual) {
     document.getElementById("reference-controls").hidden = false;
     const camera = document.getElementById("reference-camera");
@@ -121,9 +122,10 @@
     const sweepSuffix = options.referenceShadowSweep ? "-sweep" : "";
     const lightSuffix = options.referencePointLight ? "-light" : "";
     pngButton.addEventListener("click",() =>
-      save(screenshot,`iron-surge-${options.referenceCamera}-${options.referenceEnvironment}-${options.referenceVehicleMode}${exposureSuffix}${sweepSuffix}${lightSuffix}${referenceHdr ? "-panorama" : ""}.png`));
+      save(screenshot,`iron-surge-${options.referenceCamera}-${options.referenceEnvironment}-${options.referenceVehicleMode}${exposureSuffix}${sweepSuffix}${lightSuffix}${captureTick === undefined ? "" : `-tick-${captureTick}`}${referenceHdr ? "-panorama" : ""}.png`));
     document.getElementById("reference-map").addEventListener("click",() => {
-      const map = visualReferenceMap(options.referenceEnvironment,options.referenceExposure,options.referencePointLight);
+      const map = visualReferenceMap(options.referenceEnvironment,options.referenceExposure,options.referencePointLight,
+        Boolean(options.referenceProbe && mapPanorama),isVisualFirefightCamera(options.referenceCamera));
       if (mapPanorama) map.lighting = {...(map.lighting ?? {profile:"default",exposure:0}),panorama:mapPanorama};
       save(new Blob([JSON.stringify(map,null,2)],{type:"application/json"}),"iron-surge-reference-map.json");
     });
@@ -154,6 +156,11 @@
     start.disabled = true;
     let source, effectiveQuality = quality;
     const file = hdrFile?.files?.[0];
+    if (options.referenceProbe && !file) {
+      start.disabled = false;
+      status.textContent = "Choose an HDR panorama to test the local reflection probe.";
+      return;
+    }
     if (file) {
       status.textContent = "Loading HDR panorama…";
       try {
@@ -219,12 +226,14 @@
             throw new Error("WebGL could not provide the requested drawing buffer size.");
           }
           if (i===0) api.event("benchmark.first-frame",metrics.cpuMs,{
-            scene,sceneColorFormat:renderer.sceneColorFormat(),environmentMapActive:Boolean(renderer.environmentMaps)
+            scene,sceneColorFormat:renderer.sceneColorFormat(),environmentMapActive:Boolean(renderer.environmentMaps),
+            reflectionProbeActive:Boolean(renderer.environmentMaps?.rangeLog && renderer.probeBounds)
           });
           if (sample) {
             Object.assign(sample.cpu,{simulation:metrics.simulationMs,assembly:metrics.assembleMs,
               render:metrics.renderMs,workload:metrics.cpuMs});
             Object.assign(sample.counts,{vehicles:metrics.vehicles,models:metrics.models});
+            if (metrics.combat) sample.combat = metrics.combat;
             if (scenario==="BEN-015") {
               Object.assign(sample.cpu,{destruction:metrics.destructionMs,wreckPhysics:metrics.wreckPhysicsMs,
                 wreckDraw:metrics.wreckDrawMs});
@@ -234,6 +243,7 @@
               sample.terrainFormat = renderer.terrainIndices ? "uint32-indexed" : "triangles";
               sample.sceneColorFormat = renderer.sceneColorFormat();
               sample.environmentMapActive = Boolean(renderer.environmentMaps);
+              sample.reflectionProbeActive = Boolean(renderer.environmentMaps?.rangeLog && renderer.probeBounds);
               sample.viewport = {width,height,dpr:Math.min(window.devicePixelRatio || 1,1.5)};
               sample.camera = {eye:[...renderer.eye],front:[...renderer.front],zoom:[...renderer.zoom]};
               sample.resources = {terrainBytes:renderer.terrainBytes};
@@ -242,6 +252,7 @@
           i++;
           const done = i===warmup+samples;
           if (done) {
+            captureTick = metrics.combat?.tick;
             if (visual) canvas.toBlob(blob => {
               if (!blob) {
                 status.textContent = "Benchmark complete. PNG export is unavailable.";
