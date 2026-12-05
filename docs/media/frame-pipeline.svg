@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="250" viewBox="0 0 1200 250" role="img" aria-labelledby="title description">
+  <title id="title">Iron Surge frame pipeline</title>
+  <desc id="description">Input feeds the mission simulation. Visibility and level of detail select geometry for the WebGL passes. The game composites the rendered frame and updates the HUD.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1">
+      <stop stop-color="#132230"/>
+      <stop offset="1" stop-color="#0b141e"/>
+    </linearGradient>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0l7 3.5L0 7l1.5-3.5Z" fill="#6ee9ef"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="1198" height="248" rx="18" fill="url(#background)" stroke="#344858" stroke-width="2"/>
+  <text x="32" y="53" fill="#eaf3f7" font-family="system-ui, sans-serif" font-size="24" font-weight="700">Frame pipeline</text>
+  <g fill="#132030" stroke="#3b5567">
+    <rect x="32" y="79" width="198" height="139" rx="10"/>
+    <rect x="267" y="79" width="198" height="139" rx="10"/>
+    <rect x="502" y="79" width="198" height="139" rx="10"/>
+    <rect x="737" y="79" width="198" height="139" rx="10"/>
+    <rect x="972" y="79" width="196" height="139" rx="10"/>
+  </g>
+  <g fill="none" stroke="#6ee9ef" stroke-width="2.5" marker-end="url(#arrow)">
+    <path d="M236 148h24"/><path d="M471 148h24"/><path d="M706 148h24"/><path d="M941 148h24"/>
+  </g>
+  <g stroke-width="3" stroke-linecap="round">
+    <path d="M48 99h28m207 0h28m207 0h28" stroke="#6ee9ef"/>
+    <path d="M753 99h28m207 0h28" stroke="#ffb675"/>
+  </g>
+  <g fill="#f3f7f9" font-family="system-ui, sans-serif" font-size="18" font-weight="700">
+    <text x="48" y="132">Player input</text>
+    <text x="283" y="132">Mission simulation</text>
+    <text x="518" y="132">Visibility and LOD</text>
+    <text x="753" y="132">WebGL passes</text>
+    <text x="988" y="132">Presentation</text>
+  </g>
+  <g fill="#b9c9d6" font-family="system-ui, sans-serif" font-size="15">
+    <text x="48" y="164">Local controls</text><text x="48" y="188">Co-op input stream</text>
+    <text x="283" y="164">Movement and AI</text><text x="283" y="188">Projectiles and hits</text>
+    <text x="518" y="164">Terrain quadtree</text><text x="518" y="188">Pass-specific bounds</text>
+    <text x="753" y="164">Shadows and reflections</text><text x="753" y="188">Forward scene and effects</text>
+    <text x="988" y="164">Bloom and composite</text><text x="988" y="188">HUD and radar</text>
+  </g>
+</svg>

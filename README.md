@@ -2,12 +2,27 @@
 
 Iron Surge is a browser-based 3D tank action game. Command the experimental IS-09, destroy the rogue machine network's objectives, then reach extraction. Switch between tracks and hover to cross terrain and hazards, use cover, and pick the right weapon for each engagement.
 
+[![Iron Surge cover with the IS-09 in the Mixed Arsenal firefight](docs/media/readme-cover.jpg)](https://marcin.petrow.pl/iron-surge/)
+
+**[▶ Play Iron Surge](https://marcin.petrow.pl/iron-surge/)** · **[Open the Mixed Arsenal benchmark](https://marcin.petrow.pl/iron-surge/benchmark.html?case=VIS-REF&camera=arsenal)** · [Engine and algorithms](#engine-and-algorithms)
+
 ## The game
 
 - **Four campaign missions** take you through the refinery of Broken Signal, the dams of Flood Zone, the caldera of Machine Core, and the large Industrial Belt.
 - **Six weapons** have distinct roles and visual cues. Use the Cannon, Pulse, Grenade Launcher, Rail Beam, Plasma, and Cryo. The Cannon has unlimited rounds, and the other weapons consume charges.
 - **Private co-op for 2–4 players** supports same-browser rooms and direct WebRTC connections. The host runs Flood Zone, and the team shares objectives and extraction. [Multiplayer guide](docs/multiplayer.md)
 - **Map Editor** creates, previews, validates, and playtests missions. Export portable `.ironmap.json` files or generate a map from geographic data. The **3D Models** gallery and **Vehicle Generator** let you inspect the same seeded vehicle geometry used in the game. [Editor guide](docs/edytor-map.md)
+
+### Gameplay gallery
+
+| Mixed Arsenal | IS-09 in hover mode | Flood Zone map editor |
+| :---: | :---: | :---: |
+| [<img src="docs/media/mixed-arsenal.webp" width="248" alt="IS-09 beside three overlapping vehicle explosions">](docs/media/mixed-arsenal.webp) | [<img src="docs/media/hover-mode.webp" width="248" alt="IS-09 hovering over a road at sunset">](docs/media/hover-mode.webp) | [<img src="docs/media/map-editor.jpg" width="248" alt="Flood Zone preview with map markers and editor settings">](docs/media/map-editor.jpg) |
+| Shockwaves and weapon fire | Cyan hover thrusters at sunset | Terrain, objects and map settings |
+
+The gallery uses captures from the running game and editor. [Compare the original and updated explosion](docs/rendering/captures/phase-13-comparison.jpg)
+
+### Controls
 
 | Input | Action |
 | --- | --- |
@@ -27,6 +42,8 @@ Choose **Graphics** in the launcher or during gameplay to use the Low, Medium, H
 
 Iron Surge uses plain JavaScript, a custom forward WebGL 1 renderer, and a simplified Canvas 2D fallback. The game and benchmark are static HTML entry points with ordered browser scripts. Python can serve the files directly.
 
+![Frame pipeline from player input and mission simulation through visibility, WebGL passes and presentation](docs/media/frame-pipeline.svg)
+
 | System | Implementation |
 | --- | --- |
 | **Simulation and hits** | `MissionSimulation` owns movement, AI, ammunition, damage, and objectives. Each projectile sweeps its travel segment to find the nearest contact. A static spatial grid narrows the candidate list to cells intersected by the segment. Conservative sphere tests reject distant actor hits before ray–box tests against posed vehicles. Terrain hits use stepped height tests followed by bisection. [Simulation](dist/simulation.js) · [Terrain and solid queries](dist/maps.js) |
@@ -42,6 +59,17 @@ Iron Surge uses plain JavaScript, a custom forward WebGL 1 renderer, and a simpl
 - **Reuse vegetation storage.** Grass and foliage use packed 24-byte vertices. Grass tiles retain buffer ranges as the camera moves, upload entering ranges with `bufferSubData`, and cache recently exited tiles. Forest descriptors and GPU buffers are bounded, with a 24 MiB logical budget for forest buffers. Idle grass prefetch is an opt-in benchmark and renderer path. [Tile generation and caching](dist/maps.js) · [GPU uploads](dist/render.js)
 - **Bound effects and light work.** A reusable pool caps live particles at 760. The renderer culls particles before upload, sorts transparent particles back to front, and batches transparent and additive particles separately. A dominant flash supplies transient lighting alongside a preset-limited set of nearby fixtures. Wrecks stop contact updates when settled. [Particles](dist/particles.js) · [Wrecks](dist/wrecks.js)
 - **Scale render targets and post-processing.** Presets control resolution, shadow reach, reflections, vegetation, and effect detail. Framebuffers are reused while their size and format are compatible. Bloom extracts bright pixels and blurs them at reduced resolution. [Graphics presets and measurements](docs/rendering/PERFORMANCE_BASELINE.md#rendering-quality-presets)
+
+### Measured rendering cost
+
+On the Radeon 8060S at 1280 × 720, a native OpenGL ES replay of Mixed Arsenal measured 72 frames after warm-up.
+
+| Preset | GPU P50 | GPU P95 |
+| --- | ---: | ---: |
+| Low | 0.41 ms | 1.12 ms |
+| High | 1.31 ms | 2.76 ms |
+
+These are sums of the measured GPU passes. The report lists browser frame intervals separately, along with per-pass timings and a full Broken Signal comparison. [Combat VFX report](docs/rendering/PHASE_13_REPORT.md#performance)
 
 ## Run, test, and benchmark
 
@@ -79,6 +107,7 @@ The Node recorder measures CPU work and rendering submissions through a mock Web
 | [`tests/`](tests/) | Node tests for simulation, co-op, maps, rendering and benchmark capture. |
 | [`benchmarks/`](benchmarks/) | Local profiling tools, deterministic workloads and capture comparison. |
 | [`docs/`](docs/) | Game tools, art direction, architecture and performance records. |
+| [`docs/media/`](docs/media/) | README artwork, game captures, the engine diagram and the social preview. |
 | [`VISUAL_REWORK_PLAN.md`](VISUAL_REWORK_PLAN.md) | Visual roadmap and implementation status. |
 
 The repository-root HTML pages preserve the game and benchmark entry URLs for static hosting. They forward the query string and fragment to the corresponding page under `dist/`. A deployment that serves `dist/` directly can use its HTML pages as the entry points.
