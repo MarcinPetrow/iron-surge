@@ -6,40 +6,46 @@
   <meta name="theme-color" content="#0b0e14">
   <title>Iron Surge — 3D Tank Game</title>
   <meta name="description" content="Four missions, one tank. A 3D action game in your browser.">
-  <link rel="stylesheet" href="style.css?v=cec2531639b2">
+  <link rel="stylesheet" href="style.css?v=99ac1c20416c">
   <script defer src="performance.js?v=ea7fea85c838"></script>
-  <script defer src="world.js?v=02d70084ca4f"></script>
+  <script defer src="world.js?v=134f74f707fb"></script>
   <script defer src="spatial.js?v=983a7e892e74"></script>
-  <script id="map-script" data-sha256="23cebd341bd51c56fd8ed9364447daf24e36092fde182f191f714b523ac5e9bd" defer src="maps.js?v=23cebd341bd5"></script>
-  <script defer src="particles.js?v=93fd71792fb7"></script>
-  <script defer src="render.js?v=459e770b6684"></script>
-  <script defer src="audio.js?v=0b63b3890460"></script>
+  <script id="map-script" data-sha256="2057c130efa1d6b8f096359f7762d126829c2a92eaefc67379a4a3190fb0f4e0" defer src="maps.js?v=2057c130efa1"></script>
+  <script defer src="particles.js?v=d4ba2a7fed1b"></script>
+  <script defer src="render.js?v=b4422fe8d741"></script>
+  <script defer src="audio.js?v=aaf074c0caf5"></script>
   <script defer src="combat.js?v=8b044a3b9fbe"></script>
-  <script defer src="vehicle-model.js?v=15138d39156a"></script>
-  <script defer src="wrecks.js?v=d324ab2bef55"></script>
+  <script defer src="vehicle-model.js?v=68e870221500"></script>
+  <script defer src="wrecks.js?v=ffddc6dfdd96"></script>
   <script defer src="city-earcut.js?v=0166384a7bc3"></script>
   <script defer src="city-map.js?v=74220503fd2b"></script>
   <script defer src="hdr-environment.js?v=65817199764a"></script>
-  <script defer src="map-definition.js?v=c3826a93d4d9"></script>
-  <script defer src="simulation.js?v=346d7883ac1c"></script>
-  <script defer src="game.js?v=75d5590845e6"></script>
+  <script defer src="map-definition.js?v=5cc063a907f6"></script>
+  <script defer src="simulation.js?v=8302fe1b8f79"></script>
+  <script defer src="game.js?v=d1aac681c25e"></script>
   <script defer src="coop-state.js?v=c73cee720af4"></script>
   <script defer src="coop-peer.js?v=4e60a74602fa"></script>
   <script defer src="coop.js?v=06d0fb01a059"></script>
   <script defer src="gallery.js?v=601efbad5d58"></script>
-  <script defer src="map-preview.js?v=f084c2d553e2"></script>
+  <script defer src="map-preview.js?v=2a27b829f2ee"></script>
   <script defer src="map-analysis.js?v=d9590b6f9af2"></script>
   <script defer src="city-source.js?v=38b93137535c"></script>
   <script defer src="city-editor.js?v=648f35268dec"></script>
-  <script defer src="map-editor.js?v=a30ef2423d9e"></script>
+  <script defer src="map-editor.js?v=89a24d91e340"></script>
   <script defer src="generator.js?v=6b708064693c"></script>
 </head>
 <body>
   <div id="launcher">
     <header class="topbar">
       <a class="brand" href="./" aria-label="Iron Surge — Main menu"><span class="insignia" aria-hidden="true"><i></i><i></i><i></i></span> IRON<span>SURGE</span></a>
-      <div class="sound-options"><button class="quiet music" type="button" aria-pressed="false"><span>MUSIC ON</span></button>
-      <button class="quiet audio" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 9a4.3 4.3 0 0 1 0 6m2.5-8.5a7.8 7.8 0 0 1 0 11"/></svg><span>SOUND ON</span></button></div>
+      <div class="sound-options">
+        <select class="quiet soundtrack" aria-label="Soundtrack">
+          <option value="drums">War drums</option>
+          <option value="ambient">Tech ambient</option>
+        </select>
+        <button class="quiet music" type="button" aria-pressed="false"><span>MUSIC ON</span></button>
+        <button class="quiet audio" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 9a4.3 4.3 0 0 1 0 6m2.5-8.5a7.8 7.8 0 0 1 0 11"/></svg><span>SOUND ON</span></button>
+      </div>
     </header>
     <main class="shell">
       <nav class="launcher-tabs" role="tablist" aria-label="Main menu">
@@ -104,12 +110,42 @@
             <label><input id="render-flood-haze" type="checkbox"> Floodlight glow in fog</label>
             <label><input id="render-terrain-detail" type="checkbox"> Terrain surface detail</label>
             <label><input id="render-water-detail" type="checkbox"> Water detail</label>
+            <label><input id="render-authored-base-color" type="checkbox"> Material color detail</label>
             <label><input id="render-environment-lighting" type="checkbox"> Hemispheric lighting</label>
             <label><input id="render-environment-map" type="checkbox"> HDR environment reflections on armor</label>
             <label><input id="render-hdr-scene" type="checkbox"> HDR buffer and tone mapping</label>
-            <label><input id="render-post" type="checkbox"> Bloom and color grading</label>
+            <label>HDR tone mapping<select id="render-tone-mapping">
+              <option value="shoulder">Highlight preserving</option><option value="aces">ACES fitted</option>
+            </select></label>
+            <label>Color grade<select id="render-color-grade">
+              <option value="off">Off</option><option value="field">Field</option><option value="recon">Night observation</option>
+            </select></label>
+            <label>Bloom<select id="render-bloom">
+              <option value="0">Off</option><option value="0.5">Low</option>
+              <option value="1">Standard</option><option value="1.35">High</option>
+            </select></label>
+            <label>Ambient occlusion<select id="render-ambient-occlusion">
+              <option value="off">Off</option><option value="low">Low</option><option value="high">High</option>
+            </select></label>
             <label><input id="render-aa" type="checkbox"> Anti-aliasing</label>
           </div>
+        </div>
+      </details>
+      <details id="launcher-hud-settings" class="render-settings hud-settings">
+        <summary>HUD &amp; accessibility</summary>
+        <div id="hud-settings-fields" class="render-settings-fields">
+          <label>HUD scale<select id="hud-scale">
+            <option value="0.9">90%</option><option value="1">100%</option>
+            <option value="1.15">115%</option><option value="1.3">130%</option>
+          </select></label>
+          <label>Panel opacity<select id="hud-opacity">
+            <option value="0.8">80%</option><option value="0.9">90%</option><option value="1">100%</option>
+          </select></label>
+          <label><input id="hud-high-contrast" type="checkbox"> High contrast</label>
+          <label>Reduced motion<select id="hud-motion">
+            <option value="system">Follow system</option><option value="reduce">On</option><option value="full">Off</option>
+          </select></label>
+          <label><input id="hud-screen-effects" type="checkbox"> Damage &amp; frost screen effects</label>
         </div>
       </details>
       <div id="campaign-panel" role="tabpanel" aria-labelledby="campaign-tab">
@@ -285,9 +321,22 @@
                 <button id="map-preview-north" class="quiet" type="button" hidden>North up</button>
               </div>
             </div>
+            <div class="map-preview-options" role="group" aria-label="Preview controls">
+              <button id="map-preview-overview" class="quiet" type="button">Area overview</button>
+              <button id="map-preview-ground" class="quiet" type="button">Ground view</button>
+              <label>LOD/detail <select id="map-preview-detail" aria-describedby="map-preview-stats">
+                <option value="player">Player settings</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="ultra">Ultra</option>
+              </select></label>
+              <a href="benchmark.html?case=VIS-REF&amp;camera=materials" target="_blank" rel="noopener">Reference benchmark (fixed scene, new tab)</a>
+            </div>
+            <div id="map-preview-stats" class="map-preview-options" aria-live="off">Update cost is measured after the preview draws.</div>
             <div class="map-preview-options" role="group" aria-label="Overlays">
               <label><input id="map-preview-height" type="checkbox"> Elevations</label>
-              <label><input id="map-preview-collision" type="checkbox"> Collision</label>
+              <label><input id="map-preview-collision" type="checkbox"> Collision solids</label>
               <label><input id="map-preview-hazard" type="checkbox"> Hazards</label>
             </div>
             <div class="map-stage-controls">
@@ -295,7 +344,7 @@
               <label><input id="map-area-select" type="checkbox"> Box selection</label>
             </div>
             <div class="map-layers" role="group" aria-label="Selection layers">
-              <label><input id="map-layer-heights" type="checkbox" checked> Elevation features</label>
+              <label><input id="map-layer-heights" type="checkbox" checked> Elevation and paint</label>
               <label><input id="map-layer-roads" type="checkbox" checked> Roads</label>
               <label><input id="map-layer-hazards" type="checkbox" checked> Crossings</label>
               <label><input id="map-layer-scenery" type="checkbox" checked> Scenery</label>
@@ -308,6 +357,7 @@
             <div class="map-fields">
               <label>Title<input id="map-title" maxlength="80"></label>
               <label>Profile<select id="map-profile"></select></label>
+              <label>Biome<select id="map-biome"></select></label>
               <label>Lighting
                 <select id="map-lighting">
                   <option value="default">Use map profile</option>
@@ -318,6 +368,12 @@
                 </select>
               </label>
               <label>Exposure (EV)<input id="map-exposure" type="number" min="-1.5" max="1.5" step="any"></label>
+              <label>Weather<select id="map-weather"></select></label>
+              <div id="map-weather-fields" hidden>
+                <label>Wind (0–2)<input id="map-weather-wind" type="number" min="0" max="2" step="any"></label>
+                <label>Ground wetness (0–1)<input id="map-weather-wetness" type="number" min="0" max="1" step="any"></label>
+                <label>Fog strength (0–1)<input id="map-weather-fog" type="number" min="0" max="1" step="any"></label>
+              </div>
               <label>HDR import exposure (EV)<input id="map-hdr-exposure" type="number" min="-8" max="8" step="any" value="0"></label>
               <label>HDR panorama (.hdr)<input id="map-hdr-file" type="file" accept=".hdr,image/vnd.radiance"></label>
               <p id="map-hdr-label" class="preview-help" hidden></p>
@@ -332,6 +388,7 @@
             </div>
             <div class="map-fields">
               <label>New object<select id="map-kind"></select></label>
+              <label id="map-scenery-choice" hidden>Scenery model<select id="map-scenery-model"></select></label>
               <div class="map-object-actions">
                 <button id="map-place" class="quiet" type="button">Place in scene</button>
                 <button id="map-add" class="quiet" type="button">Add at default position</button>
@@ -380,24 +437,44 @@
   <main id="game" hidden>
     <canvas id="scene" aria-label="3D battlefield"></canvas>
     <div class="hud">
-      <div class="objective instrument"><small id="hud-sector"></small><strong id="hud-mission"></strong><span id="hud-goal"></span><span id="hud-distance"></span></div>
-      <div class="hud-options"><button id="pause" class="quiet instrument" type="button">Ⅱ <span>PAUSE</span></button><button class="quiet audio instrument" type="button" aria-pressed="false"><span>SOUND ON</span></button><button class="quiet music instrument" type="button" aria-pressed="false"><span>MUSIC ON</span></button><div class="hud-fps instrument"><span id="fps">—</span> FPS</div></div>
-      <div id="reticle" aria-hidden="true"></div>
-      <div id="target-label"></div>
-      <a id="city-game-attribution" href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener" hidden>© Overture Maps Foundation · © OpenStreetMap contributors</a>
-      <div class="status instrument"><div><small>ARMOR</small><b id="health"></b></div><div class="meter"><i id="health-bar"></i></div><div><small id="mode"></small><span id="speed"></span></div></div>
-      <div class="weapons instrument" aria-label="Weapons">
-        <div id="weapon-bank"></div>
-        <div class="weapon-charge"><span id="weapon-info"></span><span>Charges <b id="ammo"></b></span></div>
-      </div>
-      <canvas class="radar instrument" id="radar" width="320" height="320" aria-label="Tactical radar. Click or press M to switch views."></canvas>
-      <p id="notice" role="status"></p>
-      <div id="damage"></div>
+      <div id="damage" aria-hidden="true"></div>
       <div id="chill" aria-hidden="true"></div>
-    </div>
-    <div id="touch-controls" aria-label="Touch controls">
-      <div><button data-key="KeyW" aria-label="Forward">▲</button><div><button data-key="KeyA" aria-label="Left">◀</button><button data-key="KeyS" aria-label="Reverse">▼</button><button data-key="KeyD" aria-label="Right">▶</button></div></div>
-      <div><button data-key="KeyQ" aria-label="Switch drive mode">Q</button><button data-key="KeyC" aria-label="Switch camera">C</button><button data-key="Space" aria-label="Jump">⇧</button><button data-key="KeyF" aria-label="Fire">●</button></div>
+      <div class="hud-top">
+        <div class="objective instrument">
+          <small id="hud-sector"></small><strong id="hud-mission"></strong>
+          <div class="hud-task"><span id="hud-task-icon" aria-hidden="true">◆</span><div><span id="hud-goal"></span><span id="hud-distance"></span></div></div>
+        </div>
+        <div class="hud-options"><button id="pause" class="quiet instrument" type="button">Ⅱ <span>PAUSE</span></button><button class="quiet audio instrument" type="button" aria-pressed="false"><span>SOUND ON</span></button><button class="quiet music instrument" type="button" aria-pressed="false"><span>MUSIC ON</span></button><div class="hud-fps instrument"><span id="fps">—</span> FPS</div></div>
+        <p id="notice" role="status"></p>
+      </div>
+      <div id="hud-aim" class="hud-aim">
+        <div id="hud-warning" role="status" hidden><span id="hud-warning-icon" aria-hidden="true"></span><b id="hud-warning-text"></b></div>
+        <div id="reticle" aria-hidden="true"></div>
+        <div id="target-label" hidden></div>
+      </div>
+      <div class="hud-deck">
+        <div class="status instrument" id="hud-vehicle">
+          <div class="vehicle-row"><small>HULL</small><b id="health"></b></div>
+          <div class="meter" aria-hidden="true"><i id="health-bar"></i></div>
+          <div class="vehicle-row"><small id="mode"></small><b id="speed"></b></div>
+          <div id="hud-condition" hidden></div>
+        </div>
+        <div class="weapons instrument" aria-label="Weapons">
+          <div class="weapon-charge"><span id="weapon-info"></span><b id="weapon-state"></b><span title="Special weapon charges"><b id="ammo"></b> SPECIAL</span></div>
+          <div id="weapon-bank"></div>
+        </div>
+        <div class="radar-frame">
+          <button type="button" class="radar instrument" id="radar-toggle" aria-label="Expand sector map (M)" aria-pressed="false">
+            <canvas id="radar" width="320" height="320" aria-hidden="true"></canvas>
+            <span class="radar-key" aria-hidden="true"><span>▲ Hostile</span><span>∧ Ally</span><span>◆ Target</span><span>Ⅱ Exit</span><span>✚ Supply</span></span>
+          </button>
+        </div>
+        <div id="touch-controls" aria-label="Touch controls">
+          <div><button data-key="KeyW" aria-label="Forward">▲</button><div><button data-key="KeyA" aria-label="Left">◀</button><button data-key="KeyS" aria-label="Reverse">▼</button><button data-key="KeyD" aria-label="Right">▶</button></div></div>
+          <div><button data-key="KeyQ" aria-label="Switch drive mode">Q</button><button data-key="KeyC" aria-label="Switch camera">C</button><button data-key="Space" aria-label="Jump">⇧</button><button data-key="KeyF" aria-label="Fire">●</button></div>
+        </div>
+      </div>
+      <a id="city-game-attribution" href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener" hidden>© Overture Maps Foundation · © OpenStreetMap contributors</a>
     </div>
     <div id="overlay" class="overlay" hidden>
       <section class="dialog instrument" aria-labelledby="dialog-title">
@@ -406,6 +483,15 @@
           <summary>Graphics</summary>
           <p id="pause-render-fallback" hidden>Settings are saved. Graphics presets require WebGL.</p>
         </details>
+        <details id="pause-hud-settings" class="render-settings hud-settings" hidden>
+          <summary>HUD &amp; accessibility</summary>
+        </details>
+        <label id="pause-soundtrack" hidden>Soundtrack
+          <select class="quiet soundtrack">
+            <option value="drums">War drums</option>
+            <option value="ambient">Tech ambient</option>
+          </select>
+        </label>
         <button id="dialog-action" class="primary" type="button"></button>
         <button id="menu" class="quiet" type="button">BACK TO MENU</button>
       </section>

@@ -1,5 +1,24 @@
 "use strict";
 
+const INDUSTRIAL_PREFABS = {
+  floodgate:{name:"Floodgate Bay",width:26,height:12,depth:9},
+  "control-station":{name:"Control Station",width:18,height:8,depth:12},
+  "pump-skid":{name:"Pump Skid",width:11,height:4.5,depth:7},
+  "pipe-rack":{name:"Pipe Rack",width:18,height:6,depth:4.5},
+  "service-deck":{name:"Maintenance Walkway",width:18,height:6,depth:4},
+  "power-unit":{name:"Generator and Switchgear",width:10,height:4,depth:6},
+  "flood-barrier":{name:"Concrete Flood Barrier",width:10,height:2.6,depth:2.4}
+};
+const INDUSTRIAL_VARIANTS = {auto:"Seeded finish",standard:"Serviceable",weathered:"Weathered",damaged:"Damaged"};
+const INDUSTRIAL_CLADDING = {
+  default:{label:"Prefab default"},
+  oxidized:{label:"Oxidized steel",material:MATERIAL.oxidizedSteel},
+  coated:{label:"Polymer composite",material:MATERIAL.industrialPolymer},
+  ceramic:{label:"Ceramic panel",material:MATERIAL.ceramicArmor},
+  damaged:{label:"Damaged concrete",material:MATERIAL.damagedConcrete}
+};
+const INDUSTRIAL_AXES = [[1,0],[0,1],[-1,0],[0,-1]];
+
 const missions = [
   {
     name:"Broken Signal", terrain:"Refinery and Freight Terminal", art:"desert.webp",
@@ -38,7 +57,7 @@ const missions = [
   },
   {
     name:"Flood Zone", terrain:"Dam, Bridges, and Service Islands", art:"flood.webp",
-    goal:"Destroy the dam generators.", hint:"Hover mode can cross the channel. The radar also marks two bridges.",
+    goal:"Destroy the dam generators.", hint:"Follow the lit service road to the generators. Use a bridge or hover to cross the spillway.",
     sky:["#10273d","#446e76"], fog:[.208,.353,.427], mist:[.017,.015,12], ground:[.25,.36,.385],
     sun:[-.57,.48,.66], sunlight:[.76,.95,1.03], ambient:[.24,.31,.37],
     rock:[.223,.31,.36], wall:[.29,.39,.46], neon:[.12,.77,1],
@@ -54,12 +73,23 @@ const missions = [
     roads:[[-10,-111,24,128],[-71,-110,124,16],[57,-63,137,16],[-119,-72,17,84],[120,-73,17,82],
       [-119,102,17,124],[120,106,17,133],[-60,96,130,16],[62,132,138,17],[12,158,24,114]],
     sectors:[
-      ["Southern Floodgates",-10,-145,70],["West Pumping Station",-98,-105,61],["East Bridge",120,-23,56],
-      ["Service Island",52,16,34],["Turbine Hall",-126,103,67],["North Substation",120,133,65],["Extraction Wharf",11,189,58]
+      ["Southern Floodgates",-10,-145,65],["West Pumping Station",-98,-105,61],["East Bridge",120,-23,56],
+      ["Service Island",52,16,34],["Turbine Hall",-126,103,67],["North Substation",120,133,65],
+      ["Extraction Wharf",11,189,58],["Spillway Intake",-24,-41,44]
     ],
     works:[
-      ["dam",-40,-155,21,14,11],["dam",25,-121,26,17,13],["transformer",-70,-126,10,7,8],
-      ["transformer",-104,-122,10,8,9],["silo",-112,-89,10,16,10],["hangar",-70,-76,22,12,16],
+      ["control-station",-39,-153,18,8,12,0,"weathered"],
+      ["service-deck",-10,-163,33,7,5,0,"standard"],
+      ["power-unit",-37,-138,10,4,6,0,"weathered"],
+      ["flood-barrier",10,-155,2.4,2.6,12,1,"standard"],
+      ["wreck",28,-153,10,3,5],
+      ["pump-skid",23,-121,13,5,9,2,"damaged"],
+      ["floodgate",-42,-36,28,12,9,0,"weathered"],
+      ["pump-skid",-42,-65,11,4.5,8,1,"standard"],
+      ["pipe-rack",-42,-51,4.5,6,20,1,"weathered"],
+      ["flood-barrier",-57,-42,2.4,2.6,13,1,"weathered"],
+      ["flood-barrier",-27,-42,2.4,2.6,13,1,"standard"],
+      ["transformer",-70,-126,10,7,8],["transformer",-104,-122,10,8,9],["silo",-112,-89,10,16,10],["hangar",-70,-76,22,12,16],
       ["container",-152,-57,11,5,7],["crane",-96,-52,7,23,8],["dam",85,-69,19,15,13],
       ["transformer",143,-44,11,8,9],["pylon",140,-115,6,21,7],["container",111,-117,12,5,7],
       ["transformer",44,7,6,6,6],["pylon",64,23,5,14,5],["container",-48,-15,9,4,5],
@@ -420,25 +450,168 @@ class GroundGrid {
   }
 }
 
-function grassCoverAt(mission,index,x,z,up,coast) {
-  const climate = [.76,.91,.29,.82][index] ?? .73;
-  const basin = Math.sin(x*.020+z*.023+index*2.3)*Math.cos(z*.017-x*.005);
-  const banks = mission.hazard && !mission.lava ? .21*(1-smoothMotion(Math.max(0,coast)/64)) : 0;
-  const heat = mission.lava ? .21*(1-smoothMotion(Math.max(0,coast)/36)) : 0;
-  const slope = (1-up)*2.35;
-  const recovery = index===2 ? .31*Math.max(0,Math.sin(x*.022-z*.028+1.1)) : 0;
-  return clamp(climate+basin*.36+banks+recovery-heat-slope,0,1);
+const vegetationBiomes = {
+  meadow:{label:"Meadow",habitat:"meadow",cover:.78,patch:.29,bank:.12,grassLine:43,
+    trees:.57,groves:.46,treeLine:28,slope:.86,pine:.17,birch:.25,snag:.035,size:[5.5,11.4]},
+  heath:{label:"Heath",habitat:"heath",cover:.59,patch:.28,bank:.06,grassLine:58,
+    trees:.69,groves:.57,treeLine:43,slope:.79,pine:.70,birch:.10,snag:.05,size:[5.5,10.6]},
+  marsh:{label:"Marsh",habitat:"marsh",cover:.86,patch:.26,bank:.16,grassLine:28,
+    trees:.52,groves:.55,treeLine:17,slope:.90,pine:.08,birch:.46,snag:.04,size:[5.1,10.8]},
+  dry:{label:"Dryland",habitat:"dry",cover:.49,patch:.31,bank:.15,grassLine:43,
+    trees:.44,groves:.47,treeLine:32,slope:.83,pine:.57,birch:.12,snag:.06,size:[5.2,10.9]},
+  ash:{label:"Ashland",habitat:"ash",cover:.32,patch:.33,bank:.06,grassLine:48,
+    trees:.21,groves:.37,treeLine:39,slope:.83,pine:.10,birch:.01,snag:.82,size:[4.4,8.5]}
+};
+const vegetationBiome = mission => typeof mission.biome==="string" && Object.hasOwn(vegetationBiomes,mission.biome)
+  ? vegetationBiomes[mission.biome] : null;
+
+const terrainPaintProfiles = {
+  grass:{label:"Grass",color:[.27,.33,.16],soil:[.96,.29,.04],trees:.62},
+  soil:{label:"Bare soil",color:[.34,.265,.19],soil:[.04,.23,.09],trees:.12},
+  gravel:{label:"Gravel",color:[.40,.37,.31],soil:[.01,.12,.19],trees:0},
+  mud:{label:"Mud",color:[.256,.223,.181],soil:[.09,.94,.06],trees:.10},
+  ash:{label:"Ash",color:[.29,.28,.27],soil:[.02,.16,.96],trees:0}
+};
+const terrainPaintKey = (ix,iz) => (ix << 16) | (iz & 65535);
+const noTerrainPaint = [];
+
+function compileTerrainPaint(regions) {
+  if (!regions?.length) return null;
+  const tiles = new Map();
+  for (const {model,x,z,width,depth,strength,blend} of regions) {
+    const halfX = width*.5, halfZ = depth*.5;
+    const paint = {profile:terrainPaintProfiles[model],x,z,strength,blend,scaleX:1/halfX,scaleZ:1/halfZ};
+    for (let iz=Math.floor((z-halfZ)/CHUNK);iz<=Math.floor((z+halfZ)/CHUNK);iz++) {
+      for (let ix=Math.floor((x-halfX)/CHUNK);ix<=Math.floor((x+halfX)/CHUNK);ix++) {
+        const key = terrainPaintKey(ix,iz);
+        const entries = tiles.get(key);
+        if (entries) entries.push(paint);
+        else tiles.set(key,[paint]);
+      }
+    }
+  }
+  return tiles;
 }
 
-function groundAppearance(mission,index,surface,normals) {
+function terrainPaintAt(tiles,x,z) {
+  return tiles.get(terrainPaintKey(Math.floor(x/CHUNK),Math.floor(z/CHUNK))) ?? noTerrainPaint;
+}
+
+function terrainPaintWeight({x,z,scaleX,scaleZ,strength,blend},px,pz) {
+  const distance = Math.max(Math.abs(px-x)*scaleX,Math.abs(pz-z)*scaleZ);
+  return distance < 1 ? strength*smoothMotion((1-distance)/blend) : 0;
+}
+
+function paintedCover(tiles,x,z,cover,trees) {
+  for (const paint of terrainPaintAt(tiles,x,z)) {
+    const weight = terrainPaintWeight(paint,x,z);
+    if (weight) cover = lerp(cover,trees ? paint.profile.trees : paint.profile.soil[0],weight);
+  }
+  return cover;
+}
+
+function paintGround(tiles,x,z,color,soil) {
+  if (tiles) {
+    for (const paint of terrainPaintAt(tiles,x,z)) {
+      const weight = terrainPaintWeight(paint,x,z);
+      if (!weight) continue;
+      for (let channel=0;channel<3;channel++) {
+        color[channel] = lerp(color[channel],paint.profile.color[channel],weight);
+        soil[channel] = lerp(soil[channel],paint.profile.soil[channel],weight);
+      }
+    }
+  }
+  return {color,soil};
+}
+
+const terrainDecalStyles = {
+  warning:{label:"Hazard stripes",color:[.73,.56,.25]},
+  lane:{label:"Lane dashes",color:[.64,.63,.53]},
+  crack:{label:"Surface crack",color:[.17,.155,.14]},
+  oil:{label:"Oil stain",color:[.14,.122,.103]},
+  runoff:{label:"Silt and runoff",color:[.27,.239,.181]}
+};
+
+function drawGroundDecal(mesh,{model,x,z,width,depth},surface,mission) {
+  const r = missionRadius(mission);
+  const {color} = terrainDecalStyles[model];
+  const put = (a,b,c,shade,lift = .051) => {
+    if ([a,b,c].some(([px,pz]) => Math.max(Math.abs(px),Math.abs(pz))>=r || hazardAt(mission,px,pz))) return;
+    const point = ([px,pz]) => [px,surface.heightAt(px,pz)+lift,pz];
+    const p = point(a), q = point(b), s = point(c);
+    const normal = normalized(cross(sub(q,p),sub(s,p)));
+    if (normal[1]>=.49) mesh.triangle(p,q,s,shade,MATERIAL.paint,[normal,normal,normal]);
+    else if (normal[1]<=-.49) {
+      const up = [-normal[0],-normal[1],-normal[2]];
+      mesh.triangle(p,s,q,shade,MATERIAL.paint,[up,up,up]);
+    }
+  };
+  const position = (u,v) => [x+u*width,z+v*depth];
+  const stroke = (a,b,half) => {
+    const dx = b[0]-a[0], dz = b[1]-a[1], length = Math.hypot(dx,dz);
+    const du = -dz/length*half, dv = dx/length*half;
+    const count = Math.ceil(Math.hypot(dx*width,dz*depth)/1.5);
+    const at = (i,side) => position(a[0]+dx*i/count+du*side,a[1]+dz*i/count+dv*side);
+    for (let i=0;i<count;i++) {
+      const p = at(i,-1), q = at(i,1), s = at(i+1,1), t = at(i+1,-1);
+      put(p,q,s,color);
+      put(p,s,t,color);
+    }
+  };
+  if (model === "warning") {
+    for (const u of [-.32,-.11,.10,.31]) stroke([u-.09,-.38],[u+.09,.38],.045);
+  } else if (model === "lane") {
+    for (const u of [-.32,0,.32]) stroke([u-.11,0],[u+.11,0],.085);
+  } else if (model === "crack") {
+    const path = [[-.48,-.17],[-.26,.04],[-.10,-.04],[.15,.21],[.30,.12],[.47,.37]];
+    for (let i=1;i<path.length;i++) stroke(path[i-1],path[i],.023);
+    stroke(path[2],[.02,-.31],.015);
+  } else {
+    const random = randomFrom(mapGenerationSeed(mission,Math.imul(Math.round(x*8),8191)^Math.round(z*8)));
+    const stain = Array.from({length:14},(_,i) => {
+      const angle = i*TAU/14, radius = .32+random()*.16;
+      return [Math.cos(angle)*radius,Math.sin(angle)*radius];
+    });
+    for (let i=0;i<stain.length;i++) {
+      const [au,av] = stain[i], [bu,bv] = stain[(i+1)%stain.length];
+      const middleA = position(au*.62,av*.62), middleB = position(bu*.62,bv*.62);
+      const edgeA = position(au,av), edgeB = position(bu,bv);
+      put([x,z],middleA,middleB,color);
+      const fade = colorScale(color,1.22);
+      put(middleA,edgeA,edgeB,fade);
+      put(middleA,edgeB,middleB,fade);
+    }
+  }
+}
+
+function grassCoverAt(mission,index,x,z,up,coast,biome = vegetationBiome(mission),height = 0) {
+  const basin = Math.sin(x*.020+z*.023+index*2.3)*Math.cos(z*.017-x*.005);
+  const bank = mission.hazard && !mission.lava ? 1-smoothMotion(Math.max(0,coast)/64) : 0;
+  const heat = mission.lava ? .21*(1-smoothMotion(Math.max(0,coast)/36)) : 0;
+  const slope = (1-up)*2.35;
+  if (biome) {
+    const patches = Math.sin(x*.081-z*.059)*Math.cos(z*.072+x*.027);
+    const altitude = smoothMotion((height-biome.grassLine+12)/12);
+    return clamp((biome.cover+(basin*.72+patches*.28)*biome.patch+bank*biome.bank-heat-slope)*(1-altitude),0,1);
+  }
+  const climate = [.76,.91,.29,.82][index] ?? .73;
+  const recovery = index===2 ? .31*Math.max(0,Math.sin(x*.022-z*.028+1.1)) : 0;
+  return clamp(climate+basin*.36+bank*.21+recovery-heat-slope,0,1);
+}
+
+function groundAppearance(mission,index,surface,normals,paint) {
   const profile = terrainProfiles[index] ?? terrainProfiles[0];
   const fields = terrainFields(index), {ground,rock,hazard} = mission;
+  const biome = vegetationBiome(mission);
+  const coverAt = (x,z,i,j,coast) => grassCoverAt(mission,index,x,z,normals[j][i][1],coast,biome,
+    biome ? surface.vertex(i,j) : 0);
   const earth = surface.z.map((z,j) => surface.x.map((x,i) => {
     if (mission.city) {
       const slope = clamp((1-normals[j][i][1])*6.5,0,1);
-      const meadow = lerp(.28,.96,smoothMotion(.5+Math.sin(x*.027+z*.016)*Math.cos(z*.024-x*.012)*.49));
+      const meadow = biome ? coverAt(x,z,i,j,Infinity) :
+        lerp(.28,.96,smoothMotion(.5+Math.sin(x*.027+z*.016)*Math.cos(z*.024-x*.012)*.49));
       const tint = ground.map((value,k) => lerp(lerp(value*.79,[.315,.376,.247][k],meadow),rock[k]*.94,slope));
-      return {color:tint,soil:[meadow*(1-slope),.36+(1-meadow)*.30,.16+slope*.37]};
+      return paintGround(paint,x,z,tint,[meadow*(1-slope),.36+(1-meadow)*.30,.16+slope*.37]);
     }
     const soil = [...profile.soil];
     for (const field of fields) {
@@ -455,10 +628,10 @@ function groundAppearance(mission,index,surface,normals) {
     soil[2] = clamp(soil[2]+(mission.lava ? coast*.29 : 0),0,1);
     const color = ground.map((value,k) => lerp(value,rock[k]*(index===2 ? .86 : 1.03),erosion)*
       (.94+lowland*.09+soil[0]*.115-soil[1]*.11));
-    const cover = grassCoverAt(mission,index,x,z,normals[j][i][1],distance);
+    const cover = coverAt(x,z,i,j,distance);
     const moss = [.214,.269,.134];
     const tint = color.map((value,k) => lerp(value,moss[k],cover*.24));
-    return {color:tint,soil:[cover,soil[1],soil[2]]};
+    return paintGround(paint,x,z,tint,[cover,soil[1],soil[2]]);
   }));
   return (mesh,cell,corners) => {
     const start = mesh.length;
@@ -610,10 +783,12 @@ const GRASS_RETAINED_TILE_LIMIT = 128;
 const GRASS_SLOPE_SAMPLE_SPAN = 1.4;
 
 class GrassCoverField {
-  constructor(mission,index,surface,solids,near = false) {
+  constructor(mission,index,surface,solids,near = false,paint = null) {
     this.mission = mission;
     this.index = index;
     this.surface = surface;
+    this.biome = vegetationBiome(mission);
+    this.paint = paint;
     if (mission.cityGeography?.mayHaveWater && surface instanceof GroundGrid) {
       // The same normal sampler uses the raw height function on known dry tiles.
       this.drySurface = {heightAt:surface.rawHeightAt.bind(surface),normalAt:surface.normalAt};
@@ -765,7 +940,7 @@ class GrassCoverField {
   }
 
   fillTileRows(work,rows) {
-    const {mission,index,near} = this;
+    const {mission,index,near,biome,paint} = this;
     const {ix,iz,span,random,mesh,dryCity,checkRoads,paths,solids} = work;
     const minX = ix*span, minZ = iz*span;
     const surface = dryCity ? this.drySurface : this.surface;
@@ -780,15 +955,18 @@ class GrassCoverField {
           paths.some(([a,b,w,d]) => Math.abs(x-a)<w*.5+.60 && Math.abs(z-b)<d*.5+.60)) continue;
         const shore = mission.hazard ? (dryCity ? 0 : liquidDistanceAt(mission,x,z)) : Infinity;
         if (shore<(mission.lava ? 3 : .48)) continue;
-        const cover = grassCoverAt(mission,index,x,z,surface.normalAt(x,z,GRASS_SLOPE_SAMPLE_SPAN)[1],shore);
+        const naturalCover = grassCoverAt(mission,index,x,z,surface.normalAt(x,z,GRASS_SLOPE_SAMPLE_SPAN)[1],shore,
+          biome,biome ? surface.heightAt(x,z) : 0);
+        const cover = paint ? paintedCover(paint,x,z,naturalCover,false) : naturalCover;
         const cluster = .94+.16*Math.sin(x*.89+z*.36)*Math.sin(z*.72-x*.48);
-        const density = city ? lerp(.42,.93,smoothMotion(cover)) :
+        const density = biome || cover !== naturalCover ? smoothMotion((cover-.12)/.68) : city ? lerp(.42,.93,smoothMotion(cover)) :
           mission.lava ? smoothMotion((cover-.24)/.65) : smoothMotion((cover-.16)/.54);
         if (random()>density*cluster ||
           solids?.some(({min,max}) => x>min[0]-.48 && x<max[0]+.48 && z>min[2]-.48 && z<max[2]+.48)) continue;
-        const habitat = city ? "meadow" : index===2 ? "ash" : shore<37 || index===1 ? "marsh" : cover>.75 ? "meadow" : "dry";
+        const habitat = biome?.habitat ?? (city ? "meadow" : index===2 ? "ash" :
+          shore<37 || index===1 ? "marsh" : cover>.75 ? "meadow" : "dry");
         const patch = meadowGrowth(x,z);
-        const height = lerp(city ? .29 : .24,city ? .61 : habitat==="marsh" ? .67 : habitat==="ash" ? .43 : .55,patch);
+        const height = lerp(city ? .29 : .24,habitat==="marsh" ? .67 : habitat==="ash" ? .43 : city ? .61 : .55,patch);
         const young = floraPalettes[habitat].grass;
         const mature = [.47,.395,.171];
         const mix = smoothMotion((patch-.54)/.43)*.53;
@@ -1020,7 +1198,11 @@ function drawUnderstory(mesh,plant,random) {
   grassFlex(mesh,first,y-.02,size);
 }
 
-function leafSpray(mesh,a,b,c,d,tint,normal,conifer) {
+// The leaf atlas uses red and alpha; turf keeps independent green and blue channels.
+const leafAtlasRegions = {tree:[0,0,.5,.5],birch:[0,.5,.5,.5],pine:[.5,0,.5,1]};
+const LEAF_ATLAS_INSET = 1/128;
+
+function leafSpray(mesh,a,b,c,d,tint,normal,species,mirror = false) {
   const start = mesh.length;
   const second = start+VERTEX_SIZE, third = second+VERTEX_SIZE;
   const fourth = third+VERTEX_SIZE, fifth = fourth+VERTEX_SIZE, sixth = fifth+VERTEX_SIZE;
@@ -1031,15 +1213,17 @@ function leafSpray(mesh,a,b,c,d,tint,normal,conifer) {
   mesh.vertex(second,b,tint,nx,ny,nz,MATERIAL.leaves);
   mesh.vertex(third,c,tint,nx,ny,nz,MATERIAL.leaves);
   mesh.vertex(sixth,d,tint,nx,ny,nz,MATERIAL.leaves);
-  const left = conifer ? .503 : .003, right = left+.494;
+  const [u,v,w,h] = leafAtlasRegions[species], inset = LEAF_ATLAS_INSET;
+  const left = u+(mirror ? w-inset : inset), right = u+(mirror ? inset : w-inset);
+  const foot = v+inset, tip = v+h-inset;
   data[start+10] = left;
-  data[start+11] = 0;
+  data[start+11] = foot;
   data[second+10] = right;
-  data[second+11] = 0;
+  data[second+11] = foot;
   data[third+10] = right;
-  data[third+11] = 1;
+  data[third+11] = tip;
   data[sixth+10] = left;
-  data[sixth+11] = 1;
+  data[sixth+11] = tip;
   // Triangle order is A, B, C, A, C, D.
   data.copyWithin(fourth,start,second);
   data.copyWithin(fifth,third,fourth);
@@ -1047,7 +1231,7 @@ function leafSpray(mesh,a,b,c,d,tint,normal,conifer) {
 
 function leafCrown(mesh,center,radius,height,tint,seed,lod,pointed = false) {
   if (lod===0) {
-    sprayCrown(mesh,center,radius,height,tint,seed,lod,pointed);
+    shrubSprays(mesh,center,radius,height,tint,seed);
     return;
   }
   const random = randomFrom(seed);
@@ -1073,33 +1257,70 @@ function leafCrown(mesh,center,radius,height,tint,seed,lod,pointed = false) {
   }
 }
 
-const leafSprayCounts = [[6,6,4],[9,9,7]];
-const leafSprayIndices = [
-  [[[0,2,3,4],[0,2,3,4],[0,2]],[[0,2,4],[],[0,2]]],
-  [[[0,3,5,6],[0,3,5,6],[0,3]],[[0,3,6],[],[0,3]]]
-];
-
-function sprayCrown(mesh,[x,y,z],radius,height,tint,seed,lod,pointed) {
-  const phase = randomFrom(seed)()*TAU, species = Number(pointed);
-  const branchWidth = [1,1.15,1.34][lod];
-  for (const [ring,count] of leafSprayCounts[species].entries()) {
+function shrubSprays(mesh,[x,y,z],radius,height,tint,seed) {
+  const phase = randomFrom(seed)()*TAU;
+  for (let ring=0;ring<3;ring++) {
+    const count = ring===2 ? 4 : 6;
     for (let i=0;i<count;i++) {
-      // Lower detail keeps branches in the same position as the full crown.
-      if (lod>0 && !leafSprayIndices[species][lod-1][ring].includes(i)) continue;
       const random = randomFrom(seed^Math.imul(i+1+ring*11,0x9e3779b1));
       const angle = phase+(i+.42*ring)*TAU/count+(random()-.5)*.40;
       const dx = Math.cos(angle), dz = Math.sin(angle);
       const reach = (ring===2 ? .55 : .99)*lerp(.87,1.20,random());
       const level = -.34+ring*.31+(random()-.5)*.18;
-      const lift = pointed ? [-.39,-.17,.35][ring]+random()*.37 : .08+random()*.55+ring*.066;
-      const width = lerp(.39,.63,random())*(ring===2 ? .75 : 1)*branchWidth;
+      const lift = .08+random()*.55+ring*.066;
+      const width = lerp(.39,.63,random())*(ring===2 ? .75 : 1);
       const roll = (random()-.5)*.54;
       const point = (r,w,h) => [x+radius*(dx*r-dz*w),y+height*(h+w*roll),z+radius*(dz*r+dx*w)];
       const normal = normalized([dx,.43+ring*.16,dz]);
       leafSpray(mesh,point(.12,-width,level),point(.12,width,level),
         point(reach,width,level+lift),point(reach,-width,level+lift),
-        colorScale(tint,lerp(.79,1.31,random())*(.84+ring*.09)),normal,pointed);
+        colorScale(tint,lerp(.79,1.31,random())*(.84+ring*.09)),normal,"tree");
     }
+  }
+}
+
+function crownLobe(mesh,[x,y,z],radius,height,tint,bearing,species,cards,random) {
+  for (let i=0;i<cards;i++) {
+    const angle = bearing+i*2.18+(random()-.5)*.49;
+    const dx = Math.cos(angle), dz = Math.sin(angle), width = radius*lerp(.81,1.04,random());
+    const tilt = radius*(i===1 ? 1.24 : i===2 ? .77 : .49)*lerp(.87,1.12,random());
+    const rise = height*(i===1 ? .70 : 1)*lerp(.84,1.11,random());
+    const leanX = -dz*tilt*.5, leanZ = dx*tilt*.5;
+    const roll = width*(random()-.5)*.40, upper = width*lerp(.74,.97,random());
+    const scale = 1/Math.hypot(rise,tilt);
+    leafSpray(mesh,
+      [x-dx*width-leanX,y-rise*.55-roll,z-dz*width-leanZ],
+      [x+dx*width-leanX,y-rise*.55+roll,z+dz*width-leanZ],
+      [x+dx*upper+leanX,y+rise*.45+roll*.71,z+dz*upper+leanZ],
+      [x-dx*upper+leanX,y+rise*.45-roll*.83,z-dz*upper+leanZ],
+      colorScale(tint,lerp(.83,1.13,random())),[dz*rise*scale,tilt*scale,-dx*rise*scale],species,random()<.5);
+  }
+}
+
+function foldedTreeLeaf(mesh,origin,angle,length,birch,tint,random) {
+  const [x,y,z] = origin, dx = Math.cos(angle)*length, dz = Math.sin(angle)*length;
+  const side = lerp(.29,.42,random()), rise = length*lerp(-.34,.38,random());
+  const middle = birch ? .34 : .48;
+  const ax = x+dx*middle, az = z+dz*middle, ay = y+rise*middle;
+  const left = [ax-dz*side,ay-length*.09,az+dx*side];
+  const right = [ax+dz*side,ay-length*.14,az-dx*side];
+  const rib = [ax,ay+length*.12,az], tip = [x+dx,y+rise,z+dz];
+  const shade = colorScale(tint,.86);
+  mesh.triangle(origin,left,rib,tint,MATERIAL.foliage);
+  mesh.triangle(left,tip,rib,tint,MATERIAL.foliage);
+  mesh.triangle(origin,rib,right,shade,MATERIAL.foliage);
+  mesh.triangle(rib,tip,right,shade,MATERIAL.foliage);
+}
+
+function forestImpostor(mesh,[x,y,z],width,height,tint,angle,species) {
+  // Tilt the crossed cards so overhead views keep a canopy instead of seeing edges.
+  for (let i=0;i<3;i++) {
+    const a = angle+i*Math.PI/3, cos = Math.cos(a), sin = Math.sin(a);
+    const dx = cos*width, dz = sin*width, shift = width*(i===1 ? -.45 : .45);
+    const u = x-sin*shift, v = z+cos*shift;
+    leafSpray(mesh,[x-dx,y,z-dz],[x+dx,y,z+dz],
+      [u+dx*.84,y+height,v+dz*.84],[u-dx*.84,y+height,v-dz*.84],
+      tint,[-sin*.82,.57,cos*.82],species,i===1);
   }
 }
 
@@ -1107,104 +1328,163 @@ function drawForestTree(mesh,{x,y,z,kind,size,seed,habitat},lod,textured = true)
   const random = randomFrom(seed);
   const pine = kind==="pine", birch = kind==="birch", snag = kind==="snag";
   const {wood,leaf} = floraPalettes[habitat];
-  const timber = birch ? [.51,.48,.43] : wood;
-  const leaves = pine ? [.18,.29,.145] : birch ? [.27,.41,.19] : leaf;
-  const tint = colorScale(leaves,lerp(.80,1.14,random()));
-  const angle = random()*TAU;
-  const at = (height,reach = 0) => [x+Math.cos(angle)*size*reach,y+size*height,z+Math.sin(angle)*size*reach];
-  mesh.cylinder(at(-.02),at(snag ? .96 : .83,.035),size*(birch ? .024 : .033),size*.008,
-    timber,MATERIAL.bark,[6,4,3][lod],false);
+  const vigor = random(), bearing = random()*TAU, bend = random()*TAU;
+  const height = size*lerp(.91,1.05,random());
+  const lean = size*(pine ? lerp(.024,.081,random()) : lerp(.043,.124,random()));
+  const trunk = size*(birch ? lerp(.021,.029,vigor) : pine ? lerp(.026,.039,vigor) : lerp(.034,.051,vigor));
+  const spread = size*(birch ? lerp(.205,.27,vigor) : pine ? lerp(.23,.36,vigor) : lerp(.30,.39,vigor));
+  const baseCrown = pine ? lerp(.43,.29,vigor) : birch ? lerp(.53,.44,vigor) : lerp(.46,.34,vigor);
+  const timber = colorScale(birch ? [.66,.63,.57] : wood,lerp(.85,1.11,random()));
+  const leanX = Math.cos(bend)*lean, leanZ = Math.sin(bend)*lean;
+  const at = (h,reach = 0,angle = bearing) => {
+    const shift = h*(.30+.70*h);
+    const u = x+leanX*shift, v = z+leanZ*shift;
+    return reach ? [u+Math.cos(angle)*reach,y+height*h,v+Math.sin(angle)*reach] : [u,y+height*h,v];
+  };
+  const stem = (a,b,r,s,color = timber,sides = 3) => mesh.cylinder(a,b,r,s,color,MATERIAL.bark,sides,false);
+  const foot = at(-.014), top = at(snag ? .85+vigor*.12 : .97);
+  if (lod===2) stem(foot,top,trunk,size*.005);
+  else {
+    const fork = at(pine ? .56 : .48);
+    const sides = lod===0 ? 5 : 4;
+    if (lod===0) {
+      const flare = at(.12);
+      stem(foot,flare,trunk*1.27,trunk,colorScale(timber,.75),sides);
+      stem(flare,fork,trunk,trunk*.62,timber,sides);
+    } else stem(foot,fork,trunk*1.18,trunk*.62,timber,sides);
+    stem(fork,top,trunk*.62,size*.005,timber,sides);
+  }
+
   if (snag) {
-    mesh.cylinder(at(.47),at(.72,.20),size*.017,size*.005,timber,MATERIAL.bark,3,false);
-    mesh.cylinder(at(.62),at(.79,-.14),size*.014,size*.004,timber,MATERIAL.bark,3,false);
+    for (let i=0;i<(lod===0 ? 5 : lod===1 ? 4 : 2);i++) {
+      const h = .36+i*.104, a = bearing+i*2.399;
+      const reach = size*(.22-i*.023)*lerp(.72,1.12,random());
+      const joint = at(h), end = at(h+lerp(.11,.25,random()),reach,a);
+      const radius = trunk*(.48-i*.053);
+      if (lod===0 && i%2===0) {
+        const elbow = at(h+.063,reach*.57,a-.23);
+        stem(joint,elbow,radius,radius*.61);
+        stem(elbow,end,radius*.61,size*.003);
+        stem(elbow,at(h+.24,reach*.84,a+.31),radius*.39,size*.002);
+      } else stem(joint,end,radius,size*.003);
+    }
     return;
   }
-  if (textured) {
-    sprayCrown(mesh,at(.59,-.095),size*(pine ? .32 : .28),size*.36,tint,seed,lod,pine);
-    sprayCrown(mesh,at(.75,.11),size*.27,size*.33,colorScale(tint,1.08),seed+513,lod,pine);
-    sprayCrown(mesh,at(.90,.02),size*.20,size*.28,colorScale(tint,1.16),seed+1027,lod,pine);
-  } else {
-    leafCrown(mesh,at(.72,.02),size*(pine ? .35 : .41),size*.54,tint,seed,lod,pine);
+
+  const shade = lerp(.77,1.15,random());
+  const palette = pine ? [.128,.234,.144] : birch ? [.24,.375,.145] : leaf;
+  const tone = random();
+  const tint = [palette[0]*shade*lerp(.87,1.25,tone),palette[1]*shade,palette[2]*shade*lerp(1.13,.77,tone)];
+  if (!textured) {
+    leafCrown(mesh,at(lerp(baseCrown,.94,.55)),spread*1.13,height*(1-baseCrown)*.88,tint,seed,2,pine);
+    return;
   }
+  if (lod===2) {
+    const lower = pine ? baseCrown-.05 : lerp(baseCrown,.57,.53);
+    const band = 1.06-lower;
+    forestImpostor(mesh,at(lower,spread*.12,bearing),spread*(pine ? 1.11 : 1.25),
+      height*band*.82,tint,bearing,kind);
+    forestImpostor(mesh,at(lower+band*.33,spread*.16,bearing+1.42),spread*(pine ? .71 : .96),
+      height*band*.68,colorScale(tint,1.13),bearing+.52,kind);
+    return;
+  }
+
+  if (pine) {
+    // Pines branch in irregular whorls: long, low leaders below shorter upper shoots.
+    const tiers = vigor>.38 ? 5 : 4;
+    for (let tier=0;tier<tiers;tier++) {
+      const f = tier/tiers, level = lerp(baseCrown,.90,f);
+      const branches = tier+1===tiers ? 3 : 4;
+      const phase = bearing+tier*1.03;
+      for (let i=0;i<branches;i++) {
+        if (lod===1 && i%2) continue;
+        const twig = randomFrom(seed^Math.imul(i+1+tier*5,0x9e3779b1));
+        const angle = phase+(i+lerp(-.16,.16,twig()))*TAU/branches;
+        const reach = spread*lerp(1.09,.29,f)*lerp(.77,1.06,twig());
+        const tips = level+lerp(-.055,.031,f)+(twig()-.5)*.033;
+        if (lod===0 ? (i+tier)%2===0 : i===0 && tier%2===0) {
+          stem(at(level),at(tips,reach,angle),trunk*lerp(.34,.18,f),size*.003);
+        }
+        crownLobe(mesh,at(tips+.072,reach*.77,angle),spread*lerp(.50,.29,f),height*lerp(.187,.125,f),
+          colorScale(tint,lerp(.75,1.10,f)*lerp(.86,1.14,twig())),angle,kind,2,twig);
+      }
+    }
+    crownLobe(mesh,at(.966),spread*.25,height*.20,colorScale(tint,1.11),bearing+.71,kind,2,random);
+    return;
+  }
+
+  // Deciduous boughs rise and fork into a rounded, asymmetric crown.
+  const count = birch ? 8 : 9, cards = lod===0 ? 3 : 2;
+  const crownLimit = size*FOREST_CROWN_RADIUS;
+  const lobes = (center,radius,depth,color,angle,layers,random) => {
+    // Keep the tilted corners within the original tile radius so LOD distances do not move.
+    const clearance = crownLimit-Math.max(Math.abs(center[0]-x),Math.abs(center[2]-z));
+    crownLobe(mesh,center,Math.min(radius,clearance*.79),depth,color,angle,kind,layers,random);
+  };
+  for (let i=0;i<count;i++) {
+    if (lod===1 && i%2) continue;
+    const twig = randomFrom(seed^Math.imul(i+3,0x9e3779b1));
+    const f = (i+lerp(.12,.79,twig()))/count;
+    const angle = bearing+i*2.399+(twig()-.5)*.59;
+    const level = lerp(baseCrown-.10,.76,f);
+    const tip = lerp(birch ? .63 : .58,1.01,f)+(twig()-.5)*.062;
+    const profile = .67+.33*Math.sin((f*.83+.12)*Math.PI);
+    const reach = spread*profile*lerp(.77,1.04,twig())*(.90+.10*Math.cos(angle-bend));
+    const end = at(tip,reach,angle);
+    const color = colorScale(tint,lerp(.83,1.13,f)*lerp(.89,1.14,twig()));
+    if (lod===0 || i%4===0) {
+      const joint = at(level);
+      const elbow = at(lerp(level,tip,.45),reach*.47,angle+.18);
+      const radius = trunk*lerp(.51,.21,f);
+      stem(joint,elbow,radius,radius*.61);
+      stem(elbow,end,radius*.61,size*.003);
+      if (lod===0 && i%3===0) {
+        const sweep = angle-.55, fork = at(lerp(level,tip,.84),reach*.96,sweep);
+        stem(elbow,fork,radius*.45,size*.002);
+        lobes(fork,spread*.44,height*.175,colorScale(color,.92),sweep,2,twig);
+        for (const side of [-1,1]) {
+          foldedTreeLeaf(mesh,at(tip-.035,reach*(side>0 ? .98 : .82),angle+side*.11),
+            angle+side*.81,size*lerp(.009,.021,twig()),birch,color,twig);
+        }
+      }
+    }
+    lobes(end,spread*lerp(.54,.43,f),height*lerp(.26,.177,f),color,angle,cards,twig);
+  }
+  lobes(at(.91,spread*.12,bearing+.31),spread*.51,height*.25,colorScale(tint,1.09),bearing,cards,random);
 }
 
 function drawFlora(mesh,plant,lod = 0) {
   const {kind,habitat,x,y,z,size,seed} = plant;
-  const random = randomFrom(seed), {leaf,wood} = floraPalettes[habitat];
+  const understory = isUnderstory(kind);
+  if (!understory && kind!=="shrub") {
+    drawForestTree(mesh,plant,lod);
+    return;
+  }
+  const random = randomFrom(seed);
   if (kind === "grass") {
     grassTuft(mesh,plant,random);
     return;
   }
-  if (kind === "fern" || kind === "flowers") {
+  if (understory) {
     drawUnderstory(mesh,plant,random);
     return;
   }
-  const birch = kind === "birch";
-  const timber = birch ? [.51,.48,.43] : wood;
-  const phase = random()*TAU;
-  const lean = size*(.05+random()*.095);
-  const base = [x,y-.14,z];
+  const {leaf,wood} = floraPalettes[habitat], phase = random()*TAU;
+  random(); // Keep the existing seeded shrub shapes.
   const at = (u,r,a = phase) => [x+Math.cos(a)*r,y+size*u,z+Math.sin(a)*r];
-  const stem = (a,b,r,s,color = timber) => mesh.cylinder(a,b,r,s,color,MATERIAL.bark,[7,5,4][lod]);
-  const foliage = birch ? [.27,.41,.19] : leaf;
-  const drawCrown = kind==="shrub" ? leafCrown : sprayCrown;
-  const crown = (p,r,h,i,pointed = false) => drawCrown(mesh,p,size*r,size*h,
-    colorScale(foliage,lerp(.79,1.17,(i%4)/3)),seed+517*(i+1),lod,pointed);
-
-  if (kind === "shrub") {
-    if (lod===2) {
-      crown(at(.43,size*.10),.67,.52,0);
-      return;
-    }
-    const count = lod===0 ? 5 : 3;
-    for (let i=0;i<count;i++) {
-      const a = phase+i*TAU/5, height = .36+random()*.22;
-      const end = at(height,i===0 ? 0 : size*(.31+random()*.27),a);
-      stem(base,end,size*.035,size*.014);
-      crown(end,.46,.53,i);
-    }
+  const crown = (p,r,h,i) => leafCrown(mesh,p,size*r,size*h,
+    colorScale(leaf,lerp(.79,1.17,(i%4)/3)),seed+517*(i+1),lod);
+  if (lod===2) {
+    crown(at(.43,size*.10),.67,.52,0);
     return;
   }
-  const fork = at(.44,lean*.43), top = at(kind==="snag" ? .90 : .94,lean);
-  const knee = at(.70,lean*.86,phase+.45);
-  stem(base,fork,size*(birch ? .026 : .044),size*(birch ? .020 : .029),colorScale(timber,.80));
-  if (lod<2) {
-    stem(fork,knee,size*(birch ? .020 : .029),size*(birch ? .013 : .019));
-    stem(knee,top,size*(birch ? .013 : .019),size*.007);
-  } else {
-    stem(fork,top,size*(birch ? .020 : .029),size*.007);
+  const count = lod===0 ? 5 : 3, base = [x,y-.14,z];
+  for (let i=0;i<count;i++) {
+    const a = phase+i*TAU/5, height = .36+random()*.22;
+    const end = at(height,i===0 ? 0 : size*(.31+random()*.27),a);
+    mesh.cylinder(base,end,size*.035,size*.014,wood,MATERIAL.bark,[7,5][lod]);
+    crown(end,.46,.53,i);
   }
-  if (kind === "pine") {
-    for (const [i,h] of [.39,.54,.67,.79,.89].entries()) {
-      const bearing = phase+i*2.39;
-      const a = h < .44 ? base : h < .70 ? fork : knee;
-      const b = h < .44 ? fork : h < .70 ? knee : top;
-      const f = clamp((y+size*h-a[1])/(b[1]-a[1]),0,1);
-      const center = a.map((value,k) => lerp(value,b[k],f));
-      crown(center,.34-i*.06,.34,i,true);
-      if (lod===0) {
-        stem([center[0],center[1]-size*.07,center[2]],at(h-.025,size*(.21-i*.04),bearing),size*.012,size*.004);
-      }
-    }
-    return;
-  }
-  const bare = kind === "snag";
-  const branches = lod===0 ? 6 : lod===1 ? 4 : 3;
-  for (let i=0;i<branches;i++) {
-    const a = phase+i*2.399, u = (birch ? .56 : .47)+i*.060;
-    const end = at(u+random()*.10,size*((birch ? .15 : .19)+random()*.09),a);
-    const joint = at(u*.73,lean*u);
-    stem(joint,end,size*.019,size*.006);
-    if (bare) {
-      if (lod<2) stem(end,at(u+.18,size*.29,a+.19),size*.006,size*.002);
-    } else {
-      crown(end,.19+random()*.07,.28,i);
-      if (lod===0 && i%2===0) {
-        stem(end,at(u+.16,size*.28,a+.35),size*.009,size*.003);
-      }
-    }
-  }
-  if (!bare) crown(at(.88,lean),.24,.26,6);
 }
 
 const floraExhibits = [
@@ -1217,21 +1497,39 @@ const floraExhibits = [
 
 const isUnderstory = kind => kind === "grass" || kind === "fern" || kind === "flowers";
 
+function forestKind(biome,variant,grove) {
+  if (variant<biome.snag) return "snag";
+  const pine = biome.snag+biome.pine*(1.15-grove*.30);
+  return variant<pine ? "pine" : variant<pine+biome.birch ? "birch" : "tree";
+}
+
+const FOREST_TILE_SPAN = 30;
+const FOREST_CELLS = 6;
+const FOREST_TILE_MARGIN = 8;
+const FOREST_CROWN_RADIUS = .66;
+
 class ForestField {
-  constructor(mission,surface,clear,{density = .82,habitat = "meadow"} = {}) {
+  constructor(mission,surface,clear,{density,habitat = "meadow"} = {}) {
     this.surface = surface;
     this.clear = clear;
     this.radius = missionRadius(mission);
     this.seed = mapGenerationSeed(mission,0x2fb3c75);
-    this.density = density;
-    this.habitat = habitat;
+    const biome = vegetationBiome(mission);
+    this.profile = biome ?? vegetationBiomes[habitat];
+    this.legacyCity = Boolean(mission.city && !biome);
+    this.density = biome?.trees ?? density ?? (this.legacyCity ? .82 : this.profile.trees);
+    if (!this.legacyCity) {
+      const random = randomFrom(this.seed);
+      this.groveX = random()*1130;
+      this.groveZ = random()*1130;
+    }
     this.tiles = new Map();
     this.minHeight = 0;
     for (const height of surface.samples) this.minHeight = Math.min(this.minHeight,height);
   }
 
   visibleTiles(planes,center,range,stats) {
-    const span = 30, {radius,tiles} = this;
+    const span = FOREST_TILE_SPAN, margin = FOREST_TILE_MARGIN, {radius,tiles} = this;
     const firstX = Math.floor(Math.max(-radius,center[0]-range)/span);
     const lastX = Math.floor(Math.min(radius,center[0]+range)/span);
     const firstZ = Math.floor(Math.max(-radius,center[2]-range)/span);
@@ -1241,7 +1539,7 @@ class ForestField {
     const rangeSquared = range**2;
     for (let iz=firstZ;iz<=lastZ;iz++) for (let ix=firstX;ix<=lastX;ix++) {
       const x = ix*span, z = iz*span;
-      const envelope = {min:[x-6,this.minHeight-1,z-6],max:[x+span+6,this.surface.maxHeight+14,z+span+6]};
+      const envelope = {min:[x-margin,this.minHeight-1,z-margin],max:[x+span+margin,this.surface.maxHeight+15,z+span+margin]};
       if (terrainDistanceSquared(envelope,center)>rangeSquared) {
         if (stats) distanceRejected++;
         continue;
@@ -1275,27 +1573,42 @@ class ForestField {
   }
 
   makeTile(ix,iz,span) {
-    const {surface,seed,habitat,density} = this;
+    const {surface,seed,profile,density,legacyCity,paint} = this;
+    const {habitat,slope,treeLine,groves,size:[small,tall]} = profile;
     const random = randomFrom(seed^Math.imul(ix,73856093)^Math.imul(iz,19349663));
     const plants = [], min = [Infinity,Infinity,Infinity], max = [-Infinity,-Infinity,-Infinity];
-    const step = span/6;
-    for (let row=0;row<6;row++) for (let column=0;column<6;column++) {
+    const step = span/FOREST_CELLS;
+    for (let row=0;row<FOREST_CELLS;row++) for (let column=0;column<FOREST_CELLS;column++) {
+      // Limited jitter on a world-aligned lattice guarantees 3 m between stems across tile seams.
       const x = ix*span+(column+lerp(.30,.70,random()))*step;
       const z = iz*span+(row+lerp(.30,.70,random()))*step;
       const chance = random(), variant = random(), growth = random();
       const treeSeed = Math.floor(random()*0x80000000);
-      const canopy = Math.sin(x*.044+z*.019)*Math.cos(z*.039-x*.017);
-      if (chance>density+canopy*.15 || !this.clear(x,z) || surface.normalAt(x,z,2)[1]<.83) continue;
-      const pine = habitat==="dry" ? variant<.43 || canopy<-.12 && variant<.70 : canopy<-.12 && variant<.62;
-      const kind = habitat==="ash" ? "snag" : pine ? "pine" : variant<.82 ? "tree" : "birch";
-      const size = habitat==="ash" ? lerp(3.9,7.1,growth) : lerp(5.5,11.4,growth);
-      const y = surface.heightAt(x,z), crown = size*.50;
+      let grove, cover;
+      if (legacyCity) {
+        grove = Math.sin(x*.044+z*.019)*Math.cos(z*.039-x*.017);
+        cover = density+grove*.15;
+      } else {
+        const u = x+this.groveX, v = z+this.groveZ;
+        const stand = Math.sin(u*.035+v*.028)*Math.cos(v*.038-u*.015);
+        const gaps = Math.sin(u*.094-v*.049)*Math.cos(v*.096+u*.026);
+        grove = smoothMotion(.50+stand*.46+gaps*.24);
+        cover = density+groves*(grove-.43);
+      }
+      if (paint) cover = paintedCover(paint,x,z,cover,true);
+      if (chance>=cover || !this.clear(x,z) || surface.normalAt(x,z,2)[1]<(legacyCity ? .83 : slope)) continue;
+      const y = surface.heightAt(x,z);
+      if (!legacyCity && chance>=cover*(1-smoothMotion((y-treeLine+12)/12))) continue;
+      const kind = legacyCity ? grove<-.12 && variant<.62 ? "pine" : variant<.82 ? "tree" : "birch" :
+        forestKind(profile,variant,grove);
+      const size = legacyCity ? lerp(5.5,11.4,growth) : kind==="snag" ? lerp(3.9,7.1,growth) : lerp(small,tall,growth);
+      const crown = size*FOREST_CROWN_RADIUS+.10;
       plants.push({x,y,z,kind,size,seed:treeSeed,habitat});
       min[0] = Math.min(min[0],x-crown);
       min[1] = Math.min(min[1],y-.25);
       min[2] = Math.min(min[2],z-crown);
       max[0] = Math.max(max[0],x+crown);
-      max[1] = Math.max(max[1],y+size*1.19);
+      max[1] = Math.max(max[1],y+size*1.28);
       max[2] = Math.max(max[2],z+crown);
     }
     return {key:ix+":"+iz,plants,min,max};
@@ -1310,6 +1623,7 @@ class ForestField {
 
 function scatterFlora(mission,index,surface,clearOf,solids,plantAt) {
   const world = missionRadius(mission);
+  const biome = vegetationBiome(mission);
   const random = randomFrom(mapGenerationSeed(mission,84551+index*12977));
   const roads = [...mission.roads,...(mission.crossings ?? [])];
   const stems = new Map();
@@ -1339,18 +1653,24 @@ function scatterFlora(mission,index,surface,clearOf,solids,plantAt) {
     if (roads.some(([a,b,w,d]) => Math.abs(x-a)<w*.5+spacing && Math.abs(z-b)<d*.5+spacing) ||
       clearOf.some(([a,b]) => (x-a)**2+(z-b)**2<(spacing+(tree ? 5.8 : 2.7))**2) ||
       solids.some(({min,max}) => x>min[0]-spacing && x<max[0]+spacing && z>min[2]-spacing && z<max[2]+spacing)) return;
-    if (surface.normalAt(x,z,1.8)[1] < (tree ? .91 : .79)) return;
+    if (surface.normalAt(x,z,1.8)[1] < (tree ? biome?.slope ?? .91 : .79)) return;
+    const y = surface.heightAt(x,z);
+    if (biome && y>=(tree ? biome.treeLine : biome.grassLine)) return;
     if (tree && !claimTrunk(x,z,size)) return;
-    plantAt({x,y:surface.heightAt(x,z),z,kind,habitat,size,seed:Math.floor(random()*0x80000000)});
+    plantAt({x,y,z,kind,habitat,size,seed:Math.floor(random()*0x80000000)});
   };
 
   const sow = (x,z,habitat) => {
+    habitat = biome?.habitat ?? habitat;
     const wet = habitat==="marsh", burnt = habitat==="ash", dry = habitat==="dry";
     const chance = random();
     if (chance < (wet ? .051 : burnt ? .065 : dry ? .037 : .050)) {
       const form = random();
-      const kind = burnt ? "snag" : wet ? (form<.42 ? "birch" : "tree") : form<.53 ? "pine" : form<.72 ? "birch" : "tree";
-      grow(x,z,habitat,kind,lerp(burnt ? 3.9 : 6.9,burnt ? 6.5 : 12.8,random()));
+      const kind = biome ? forestKind(biome,form,.5) :
+        burnt ? "snag" : wet ? (form<.42 ? "birch" : "tree") : form<.53 ? "pine" : form<.72 ? "birch" : "tree";
+      const size = kind==="snag" ? lerp(3.9,6.5,random()) :
+        biome ? lerp(biome.size[0],biome.size[1],random()) : lerp(6.9,12.8,random());
+      grow(x,z,habitat,kind,size);
     } else if (chance < (wet ? .185 : burnt ? .156 : .175)) {
       grow(x,z,habitat,"shrub",lerp(1.02,burnt ? 1.64 : 2.51,random()));
     } else if (!burnt && chance<.222 && !dry) {
@@ -1371,7 +1691,7 @@ function scatterFlora(mission,index,surface,clearOf,solids,plantAt) {
 
   const sites = floraSites[index] ?? floraSites[0];
   for (const [cx,cz,rx,rz,habitat,count] of sites) {
-    const attempts = Math.round(count*(habitat==="ash" ? 1.63 : 1.94));
+    const attempts = Math.round(count*(biome ? lerp(.68,1.94,biome.cover) : habitat==="ash" ? 1.63 : 1.94));
     for (let i=0;i<attempts;i++) {
       const a = random()*TAU, r = Math.sqrt(random());
       const x = cx+Math.cos(a)*r*rx, z = cz+Math.sin(a)*r*rz;
@@ -1379,16 +1699,17 @@ function scatterFlora(mission,index,surface,clearOf,solids,plantAt) {
     }
   }
   const step = missionRadius(mission) > WORLD ? 26 : 8.5;
-  const verge = index===2 ? "ash" : index===1 ? "marsh" : "dry";
+  const verge = biome?.habitat ?? (index===2 ? "ash" : index===1 ? "marsh" : "dry");
   for (const [cx,cz,w,d] of mission.roads) {
     const vertical = d>w, length = vertical ? d : w, width = (vertical ? w : d)*.5;
     for (let p=-length*.5+9; p<length*.5-7; p+=step*(.73+random()*.59)) {
-      if (index===2 && random()<.58) continue;
+      if ((biome ? verge==="ash" : index===2) && random()<.58) continue;
       const side = random()<.5 ? 1 : -1;
       const offset = side*(width+2.0+random()*3.8);
       const x = cx+(vertical ? offset : p), z = cz+(vertical ? p : offset);
       for (let i=0;i<4;i++) {
-        grow(x+(random()-.5)*4.2,z+(random()-.5)*4.2,verge,"grass",lerp(.46,index===1 ? 1.56 : 1.16,random()));
+        grow(x+(random()-.5)*4.2,z+(random()-.5)*4.2,verge,"grass",
+          lerp(.46,(biome ? verge==="marsh" : index===1) ? 1.56 : 1.16,random()));
       }
       if (random()<.26) grow(x,z,verge,"shrub",lerp(.86,1.74,random()));
     }
@@ -1420,6 +1741,211 @@ const BREAKABLES = {
   solar:["Collector",52], bastion:["Barricade",143], crate:["Equipment Crate",38]
 };
 
+// Prefab space is normalized to its authored footprint and rotated in quarter-turns.
+// The same major modules emit their visible mass and the AABB used by vehicles and shots.
+function drawIndustrialPrefab(type,x,z,width,h,depth,rotation,variant,cladding,mission,kit) {
+  const [cos,sin] = INDUSTRIAL_AXES[rotation];
+  const w = sin ? depth : width, d = sin ? width : depth;
+  const ox = (u,v) => x+u*w*cos+v*d*sin;
+  const oz = (u,v) => z-u*w*sin+v*d*cos;
+  const point = ([u,y,v]) => [ox(u,v),y*h,oz(u,v)];
+  const random = randomFrom(mapGenerationSeed(mission,
+    8191 ^ Math.imul(Math.round(x*10),0x6d2b79f5) ^ Math.imul(Math.round(z*10),0x85ebca6b)));
+  if (variant === "auto") variant = random() < .48 ? "weathered" : "standard";
+  const damaged = variant === "damaged", weathered = variant !== "standard";
+  const shade = .91+random()*.18;
+  const concrete = colorScale(weathered ? [.36,.359,.326] : [.405,.421,.407],shade);
+  const panel = colorScale(weathered ? [.303,.336,.309] : [.259,.351,.361],shade);
+  const steel = colorScale([.203,.239,.242],shade);
+  const trim = colorScale([.329,.366,.366],shade);
+  const recess = [.125,.159,.165], glass = [.135,.253,.291];
+  const amber = [.82,.51,.14], yellow = [.78,.665,.299], cyan = [.22,.74,.85];
+  const signal = damaged ? amber : cyan;
+  const {block,detailBlock,pipe,solid,light} = kit;
+  const materialFor = (color,material,y) => {
+    if (cladding !== undefined && (color === panel || color === concrete && y >= 0 ||
+        type === "service-deck" && material === MATERIAL.checkerPlate)) return cladding;
+    return damaged && material === MATERIAL.concrete ? MATERIAL.damagedConcrete : material;
+  };
+  const box = (u,y,v,a,b,c,color = steel,material = MATERIAL.platedSteel,draw = block) =>
+    draw(ox(u,v),y*h,oz(u,v),sin ? c*d : a*w,b*h,sin ? a*w : c*d,color,1,materialFor(color,material,y));
+  const detail = (u,y,v,a,b,c,color,material) => box(u,y,v,a,b,c,color,material,detailBlock);
+  const hit = (u,y,v,a,b,c,cover) => solid(ox(u,v),y*h,oz(u,v),sin ? c*d : a*w,b*h,sin ? a*w : c*d,cover);
+  const mass = (u,y,v,a,b,c,color,material,cover) => {
+    box(u,y,v,a,b,c,color,material);
+    hit(u,y,v,a,b,c,cover);
+  };
+  const foundation = (u,v,a,c) => mass(u,-.19,v,a,.26,c,concrete,MATERIAL.concrete);
+  const tube = (a,b,r,color = steel,sides = 10) =>
+    pipe(point(a),point(b),r,r,color,sides,materialFor(color,MATERIAL.platedSteel,a[1]));
+  const lamp = (u,y,v,a,c,color = signal) => box(u,y,v,a,.042,c,color,MATERIAL.glow);
+  const fixture = (u,y,v,strength) => light(ox(u,v),y*h,oz(u,v),signal,strength);
+  const caution = (u,y,v,a) => {
+    for (const mark of [-.31,0,.31]) box(u+mark*a,y,v,a*.22,.074,.013,yellow,MATERIAL.paint);
+  };
+  const railDeck = (level,span) => {
+    mass(0,level,0,span,.063,.76,steel,MATERIAL.checkerPlate,false);
+    for (const side of [-1,1]) {
+      const v = side*.365;
+      box(0,level+.169,v,span,.035,.038,yellow);
+      box(0,level+.105,v,span,.023,.027,trim);
+      for (const u of [-.46,-.22,0,.22,.46]) {
+        detail(u*span,level+.063,v,.012,.123,.039,steel);
+      }
+    }
+  };
+  const ladder = (u,level,v) => {
+    for (const side of [-1,1]) box(u+side*.033,.065,v,.010,level-.045,.030,trim);
+    for (let i=1;i<=8;i++) detail(u,.066+i*(level-.055)/9,v,.064,.013,.028,trim);
+  };
+
+  if (type === "floodgate") {
+    for (const side of [-1,1]) {
+      const u = side*.412;
+      foundation(u,0,.176,.96);
+      mass(u,.065,0,.156,.783,.86,concrete,MATERIAL.concrete);
+      box(u,.065,-.432,.085,.67,.085,panel,MATERIAL.facade);
+      box(u,.225,-.478,.041,.44,.022,recess);
+      for (let i=0;i<6;i++) {
+        const color = i < 3 ? cyan : yellow;
+        detail(u-.008,.257+i*.073,-.490,.023+.010*(i%2),.016,.016,color,MATERIAL.paint);
+      }
+      lamp(u,.695,-.461,.074,.068);
+      fixture(u,.73,-.49,1.35);
+    }
+    mass(0,-.17,-.065,.670,.77,.24,panel,MATERIAL.facade);
+    for (const y of [.05,.22,.41,.58]) box(0,y,-.195,.657,.035,.095,steel);
+    for (const u of [-.245,-.124,0,.124,.245]) {
+      detail(u,.091,-.211,.023,.474,.055,trim);
+    }
+    caution(0,.485,-.201,.30);
+    railDeck(.725,.96);
+    ladder(.412,.74,-.463);
+    for (const u of [-.238,.238]) {
+      const r = Math.min(w*.024,h*.060,d*.11);
+      tube([u,.60,.05],[u,.964,.05],r,trim);
+      box(u,.876,.05,.101,.118,.24,steel);
+      box(u,.942,.05,.059,.055,.169,panel);
+    }
+    mass(0,.832,.05,.76,.072,.235,trim,MATERIAL.platedSteel,false);
+  } else if (type === "control-station") {
+    foundation(0,.094,.96,.80);
+    mass(0,.065,.094,.90,.794,.74,panel,MATERIAL.facade);
+    mass(0,.849,.09,.976,.056,.80,steel,MATERIAL.platedSteel,false);
+    for (const side of [-1,1]) {
+      const u = side*.303;
+      box(u,.456,-.278,.262,.248,.041,recess);
+      box(u,.484,-.303,.226,.199,.012,glass,MATERIAL.optics);
+      for (const mullion of [-.037,.037]) detail(u+mullion,.491,-.311,.008,.182,.014,trim);
+      box(u,.432,-.299,.282,.043,.075,trim);
+      box(side*.442,.16,.073,.032,.58,.710,steel);
+      for (const v of [-.149,.122,.344]) detail(side*.451,.205,v,.037,.532,.021,trim);
+      lamp(side*.388,.776,-.302,.086,.058);
+    }
+    box(0,.142,-.279,.249,.600,.053,trim);
+    box(0,.174,-.313,.200,.531,.023,recess,MATERIAL.facade);
+    box(0,.664,-.326,.134,.029,.010,signal,MATERIAL.glow);
+    detail(.066,.30,-.327,.021,.082,.016,yellow,MATERIAL.paint);
+    for (let i=0;i<4;i++) {
+      mass(0,-.08,-.459+i*.052,.305,.123+i*.043,.059,trim,MATERIAL.checkerPlate,false);
+    }
+    for (const u of [-.274,.274]) {
+      box(u,.900,.145,.304,.075,.53,trim);
+      box(u,.975,.22,.176,.022,.21,recess);
+      for (let i=0;i<5;i++) detail(u,.987,.151+i*.034,.145,.010,.011,steel);
+    }
+    fixture(0,.75,-.421,1.4);
+  } else if (type === "pump-skid") {
+    foundation(0,0,.96,.92);
+    mass(-.12,.065,0,.55,.13,.69,steel);
+    const r = Math.min(h*.244,d*.29,w*.18), rr = r*1.14;
+    tube([-.424,.438,0],[.255,.438,0],r,panel,14);
+    hit(-.0845,.438-r/h,0,.679,2*r/h,2*r/d);
+    for (const u of [-.36,-.174,.025,.225]) tube([u-.018,.438,0],[u+.018,.438,0],rr,trim,12);
+    const outlet = damaged ? .65 : .925;
+    tube([.232,.437,0],[.232,outlet,0],r*.85,steel,12);
+    hit(.232,.438,0,1.7*r/w,outlet-.438,1.7*r/d,false);
+    if (!damaged) {
+      tube([.232,.854,0],[.474,.854,0],r*.78,trim);
+      hit(.353,.854-r*.78/h,0,.242,r*1.56/h,r*1.56/d,false);
+    } else {
+      tube([.232,.650,0],[.232,.669,0],r*.73,recess);
+      box(.344,.079,-.253,.183,.105,.27,trim,MATERIAL.checkerPlate);
+    }
+    mass(.333,.07,.309,.244,.48,.224,concrete,MATERIAL.concrete);
+    box(.333,.109,.191,.21,.376,.027,panel,MATERIAL.facade);
+    lamp(.333,.37,.172,.12,.038);
+    fixture(.333,.60,.105,.86);
+  } else if (type === "pipe-rack") {
+    for (const u of [-.374,.374]) {
+      foundation(u,0,.122,.86);
+      for (const v of [-.340,.340]) mass(u,.065,v,.045,.711,.125,steel);
+      mass(u,.689,0,.043,.084,.783,trim,MATERIAL.platedSteel,false);
+    }
+    const r = Math.min(h*.109,d*.112,w*.146);
+    for (const v of [-.196,.196]) {
+      tube([-.5,.866,v],[.5,.866,v],r,panel,12);
+      hit(0,.866-r/h,v,1,2*r/h,2*r/d,false);
+      for (const u of [-.459,-.19,.19,.459]) tube([u-.019,.866,v],[u+.019,.866,v],r*1.15,trim);
+    }
+    caution(-.374,.21,-.408,.089);
+    caution(.374,.21,-.408,.089);
+  } else if (type === "service-deck") {
+    for (const u of [-.405,.405]) {
+      foundation(u,0,.129,.94);
+      mass(u,.064,0,.080,.720,.57,steel);
+      box(u,.123,-.289,.050,.607,.082,trim);
+      caution(u,.24,-.336,.068);
+      lamp(u,.687,-.334,.107,.079);
+      fixture(u,.708,-.404,1.05);
+    }
+    railDeck(.767,1);
+    ladder(-.411,.781,.329);
+    // Clearance and identification panel, visible even when detail geometry is culled.
+    box(0,.813,-.391,.24,.161,.078,steel);
+    box(-.055,.851,-.432,.034,.086,.010,yellow,MATERIAL.paint);
+    box(-.055,.851,-.437,.017,.065,.007,steel);
+    box(.004,.851,-.432,.013,.086,.010,yellow,MATERIAL.paint);
+    box(.049,.851,-.432,.033,.016,.010,yellow,MATERIAL.paint);
+  } else if (type === "power-unit") {
+    foundation(0,0,.98,.90);
+    mass(-.117,.067,0,.727,.692,.79,panel,MATERIAL.facade);
+    mass(.365,.067,.098,.233,.82,.59,steel);
+    box(-.117,.196,-.405,.630,.455,.041,recess);
+    for (let i=0;i<6;i++) detail(-.117,.222+i*.067,-.433,.622,.032,.029,trim);
+    box(-.109,.758,0,.663,.089,.69,steel);
+    for (const u of [-.32,-.033]) {
+      const r = Math.min(h*.068,w*.054,d*.10);
+      tube([u,.79,.18],[u,.960,.18],r,trim);
+    }
+    lamp(.365,.707,-.210,.116,.065);
+    caution(-.117,.103,-.425,.258);
+    fixture(.365,.77,-.280,.81);
+  } else if (type === "flood-barrier") {
+    foundation(0,0,1,1);
+    mass(0,.066,0,.97,.72,.69,concrete,MATERIAL.concrete);
+    box(0,.785,0,.972,.10,.723,trim);
+    for (const side of [-1,1]) {
+      box(0,.510,side*.353,.943,.192,.030,steel);
+      caution(0,.568,side*.375,.83);
+      lamp(side*.385,.85,0,.062,.61,amber);
+    }
+  }
+  if (weathered) {
+    if (type === "floodgate" || type === "flood-barrier") {
+      const y = type === "floodgate" ? .105 : .09, v = type === "floodgate" ? -.186 : -.347;
+      for (const u of [-.269,-.084,.11,.274]) {
+        detail(u,y,v,.027+random()*.022,.06+random()*.16,.008,colorScale(concrete,.70),MATERIAL.paint);
+      }
+    }
+    if (damaged) {
+      // Detached cladding and an amber fault marker, not a second invisible obstacle.
+      box(-.302,.004,-.366,.249,.023,.179,trim,MATERIAL.checkerPlate);
+      lamp(-.337,.071,-.320,.121,.052,amber);
+    }
+  }
+}
+
 // The catalog pass captures scenery meshes without building terrain LODs.
 function makeTerrain(mission,index,catalog,editorObjects) {
   index = mission.terrainProfile ?? index;
@@ -1427,6 +1953,7 @@ function makeTerrain(mission,index,catalog,editorObjects) {
   const world = missionRadius(mission), chunkSize = mission.chunkSize ?? CHUNK;
   const pieces = new Map(), lights = [], floods = [], solids = [], markers = [], destructibles = [];
   const surface = new GroundGrid(mission,index);
+  const paint = catalog ? null : compileTerrainPaint(mission.surfacePaint);
   const terrain = {chunks:[],lights,floods,ballisticSolids:solids,markers,surface,destructibles};
   const editorAssets = editorObjects && new Map();
   if (editorAssets) terrain.editorAssets = editorAssets;
@@ -1509,7 +2036,7 @@ function makeTerrain(mission,index,catalog,editorObjects) {
   const xLines = surface.x, zLines = surface.z;
   const normals = catalog ? [] : zLines.map(z => xLines.map(x => surface.normalAt(x,z,3.5)));
   const cells = catalog ? [] : Array.from(zLines, () => []);
-  const emit = catalog ? null : groundAppearance(mission,index,surface,normals);
+  const emit = catalog ? null : groundAppearance(mission,index,surface,normals,paint);
   for (let i=1;i<xLines.length;i++) {
     for (let j=1;j<zLines.length;j++) {
       const jitter = random();
@@ -1634,10 +2161,25 @@ function makeTerrain(mission,index,catalog,editorObjects) {
     finishExhibit();
   }
 
-  for (const [i,[type,x,z,w,h,d]] of mission.works.entries()) {
+  if (!catalog) {
+    const decals = mission.surfaceDecals ?? [];
+    for (let i=0;i<decals.length;i++) {
+      const decal = decals[i];
+      captureEditorAsset("decal",i);
+      drawGroundDecal(editorAsset?.details ?? piece(decal.x,decal.z,"details"),decal,surface,mission);
+    }
+  }
+
+  const kit = {block,detailBlock,pipe,solid,light};
+  for (const [i,[type,x,z,w,h,d,rotation = 0,variant = "auto",cladding = "default"]] of mission.works.entries()) {
     captureEditorAsset("scenery",i);
     foundation = surface.heightAt(x,z);
     beginExhibit(type,foundation);
+    if (Object.hasOwn(INDUSTRIAL_PREFABS,type)) {
+      drawIndustrialPrefab(type,x,z,w,h,d,rotation,variant,INDUSTRIAL_CLADDING[cladding].material,mission,kit);
+      finishExhibit();
+      continue;
+    }
     startScenery(type,x,z,h);
     if (type === "gantry") {
       const edge = w*.5-1.75;
@@ -2081,6 +2623,7 @@ function makeTerrain(mission,index,catalog,editorObjects) {
     drawCityStreetFurniture(piece(prop.x,prop.z,prop.kind==="bench" ? "details" : "props"),prop);
   });
   else terrain.forestField = scatterFlora(mission,index,surface,clearOf,solids,plantAt);
+  if (paint) terrain.forestField.paint = paint;
   const empty = new Float32Array();
   for (const tile of pieces.values()) {
     const high = tile.ground?.vertices ?? empty;
@@ -2114,8 +2657,8 @@ function makeTerrain(mission,index,catalog,editorObjects) {
     terrain.chunks.push({...bounds,ground:[empty,empty,empty],props:empty,details:empty,vegetation});
   }
   const plantSolids = indexSolids(solids);
-  terrain.grassField = new GrassCoverField(mission,index,surface,plantSolids);
-  terrain.grassBlades = new GrassCoverField(mission,index,surface,plantSolids,true);
+  terrain.grassField = new GrassCoverField(mission,index,surface,plantSolids,false,paint);
+  terrain.grassBlades = new GrassCoverField(mission,index,surface,plantSolids,true,paint);
   return terrain;
 }
 

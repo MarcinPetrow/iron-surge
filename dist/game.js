@@ -4,6 +4,18 @@ const get = id => document.getElementById(id);
 const canvas = get("scene");
 const fpsLabel = get("fps");
 const radar = get("radar").getContext("2d");
+const radarToggle = get("radar-toggle");
+const gameRoot = get("game");
+const hudLayer = gameRoot.querySelector(".hud");
+const hud = {
+  aim:get("hud-aim"), warning:get("hud-warning"), warningIcon:get("hud-warning-icon"), warningText:get("hud-warning-text"),
+  target:get("target-label"), reticle:get("reticle"), notice:get("notice"), sector:get("hud-sector"),
+  goal:get("hud-goal"), distance:get("hud-distance"), taskIcon:get("hud-task-icon"),
+  vehicle:get("hud-vehicle"), health:get("health"), healthBar:get("health-bar"), mode:get("mode"),
+  condition:get("hud-condition"), speed:get("speed"), ammo:get("ammo"), weapon:get("weapon-info"),
+  weaponState:get("weapon-state"), damage:get("damage"), chill:get("chill")
+};
+const hudText = new Map(), hudValues = {};
 radar.setTransform(2,0,0,2,0,0);
 const weaponButtons = WEAPONS.map(({name,info,color},index) => {
   const button = document.createElement("button");
@@ -12,12 +24,14 @@ const weaponButtons = WEAPONS.map(({name,info,color},index) => {
   button.title = info;
   button.setAttribute("aria-label",`${index+1}. ${name}. ${info}`);
   button.style.setProperty("--weapon-color",`rgb(${color.map(value => Math.round(value*255)).join(",")})`);
-  button.innerHTML = `<kbd>${index+1}</kbd><span>${name}</span>`;
+  const label = name.split(" ",1)[0];
+  button.innerHTML = `<kbd>${index+1}</kbd><span class="weapon-label">${label}</span><span class="weapon-short">${label.slice(0,4)}</span>`;
   get("weapon-bank").append(button);
   return button;
 });
 const audioButtons = [...document.querySelectorAll(".audio")];
 const musicButtons = [...document.querySelectorAll(".music")];
+const soundtrackSelectors = [...document.querySelectorAll(".soundtrack")];
 const keys = new Set();
 const pointer = {firing: false, drag: null, lastMouse: null, locked: false, unlockedAt: -Infinity};
 
@@ -34,13 +48,16 @@ function save(key, value) {
 function bindRenderSettings() {
   const preset = get("render-preset"), custom = get("render-custom");
   const resolution = get("render-resolution"), shadows = get("render-shadows");
-  const reflections = get("render-reflections"), post = get("render-post");
+  const reflections = get("render-reflections"), bloom = get("render-bloom");
+  const colorGrade = get("render-color-grade"), toneMapping = get("render-tone-mapping");
+  const ambientOcclusion = get("render-ambient-occlusion");
   const filter = get("render-filter"), forest = get("render-forest"), grass = get("render-grass");
   const viewDistance = get("render-view-distance"), lod = get("render-lod");
   const shadowReach = get("render-shadow-reach"), localLights = get("render-local-lights");
   const particles = get("render-particles"), floodHaze = get("render-flood-haze");
   const textureSize = get("render-texture-size"), terrainDetail = get("render-terrain-detail"), waterDetail = get("render-water-detail");
   const environmentLighting = get("render-environment-lighting"), aa = get("render-aa");
+  const authoredBaseColor = get("render-authored-base-color");
   const hdrScene = get("render-hdr-scene"), environmentMap = get("render-environment-map");
   const display = quality => {
     preset.value = quality.preset;
@@ -55,7 +72,10 @@ function bindRenderSettings() {
     terrainDetail.checked = quality.terrainDetail;
     waterDetail.checked = quality.waterDetail;
     environmentLighting.checked = quality.environmentLighting;
+    authoredBaseColor.checked = quality.authoredBaseColor;
     hdrScene.checked = quality.hdrScene;
+    toneMapping.disabled = !quality.hdrScene;
+    toneMapping.value = quality.toneMapping;
     environmentMap.checked = quality.environmentMap;
     forest.value = String(quality.forestScale);
     grass.value = String(quality.grassDensity);
@@ -63,14 +83,19 @@ function bindRenderSettings() {
     lod.value = String(quality.lodScale);
     particles.value = String(quality.particleDensity);
     floodHaze.checked = quality.floodHaze;
-    post.checked = quality.postProcessing;
+    bloom.value = String(quality.bloomStrength);
+    colorGrade.value = quality.colorGrade;
+    ambientOcclusion.value = quality.ambientOcclusion;
     aa.checked = quality.antiAliasing;
   };
   const update = () => {
     const quality = savePlayerRenderQuality({preset:preset.value,resolutionScale:Number(resolution.value),
-      shadowScale:Number(shadows.value),reflectionScale:Number(reflections.value),postProcessing:post.checked,
+      shadowScale:Number(shadows.value),reflectionScale:Number(reflections.value),
+      bloomStrength:Number(bloom.value),colorGrade:colorGrade.value,toneMapping:toneMapping.value,
+      ambientOcclusion:ambientOcclusion.value,
       shadowReach:Number(shadowReach.value),localLights:Number(localLights.value),
       antiAliasing:aa.checked,environmentLighting:environmentLighting.checked,hdrScene:hdrScene.checked,environmentMap:environmentMap.checked,
+      authoredBaseColor:authoredBaseColor.checked,
       viewDistanceScale:Number(viewDistance.value),lodScale:Number(lod.value),
       particleDensity:Number(particles.value),floodHaze:floodHaze.checked,
       textureSize:Number(textureSize.value),terrainDetail:terrainDetail.checked,waterDetail:waterDetail.checked,
@@ -85,7 +110,7 @@ function bindRenderSettings() {
     mapEditor?.preview?.requestRender();
   };
   for (const control of [preset,resolution,shadows,shadowReach,localLights,reflections,filter,forest,grass,viewDistance,lod,
-    particles,floodHaze,textureSize,terrainDetail,waterDetail,environmentLighting,hdrScene,environmentMap,post,aa]) {
+    particles,floodHaze,textureSize,terrainDetail,waterDetail,environmentLighting,authoredBaseColor,hdrScene,environmentMap,bloom,colorGrade,toneMapping,ambientOcclusion,aa]) {
     control.addEventListener("change",update);
   }
   display(getPlayerRenderQuality());
@@ -97,7 +122,7 @@ const savedMissions = recall("iron-surge-completed", []);
 const completed = new Set(Array.isArray(savedMissions) ? savedMissions.filter(i => Number.isInteger(i) && missions[i]) : []);
 let muted = recall("iron-surge-muted",false) === true;
 let musicOff = recall("iron-surge-music-off",false) === true;
-const sound = new GameAudio(muted,musicOff);
+const sound = new GameAudio(muted,musicOff,recall("iron-surge-soundtrack","drums"));
 let selected = 0;
 let renderer;
 let session;
@@ -109,6 +134,63 @@ let raf;
 let afterDialog;
 let coopRoom;
 let activeCoop;
+let lastRadarDraw = -Infinity;
+const hudSettings = bindHudSettings();
+
+function bindHudSettings() {
+  const scale = get("hud-scale"), opacity = get("hud-opacity"), contrast = get("hud-high-contrast");
+  const motion = get("hud-motion"), effects = get("hud-screen-effects");
+  const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  const key = "iron-surge-hud";
+  const stored = recall(key,{});
+  const settings = {
+    scale:[.9,1,1.15,1.3].includes(stored.scale) ? stored.scale : 1,
+    opacity:[.8,.9,1].includes(stored.opacity) ? stored.opacity : .9,
+    highContrast:stored.highContrast === true,
+    motion:["system","reduce","full"].includes(stored.motion) ? stored.motion : "system",
+    screenEffects:stored.screenEffects !== false
+  };
+  function apply() {
+    const reduced = settings.motion === "reduce" || settings.motion === "system" && media?.matches === true;
+    const motionChanged = reduced !== settings.reduced;
+    settings.reduced = reduced;
+    gameRoot.style.setProperty("--hud-scale",settings.scale);
+    gameRoot.style.setProperty("--hud-opacity",settings.opacity);
+    gameRoot.dataset.hudHighContrast = String(settings.highContrast);
+    gameRoot.dataset.hudReducedMotion = String(settings.reduced);
+    if (state === "paused") {
+      updateHud(performance.now());
+      if (motionChanged) renderScene();
+    }
+  }
+  scale.value = String(settings.scale);
+  opacity.value = String(settings.opacity);
+  contrast.checked = settings.highContrast;
+  motion.value = settings.motion;
+  effects.checked = settings.screenEffects;
+  const change = () => {
+    const highContrast = contrast.checked;
+    if (highContrast !== settings.highContrast) lastRadarDraw = -Infinity;
+    Object.assign(settings,{scale:Number(scale.value),opacity:Number(opacity.value),highContrast,
+      motion:motion.value,screenEffects:effects.checked});
+    const {reduced,...preferences} = settings;
+    save(key,preferences);
+    apply();
+  };
+  for (const control of [scale,opacity,contrast,motion,effects]) control.addEventListener("change",change);
+  media?.addEventListener?.("change",() => {
+    if (settings.motion !== "system") return;
+    apply();
+  });
+  apply();
+  return settings;
+}
+
+function setHudText(node,value) {
+  if (hudText.get(node) === value) return;
+  hudText.set(node,value);
+  node.textContent = value;
+}
 
 function soundBlocked(source) {
   const eye = sound.ear;
@@ -154,6 +236,7 @@ function updateAudio() {
     button.setAttribute("aria-label",musicOff ? "Enable music" : "Mute music");
     button.querySelector("span").textContent = musicOff ? "MUSIC OFF" : "MUSIC ON";
   }
+  for (const select of soundtrackSelectors) select.value = sound.soundtrack;
 }
 
 const missionButtons = missions.map((mission, i) => {
@@ -209,9 +292,11 @@ function prepareMission(index,room,{mission = missions[index],mapTest = false} =
   get("menu").textContent = mapTest ? "BACK TO EDITOR" : "BACK TO MENU";
   Object.assign(session, {
     cameraAngle: 0, cameraPitch: .256, cameraLift: 0, fullMap: false, lookAngle: 0, lookPitch: .256, cockpit: false,
-    wrecks: new Wreckage(), particles: new ParticleSystem(mission), mesh: new Mesh(), effects: new Mesh(), focus: null
+    wrecks: new Wreckage(), particles: new ParticleSystem(mission), mesh: new Mesh(), effects: new Mesh(), focus: null,
+    weatherCarry:0, weatherRandom:mission.weather ? randomFrom((mission.generationSeed ?? index)^0x7261696e) : null
   });
-  get("radar").classList.toggle("expanded",false);
+  lastRadarDraw = -Infinity;
+  showRadarMode(false);
   get("hud-mission").textContent = mission.name;
   get("city-game-attribution").hidden = !mission.city;
   get("pause").querySelector("span").textContent = room ? "MATCH" : "PAUSE";
@@ -256,23 +341,29 @@ function startMapTest(definition) {
   return [];
 }
 
-function setPauseRenderSettings(paused) {
-  const panel = get("pause-render-settings");
-  const fields = get("render-settings-fields");
-  const container = paused ? panel : get("launcher-render-settings");
+function movePauseSettings(kind,paused) {
+  const panel = get(`pause-${kind}-settings`);
+  const fields = get(`${kind}-settings-fields`);
+  const container = paused ? panel : get(`launcher-${kind}-settings`);
   if (fields.parentElement !== container) {
     container.append(fields);
     if (paused) panel.open = false;
   }
   panel.hidden = !paused;
+}
+
+function setPauseSettings(paused) {
+  movePauseSettings("render",paused);
+  movePauseSettings("hud",paused);
   get("pause-render-fallback").hidden = !(renderer instanceof CanvasRenderer);
 }
 
 function beginMission() {
   get("launcher").hidden = true;
   get("game").hidden = false;
-  setPauseRenderSettings(false);
+  setPauseSettings(false);
   get("overlay").hidden = true;
+  hudLayer.inert = false;
   updateCamera(1);
   state = "playing";
   canvas.focus();
@@ -294,7 +385,7 @@ function showMenu() {
   cancelAnimationFrame(raf);
   resetInput();
   get("game").hidden = true;
-  setPauseRenderSettings(false);
+  setPauseSettings(false);
   get("overlay").hidden = true;
   get("launcher").hidden = false;
   updateMenu();
@@ -312,8 +403,10 @@ function openDialog(kind, kicker, title, description, action, onAction) {
   get("dialog-info").textContent = description;
   get("dialog-action").textContent = action;
   afterDialog = onAction;
-  setPauseRenderSettings(kind === "paused");
+  setPauseSettings(kind === "paused");
+  get("pause-soundtrack").hidden = kind !== "paused";
   get("overlay").hidden = false;
+  hudLayer.inert = true;
   get("dialog-action").focus();
 }
 
@@ -334,8 +427,10 @@ function resume() {
   sound.unlock();
   previousTime = performance.now();
   resetFps();
-  setPauseRenderSettings(false);
+  setPauseSettings(false);
+  lastRadarDraw = -Infinity;
   get("overlay").hidden = true;
+  hudLayer.inert = false;
   canvas.focus();
   raf = requestAnimationFrame(frame);
 }
@@ -363,12 +458,6 @@ function endMission(success) {
     openDialog("failure", "VEHICLE LOST", "Mission failed", reason,
       "RETRY MISSION", () => startMission(selected));
   }
-}
-
-function entityLod(entity,eye,close,medium) {
-  const {x,z,groundY = 0} = entity;
-  const distance = (x-eye[0])**2+(groundY-eye[1])**2+(z-eye[2])**2;
-  return distance < close**2 ? 0 : distance < medium**2 ? 1 : 2;
 }
 
 function cockpitView() {
@@ -399,6 +488,7 @@ function updateAim(apply = true) {
   const origin = renderer.eye;
   const hit = session.traceShot(origin,ray,145);
   session.focus = hit?.unit ?? hit?.prop ?? null;
+  session.focusType = hit?.structure ? "objective" : hit?.unit ? "hostile" : "cover";
   const target = hit?.point ?? origin.map((value,i) => value + ray[i]*145);
   const delta = sub(target,gunPivot(player,session.time));
   const direction = dot(delta,ray) > .25 ? delta : ray;
@@ -426,10 +516,31 @@ function presentEffect(type, ...args) {
   if (type === "sound") play(...args);
   else if (type === "wreck") {
     const [unit, point] = args;
-    session.wrecks.burst(unit,session.time,entityLod(unit,renderer.eye,23,65),point);
+    session.wrecks.burst(unit,session.time,entityLod(unit,renderer.eye,23,65),point,renderer.surface);
     delete unit.vehicleMeshes;
   } else if (type === "sceneryWreck") session.wrecks.burstScenery(...args);
   else session.particles[type](...args);
+}
+
+function updateGroundMarks() {
+  const {particles,players,enemies} = session;
+  for (const player of players) particles.trackPrints(player);
+  const camera = cameraPlayer();
+  for (const enemy of enemies) if (near(enemy,camera,56)) particles.trackPrints(enemy);
+}
+
+function updateParticles(dt) {
+  const {particles,mission} = session;
+  const rate = weatherParticleRate(mission.weather);
+  if (rate) {
+    session.weatherCarry += dt*rate;
+    const count = Math.floor(session.weatherCarry);
+    if (count) {
+      session.weatherCarry -= count;
+      spawnWeather(particles,mission.weather,renderer,count,session.weatherRandom,true);
+    }
+  }
+  particles.update(dt);
 }
 
 function update(dt) {
@@ -439,7 +550,8 @@ function update(dt) {
   });
   if (!session.player.drowned) {
     session.wrecks.update(dt,renderer.surface,session.particles,renderer.solidIndex);
-    session.particles.update(dt);
+    updateGroundMarks();
+    updateParticles(dt);
     updateVehicleAudio();
   }
   if (result) endMission(result === "success");
@@ -543,7 +655,8 @@ function updateCoop(now,dt) {
   advanceCoop(now);
   if (!activeCoop.room.host) session.damage = Math.max(0,session.damage-dt*1.4);
   session.wrecks.update(dt,renderer.surface,session.particles,renderer.solidIndex);
-  session.particles.update(dt);
+  updateGroundMarks();
+  updateParticles(dt);
   updateVehicleAudio();
   if (session.result) {
     const success = session.result === "success";
@@ -587,7 +700,7 @@ function renderScene(sample) {
       continue;
     }
     if (!followed || !cockpit || renderer.hasShadows) {
-      drawTank(mesh,ally,time,true,followed && !cockpit ? 0 : 1);
+      drawTank(mesh,ally,time,true,followed && !cockpit ? 0 : 1,undefined,renderer.surface);
     } else drawIS09Guns(mesh,ally,time,false);
   }
   for (const enemy of enemies) {
@@ -603,7 +716,7 @@ function renderScene(sample) {
         const key = "enemyLod"+selectedLod;
         sample.counts[key] = (sample.counts[key] ?? 0)+1;
       }
-      drawTank(mesh,enemy,time,false,selectedLod);
+      drawTank(mesh,enemy,time,false,selectedLod,undefined,renderer.surface);
     } else if (sample) {
       sample.counts.enemyDistanceRejected = (sample.counts.enemyDistanceRejected ?? 0)+1;
     }
@@ -630,14 +743,15 @@ function renderScene(sample) {
     const hit = session.traceShot(base,bearing,unit.profile.range,true);
     const end = hit?.point ?? base.map((v,i) => v+bearing[i]*unit.profile.range);
     if (dot(sub(end,muzzle),bearing) > 0) {
-      drawBeam(effects,muzzle,end,[1,.15,.28],.022+.017*Math.sin(time*28)**2);
+      const width = hudSettings.reduced ? .035 : .022+.017*Math.sin(time*28)**2;
+      drawBeam(effects,muzzle,end,[1,.15,.28],width);
     }
   }
   for (const unit of [...players,...enemies]) {
     if (unit.hp <= 0 || !session.chilled(unit) || !near(unit,player,85)) continue;
     const floor = tankRideHeight(unit,time);
     for (let i=0;i<4;i++) {
-      const phase = i*TAU/4+time*1.8;
+      const phase = i*TAU/4+(hudSettings.reduced ? 0 : time*1.8);
       effects.crystal(unit.x+Math.cos(phase)*1.64,floor+.46,unit.z+Math.sin(phase)*1.69,
         .13,.41,[.48,.78,1],phase,MATERIAL.glow);
     }
@@ -658,18 +772,55 @@ function renderScene(sample) {
   if (sample) sample.cpu.renderer = performance.now()-submitStarted;
 }
 
-function nextObjective() {
-  const {player,targets,exit} = session;
-  let closest = null;
-  for (const target of targets) {
-    if (target.hp > 0 && (!closest || distance(target,player) < distance(closest,player))) closest = target;
-  }
-  return closest ?? exit;
+const HUD_BEARINGS = ["↑","↗","→","↘","↓","↙","←","↖"];
+const RADAR_INTERVAL = 100;
+const RADAR_LEVELS = [.92,.62,.34];
+const RADAR_TINT = {
+  normal:{terrain:"#232c33", edge:"#6d808d", hostile:"#ff716b", friendly:"#71ddf2", objective:"#ffd174", supply:"#81d69b", self:"#eaf1f8"},
+  contrast:{terrain:"#151a1e", edge:"#eaf1f8", hostile:"#ffaca7", friendly:"#a9f5ff", objective:"#fff2a1", supply:"#b8ffbd", self:"#ffffff"}
+};
+
+function hudBearing(x,z) {
+  if (x == null || z == null || x*x+z*z < 1e-6) return "!";
+  const octant = Math.round(angleDelta(Math.atan2(x,z),session.cameraAngle)/(TAU/8));
+  return HUD_BEARINGS[(octant+8)%8];
 }
 
-function drawRadar(next) {
-  const {players,enemies,targets,mission,supplies,exit,fullMap} = session;
+function updateHudNavigation(now) {
+  lastRadarDraw = now;
+  const {targets,exit,enemies,mission} = session;
   const player = cameraPlayer();
+  let next = exit, closest = Infinity, remaining = 0;
+  for (const target of targets) {
+    if (target.hp <= 0) continue;
+    remaining++;
+    const d = (target.x-player.x)**2+(target.z-player.z)**2;
+    if (d >= closest) continue;
+    next = target;
+    closest = d;
+  }
+  const extracting = next === exit;
+  const meters = Math.round(extracting ? distance(player,exit) : Math.sqrt(closest));
+  const zone = mission.sectors.find(([,x,z,r]) => (player.x-x)**2+(player.z-z)**2 < r*r);
+  setHudText(hud.sector,zone ? zone[0].toUpperCase() : `SECTOR 0${selected+1}`);
+  setHudText(hud.taskIcon,extracting ? "Ⅱ" : "◆");
+  setHudText(hud.goal,extracting ? "Extraction" : `${mission.goal} · ${targets.length-remaining}/${targets.length}`);
+  setHudText(hud.distance,extracting ? `${meters} m` : `Nearest target · ${meters} m`);
+  let threat = null, threatRange = 73**2;
+  for (const enemy of enemies) {
+    if (!enemy.warning || enemy.hp <= 0) continue;
+    const d = (enemy.x-player.x)**2+(enemy.z-player.z)**2;
+    if (d >= threatRange) continue;
+    threat = enemy;
+    threatRange = d;
+  }
+  session.hudThreat = threat;
+  drawRadar(next,player);
+}
+
+function drawRadar(next,player) {
+  const {players,enemies,targets,mission,supplies,exit,fullMap} = session;
+  const tint = hudSettings.highContrast ? RADAR_TINT.contrast : RADAR_TINT.normal;
   const world = missionRadius(mission);
   const scale = fullMap ? 72/world : .99;
   const cx = fullMap ? 0 : player.x, cz = fullMap ? 0 : player.z;
@@ -683,23 +834,37 @@ function drawRadar(next) {
   };
   const onMap = (x,y) => x > 8 && x < 152 && y > 8 && y < 152;
   radar.clearRect(0,0,160,160);
-  radar.fillStyle = "#101520";
+  radar.fillStyle = "#0e151b";
   radar.fillRect(0,0,160,160);
   radar.save();
   radar.beginPath(); radar.rect(4,4,152,152); radar.clip();
-  square([0,0,world*2,world*2],"#191f2c");
+  square([0,0,world*2,world*2],tint.terrain);
   if (mission.city) radar.drawImage(cityRadarImage(mission.city,world),xAt(-world),zAt(world),world*2*scale,world*2*scale);
   for (const [x,z,rx,rz,lift] of mission.relief) {
     const px=xAt(x),py=zAt(z),w=rx*scale,h=rz*scale;
     if (px+w<4 || px-w>156 || py+h<4 || py-h>156) continue;
     radar.fillStyle = lift > 0 ? "#b8b0a515" : "#02071053";
-    for (const level of [.92,.62,.34]) {
+    for (const level of RADAR_LEVELS) {
       radar.beginPath(); radar.ellipse(px,py,w*level,h*level,0,0,TAU); radar.fill();
     }
   }
   if (mission.hazard) {
     const [a,b] = mission.hazard;
-    square([0,(a+b)*.5,world*2,b-a],mission.lava ? "#713126" : "#244d65");
+    square([0,(a+b)*.5,world*2,b-a],mission.lava ? "#68372a" : "#27475c");
+    const left = Math.max(4,xAt(-world)), right = Math.min(156,xAt(world));
+    const top = Math.max(4,zAt(b)), bottom = Math.min(156,zAt(a));
+    if (left < right && top < bottom) {
+      radar.save();
+      radar.beginPath(); radar.rect(left,top,right-left,bottom-top); radar.clip();
+      radar.beginPath();
+      for (let x=left-(bottom-top);x<right;x+=7) {
+        radar.moveTo(x,bottom); radar.lineTo(x+bottom-top,top);
+      }
+      radar.strokeStyle = "#ffa65c80";
+      radar.lineWidth = .7;
+      radar.stroke();
+      radar.restore();
+    }
     for (const rect of mission.islands) square(rect,"#303748");
   }
   for (const road of mission.roads) square(road,"#354254");
@@ -719,25 +884,41 @@ function drawRadar(next) {
     if (y > 4 && y < 156) { radar.moveTo(4,y); radar.lineTo(156,y); }
     radar.stroke();
   }
-  const mark = (unit,color,size,diamond = false) => {
+  // Markers are outlined for contrast over map tiles and keep distinct silhouettes in grayscale.
+  const mark = (unit,type) => {
     const x = xAt(unit.x), y = zAt(unit.z);
     if (!onMap(x,y)) return;
-    radar.save();
-    radar.translate(x,y);
-    radar.fillStyle = color;
-    if (diamond) radar.rotate(Math.PI/4);
-    radar.fillRect(-size*.5,-size*.5,size,size);
-    if (unit === next) {
-      radar.strokeStyle = color;
-      radar.strokeRect(-size*.83,-size*.83,size*1.66,size*1.66);
+    radar.beginPath();
+    if (type === "hostile") {
+      radar.moveTo(x,y-4); radar.lineTo(x+4,y+3); radar.lineTo(x-4,y+3);
+    } else if (type === "friendly") {
+      radar.moveTo(x-4.5,y+3); radar.lineTo(x,y-3.5); radar.lineTo(x+4.5,y+3);
+      radar.lineTo(x,y+.4);
+    } else if (type === "supply") {
+      radar.rect(x-1,y-3.5,2,7); radar.rect(x-3.5,y-1,7,2);
+    } else if (unit === exit) {
+      radar.rect(x-4,y-4,2.4,8); radar.rect(x+1.6,y-4,2.4,8);
+    } else {
+      const r = unit === next ? 5.3 : 3.9;
+      radar.moveTo(x,y-r); radar.lineTo(x+r,y); radar.lineTo(x,y+r); radar.lineTo(x-r,y);
     }
-    radar.restore();
+    radar.closePath();
+    radar.strokeStyle = "#070b0e";
+    radar.lineWidth = 2.4;
+    radar.stroke();
+    radar.fillStyle = tint[type];
+    radar.fill();
+    if (unit === next || unit === session.hudThreat) {
+      radar.strokeStyle = tint[type];
+      radar.lineWidth = 1.15;
+      radar.strokeRect(x-7,y-7,14,14);
+    }
   };
-  for (const e of enemies) if (e.hp > 0 && near(e,player,73)) mark(e,"#ff654e",4);
-  for (const ally of players) if (ally.id !== player.id && ally.hp > 0) mark(coopPlayerPose(ally),"#50d7ff",5,true);
-  for (const p of supplies) if (!p.used) mark(p,"#75cf9d",2.8);
-  for (const t of targets) if (t.hp > 0) mark(t,"#ffcb66",t === next ? 6.3 : 4.5,true);
-  if (next === exit) mark(exit,"#75ff9c",7.7,true);
+  for (const e of enemies) if (e.hp > 0 && near(e,player,73)) mark(e,"hostile");
+  for (const ally of players) if (ally.id !== player.id && ally.hp > 0) mark(coopPlayerPose(ally),"friendly");
+  for (const p of supplies) if (!p.used) mark(p,"supply");
+  for (const t of targets) if (t.hp > 0) mark(t,"objective");
+  if (next === exit) mark(exit,"objective");
   if (!fullMap) {
     const dx = xAt(next.x)-80, dy = zAt(next.z)-80;
     const max = Math.max(Math.abs(dx),Math.abs(dy));
@@ -745,69 +926,143 @@ function drawRadar(next) {
       const shrink = 69/max;
       radar.save(); radar.translate(80+dx*shrink,80+dy*shrink);
       radar.rotate(Math.atan2(dx,-dy));
-      radar.fillStyle = next === exit ? "#75ff9c" : "#ffcb66";
-      radar.beginPath(); radar.moveTo(0,-5.7); radar.lineTo(4.5,4.1); radar.lineTo(-4.5,4.1);
-      radar.closePath(); radar.fill(); radar.restore();
+      radar.strokeStyle = "#070b0e";
+      radar.lineWidth = 2.6;
+      radar.beginPath(); radar.moveTo(-5,3); radar.lineTo(0,-5); radar.lineTo(5,3);
+      radar.stroke();
+      radar.strokeStyle = tint.objective;
+      radar.lineWidth = 1.6;
+      radar.stroke(); radar.restore();
     }
   }
   radar.save(); radar.translate(xAt(player.x),zAt(player.z));
   radar.rotate(player.angle);
-  radar.fillStyle = "#e6f6ff";
+  radar.fillStyle = tint.self;
   radar.beginPath(); radar.moveTo(0,-6); radar.lineTo(4.2,4.8); radar.lineTo(0,2.6); radar.lineTo(-4.2,4.8);
   radar.closePath(); radar.fill(); radar.restore();
   radar.restore();
-  radar.strokeStyle = "#60758a";
+  radar.strokeStyle = tint.edge;
+  radar.lineWidth = 1;
   radar.strokeRect(4,4,152,152);
-  radar.fillStyle = "#d9e4f1";
+  radar.fillStyle = tint.self;
   radar.font = "bold 7px monospace";
   radar.fillText(fullMap ? "SECTOR" : "RADAR",8,13);
   if (mission.city) radar.fillText("N",145,13);
 }
 
+function showRadarMode(expanded) {
+  radarToggle.classList.toggle("expanded",expanded);
+  radarToggle.setAttribute("aria-pressed",String(expanded));
+}
+
 function toggleMap() {
   if (state !== "playing") return;
   session.fullMap = !session.fullMap;
-  get("radar").classList.toggle("expanded",session.fullMap);
+  showRadarMode(session.fullMap);
+  updateHudNavigation(performance.now());
 }
 
-function updateHud() {
-  const {player, targets, exit, damage, focus, mission} = session;
-  const n = targets.filter(t => t.hp <= 0).length;
-  const next = nextObjective();
-  const meters = Math.round(distance(player,next));
-  const zone = session.mission.sectors.find(([,x,z,r]) => Math.hypot(player.x-x,player.z-z) < r);
-  get("hud-sector").textContent = zone ? zone[0].toUpperCase() : `SECTOR 0${selected+1}`;
-  get("hud-distance").textContent = next === exit ? "" : `Nearest target · ${meters} m`;
-  get("hud-goal").textContent = n === targets.length ? `Extraction · ${meters} m` :
-    `${session.mission.goal} (${n}/${targets.length})`;
-  get("health").textContent = `${Math.ceil(player.hp)}%`;
-  get("health-bar").style.width = `${player.hp}%`;
-  get("health-bar").style.background = player.hp > 25 ? "" : "#ff5739";
+function updateHud(now) {
+  const {player,damage,mission,focus,focusType,time} = session;
+  if (now-lastRadarDraw >= RADAR_INTERVAL) updateHudNavigation(now);
   const pose = coopPlayerPose(player);
-  const wading = mission.city && pose.jump.stage !== "air" && session.inHazard(pose.x,pose.z);
-  get("mode").textContent = activeCoop && player.hp <= 0 ? "SPECTATING" : player.drowned ? "SUNK" : pose.hover ? "HOVER MODE" :
+  const lost = player.hp <= 0, spectating = activeCoop && lost;
+  const chilled = !lost && session.chilled(player);
+  const critical = player.hp <= 25;
+  const hp = Math.ceil(player.hp);
+  if (hudValues.hp !== hp) {
+    hudValues.hp = hp;
+    setHudText(hud.health,`${hp}%`);
+    hud.healthBar.style.transform = `scaleX(${hp/100})`;
+  }
+  if (hudValues.critical !== critical) {
+    hudValues.critical = critical;
+    hud.vehicle.classList.toggle("critical",critical);
+  }
+  const inLiquid = !lost && !pose.hover && (mission.city || mission.lava) && pose.jump.stage !== "air" && session.inHazard(pose.x,pose.z);
+  const wading = inLiquid && mission.city;
+  const mode = spectating ? "SPECTATING" : player.drowned ? "SUNK" : lost ? "DISABLED" : pose.hover ? "HOVER" :
     wading ? (pose.sinkDepth>CITY_WADING_DEPTH ? "SINKING" : "WADING") :
     pose.sinkDepth>.12 ? "SINKING" : pose.jump.stage === "air" ? "AIRBORNE" : "TRACKS";
-  get("speed").textContent = `${Math.round(Math.abs(pose.speed) * 3.6)} km/h`;
-  get("ammo").textContent = player.ammo;
-  const activeWeapon = WEAPONS[player.weapon];
-  get("weapon-info").textContent = activeWeapon.info;
-  get("damage").style.opacity = damage;
-  get("chill").style.opacity = session.chilled(player) ? .8 : 0;
-  const reticle = get("reticle");
-  reticle.style.top = `${renderer.reticleY*100}%`;
-  reticle.classList.toggle("limited",session.aimLimited);
-  reticle.style.borderColor = focus ? "#ff6246" : "";
-  get("target-label").textContent = focus ?
-    `${focus.profile?.name ?? focus.name ?? "Target"} · ${Math.round(distance(player,focus))} m` : "";
-  get("notice").textContent = session.time < session.hintExpires ? session.hint : "";
-  weaponButtons.forEach((button, i) => {
-    const active = player.weapon === i;
-    button.classList.toggle("active", active);
-    button.classList.toggle("depleted",player.ammo < WEAPONS[i].cost);
-    button.setAttribute("aria-pressed", String(active));
-  });
-  drawRadar(next);
+  setHudText(hud.mode,mode);
+  const speed = lost ? -1 : Math.round(Math.abs(pose.speed)*3.6);
+  if (hudValues.speed !== speed) {
+    hudValues.speed = speed;
+    setHudText(hud.speed,speed < 0 ? "—" : `${speed} km/h`);
+  }
+  const condition = lost ? "✕ VEHICLE LOST" : inLiquid && mission.lava ? "⚠ LAVA · SWITCH TO HOVER" :
+    mode === "SINKING" ? "⚠ WATER HAZARD" :
+    critical && chilled ? "⚠ CRITICAL · SLOWED" : critical ? "⚠ CRITICAL" : chilled ? "❄ CHILLED · SLOWED" : "";
+  setHudText(hud.condition,condition);
+  if (hud.condition.hidden === Boolean(condition)) hud.condition.hidden = !condition;
+
+  const {ammo,weapon,cooldown} = player;
+  const activeWeapon = WEAPONS[weapon];
+  if (hudValues.weapon !== weapon || hudValues.ammo !== ammo || hudValues.lost !== lost) {
+    const previousWeapon = hudValues.weapon, previousAmmo = hudValues.ammo, previousLost = hudValues.lost;
+    hudValues.weapon = weapon;
+    hudValues.ammo = ammo;
+    hudValues.lost = lost;
+    setHudText(hud.weapon,activeWeapon.name);
+    setHudText(hud.ammo,ammo);
+    for (let i=0;i<weaponButtons.length;i++) {
+      const button = weaponButtons[i], active = weapon === i, cost = WEAPONS[i].cost;
+      if (previousWeapon === undefined || active !== (previousWeapon === i)) {
+        button.classList.toggle("active",active);
+        button.setAttribute("aria-pressed",String(active));
+      }
+      if (previousAmmo === undefined || (ammo < cost) !== (previousAmmo < cost)) button.classList.toggle("depleted",ammo < cost);
+      if (previousLost !== lost) button.disabled = lost;
+    }
+  }
+  setHudText(hud.weaponState,lost ? "OFFLINE" : ammo < activeWeapon.cost ? "NO CHARGES" :
+    cooldown > 0 ? "LOADING" : activeWeapon.cost ? "READY" : "NO COST");
+
+  const aim = renderer.reticleY;
+  if (hudValues.aim !== aim) {
+    hudValues.aim = aim;
+    hud.aim.style.top = `${aim*100}%`;
+  }
+  if (hud.reticle.hidden !== lost) hud.reticle.hidden = lost;
+  const aimState = lost ? "" : session.aimLimited ? "limited" : focus ? focusType : "";
+  if (hudValues.aimState !== aimState) {
+    hudValues.aimState = aimState;
+    hud.reticle.className = aimState;
+    hud.target.className = aimState;
+  }
+  const targetRange = aimState && focus ? Math.round(distance(player,focus)) : 0;
+  if (hudValues.focus !== focus || hudValues.targetRange !== targetRange || hudValues.targetState !== aimState) {
+    hudValues.focus = focus;
+    hudValues.targetRange = targetRange;
+    hudValues.targetState = aimState;
+    const label = aimState === "limited" ? "GUN DEPRESSION LIMIT" : aimState ?
+      `${aimState.toUpperCase()}${focus.profile?.name || focus.name ? ` · ${focus.profile?.name ?? focus.name}` : ""} · ${targetRange} m` : "";
+    setHudText(hud.target,label);
+    if (hud.target.hidden === Boolean(label)) hud.target.hidden = !label;
+  }
+
+  const threat = session.hudThreat;
+  const hit = time-(player.hitAt ?? -Infinity) < .75 || damage > 0;
+  const windingUp = threat?.warning && threat.hp > 0;
+  const warning = hit && !spectating ? "HIT TAKEN" : windingUp ? "HOSTILE CHARGING" : "";
+  if (hud.warning.hidden === Boolean(warning)) hud.warning.hidden = !warning;
+  setHudText(hud.warningText,warning);
+  if (warning === "HIT TAKEN") setHudText(hud.warningIcon,hudBearing(player.hitFromX,player.hitFromZ));
+  else if (windingUp) {
+    const observer = spectating ? cameraPlayer() : pose;
+    setHudText(hud.warningIcon,hudBearing(threat.x-observer.x,threat.z-observer.z));
+  }
+  setHudText(hud.notice,time < session.hintExpires ? session.hint : "");
+  const flash = hudSettings.screenEffects && !hudSettings.reduced ? Math.round(damage*24)/24 : 0;
+  const frost = hudSettings.screenEffects && chilled ? hudSettings.reduced ? .4 : .8 : 0;
+  if (hudValues.flash !== flash) {
+    hudValues.flash = flash;
+    hud.damage.style.opacity = String(flash);
+  }
+  if (hudValues.frost !== frost) {
+    hudValues.frost = frost;
+    hud.chill.style.opacity = String(frost);
+  }
 }
 
 function resetFps() {
@@ -851,7 +1106,7 @@ function frame(now) {
     if (sample) sample.cpu.update = performance.now()-updateStarted;
     renderScene(sample);
     const hudStarted = sample ? performance.now() : 0;
-    updateHud();
+    updateHud(now);
     if (sample) sample.cpu.hud = performance.now()-hudStarted;
   } finally {
     if (sample) {
@@ -901,6 +1156,7 @@ document.addEventListener("keydown", event => {
     return;
   }
   if (state !== "playing" || !controls.has(event.code)) return;
+  if (event.code === "Space" && event.target?.closest?.("button:not([data-key]), a[href]")) return;
   event.preventDefault();
   keys.add(event.code);
   if (!event.repeat) action(event.code);
@@ -1001,10 +1257,20 @@ musicButtons.forEach(button => button.addEventListener("click",() => {
   updateAudio();
   sound.unlock();
 }));
+soundtrackSelectors.forEach(select => select.addEventListener("change",() => {
+  sound.setSoundtrack(select.value);
+  save("iron-surge-soundtrack",sound.soundtrack);
+  updateAudio();
+  sound.unlock();
+}));
 document.addEventListener("pointerdown",() => {
   if (state === "menu") sound.unlock();
 });
-get("radar").addEventListener("click",toggleMap);
+radarToggle.addEventListener("click",toggleMap);
+gameRoot.addEventListener("click",event => {
+  // Pointer-operated HUD buttons must not capture the driver's next Space press.
+  if (state === "playing" && event.detail > 0 && event.target.closest(".hud button")) canvas.focus();
+});
 get("launch").addEventListener("click", () => startMission(selected));
 get("pause").addEventListener("click", pause);
 get("dialog-action").addEventListener("click", () => afterDialog());

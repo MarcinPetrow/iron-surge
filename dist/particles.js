@@ -15,7 +15,9 @@ const FX = Object.freeze({
   ice: {shape:3, glow:true, gravity:5.8, drag:1.55, bounce:.16},
   ripple: {shape:4, surface:true, growth:4.1, ambient:true},
   wake: {shape:7, surface:true, advected:true, drag:.39, growth:1.17, ambient:true},
-  scorch: {shape:5, surface:true, growth:.08},
+  bullet: {shape:5, surface:true, decalLimit:28},
+  scorch: {shape:5, surface:true, decalLimit:18},
+  tread: {shape:12, surface:true, track:true, ambient:true, decalLimit:36},
   ember: {shape:2, glow:true, streak:true, gravity:3.9, drag:1.27, bounce:.24},
   fire: {shape:1, glow:true, growth:.66, lift:1.7},
   ion: {shape:4, glow:true, growth:2.9},
@@ -30,6 +32,45 @@ const FX = Object.freeze({
 const FX_WATER = [.65,.87,1];
 const FX_HEAT = [1,.36,.085];
 const FX_SMOKE = [.27,.276,.31];
+const FX_BULLET = [.053,.046,.039];
+const FX_SCORCH = [.045,.039,.050];
+const FX_TREAD_GROUND = [.072,.055,.039];
+const FX_TREAD_PAVEMENT = [.068,.077,.081];
+const FX_TREAD_WIDTH = .36;
+const FX_STILL = [0,0,0];
+const FX_UP = [0,1,0];
+const FX_DECAL_LIFT = .028;
+const FX_IMPACT_MARKS = {
+  shot:["bullet",.23,6,FX_BULLET,.78],
+  rail:["bullet",.29,7,FX_BULLET,.78],
+  pulse:["scorch",.43,9,FX_SCORCH,.67],
+  plasma:["scorch",.88,11,FX_SCORCH,.67],
+  grenade:["scorch",1.16,13,FX_SCORCH,.67]
+};
+
+function particleSurfaceTangent(normal) {
+  return normalized(cross(normal,Math.abs(normal[1])>.9 ? [0,0,1] : FX_UP));
+}
+
+function particleTrackTangent(normal,x,z) {
+  return normalized([x,-(normal[0]*x+normal[2]*z)/normal[1],z]);
+}
+
+function particleDecalAxes(p,size) {
+  const {style,normal} = p;
+  const u = style.track ? particleTrackTangent(normal,p.vx,p.vz) : particleSurfaceTangent(normal);
+  const v = cross(normal,u), width = style.track ? size*FX_TREAD_WIDTH : size;
+  for (let i=0;i<3;i++) {
+    u[i] *= size;
+    v[i] *= width;
+  }
+  return [u,v];
+}
+
+function particleDecalFade(delta) {
+  return clamp((55**2-dot(delta,delta))/(55**2-44**2),0,1);
+}
+
 const FX_WEAPON_MUZZLES = {
   shot:["cannonFlash",2.35,.94,.135],
   pulse:["pulseFlash",.62,.92,.21],
@@ -47,6 +88,9 @@ class ParticleSystem {
     this.live = [];
     this.free = Array.from({length:capacity},() => ({}));
     this.fires = [];
+    this.decals = {tread:0,scorch:0,bullet:0};
+    this.decalOrder = 0;
+    this.trackContact = new WeakMap();
   }
 
   range(lo, hi) {
@@ -61,19 +105,35 @@ class ParticleSystem {
     if (this.floor) return this.floor.heightAt(x,z);
     return hazardAt(this.mission,x,z) ? -.1 : 0;
   }
+  remove(index) {
+    const p = this.live[index], last = this.live.pop();
+    if (index < this.live.length) this.live[index] = last;
+    if (p.style.decalLimit) this.decals[p.type]--;
+    return p;
+  }
 
-  add(type, point, velocity, size, life, color, opacity = 1, normal = [0,1,0]) {
+
+  add(type, point, velocity, size, life, color, opacity = 1, normal = FX_UP) {
     const style = FX[type];
-    const routine = type === "dust" || type === "ripple" || type === "wake" || type === "droplet" || type === "vapor" || type === "scorch";
-    if (routine && this.free.length <= Math.min(72,Math.floor(this.capacity*.18))) return;
-    let p = this.free.pop();
-    if (!p) {
-      if (!style.light && !style.priority) return;
-      const replace = this.live.findIndex(candidate => !candidate.style.light && !candidate.style.priority);
-      if (replace < 0) return;
-      p = this.live[replace];
-      const last = this.live.pop();
-      if (replace < this.live.length) this.live[replace] = last;
+    let p;
+    if (style.decalLimit && this.decals[type]>=style.decalLimit) {
+      // Reuse the oldest mark of this kind without consuming the combat reserve.
+      let oldest = -1;
+      for (let i=0;i<this.live.length;i++) {
+        const candidate = this.live[i];
+        if (candidate.type===type && (oldest<0 || candidate.decalOrder<this.live[oldest].decalOrder)) oldest = i;
+      }
+      p = this.remove(oldest);
+    } else {
+      const routine = style.decalLimit || style.ambient;
+      if (routine && this.free.length <= Math.min(72,Math.floor(this.capacity*.18))) return;
+      p = this.free.pop();
+      if (!p) {
+        if (!style.light && !style.priority) return;
+        const replace = this.live.findIndex(candidate => !candidate.style.light && !candidate.style.priority);
+        if (replace < 0) return;
+        p = this.remove(replace);
+      }
     }
     p.type = type;
     p.style = style;
@@ -85,10 +145,18 @@ class ParticleSystem {
     p.color = color;
     p.opacity = opacity;
     p.normal = normal;
-    p.angle = this.range(0,TAU);
-    p.spin = this.range(-1.9,1.9);
-    p.seed = this.range(0,64);
+    if (style.decalLimit) {
+      p.decalOrder = ++this.decalOrder;
+      p.angle = 0;
+      p.spin = 0;
+      p.seed = style.track ? Math.abs(p.x*11+p.z*17)%64 : this.range(0,64);
+    } else {
+      p.angle = this.range(0,TAU);
+      p.spin = this.range(-1.9,1.9);
+      p.seed = this.range(0,64);
+    }
     p.bounces = 0;
+    if (style.decalLimit) this.decals[type]++;
     this.live.push(p);
   }
 
@@ -112,6 +180,36 @@ class ParticleSystem {
     this.add("ripple",[point[0],level,point[2]],[0,0,0],.17*scale,.76,FX_WATER,.49);
     this.add("vapor",point,[direction[0],1.15,direction[2]],.30*scale,.64,FX_WATER,.32);
   }
+  groundDecal(type,x,z,direction,size,life,color,opacity,material) {
+    const city = this.mission.city && this.mission.cityGeography;
+    const bridge = city && city.bridge(x,z);
+    const y = this.floorAt(x,z), normal = this.floor?.normalAt(x,z) ?? FX_UP;
+    if (normal[1]<(FX[type].track ? .84 : .65)) return;
+    const u = FX[type].track ? particleTrackTangent(normal,direction[0],direction[2]) : particleSurfaceTangent(normal);
+    const v = cross(normal,u), width = FX[type].track ? FX_TREAD_WIDTH : 1;
+    // Keep the entire footprint on the same dry plane. Shrink at edges and grade changes.
+    for (let radius=size;radius>=.08;radius*=.62) {
+      let supported = true;
+      for (let i=-1;i<=1 && supported;i++) {
+        for (let j=-1;j<=1;j++) {
+          if (!i && !j) continue;
+          const dx = radius*(u[0]*i+v[0]*j*width), dz = radius*(u[2]*i+v[2]*j*width);
+          const expected = y+radius*(u[1]*i+v[1]*j*width);
+          if (this.surface(x+dx,z+dz)!==material || (city && city.bridge(x+dx,z+dz)!==bridge) ||
+              Math.abs(this.floorAt(x+dx,z+dz)-expected)>.019) {
+            supported = false;
+            break;
+          }
+        }
+      }
+      if (!supported) continue;
+      // City asphalt, junctions and deck overlays sit above the collision surface.
+      const overlay = bridge ? .19 : city && material==="pavement" ? .083 : 0;
+      this.add(type,[x,y+overlay+FX_DECAL_LIFT,z],direction,radius,life,color,opacity,normal);
+      return;
+    }
+  }
+
 
   wake(unit, traveled, velocity, time) {
     if (traveled < .015 || time < (unit.nextWake ?? 0)) return;
@@ -138,6 +236,31 @@ class ParticleSystem {
         const dust = this.mission.ground.map(v => v*.78 + .23);
         this.add("dust",point,drift,.27 + strength*.18,this.range(.74,1.34),dust,type === "pavement" ? .28 : .49);
       }
+    }
+  }
+
+  trackPrints(unit) {
+    const track = unit.track ?? 0;
+    const previous = this.trackContact.get(unit);
+    const delta = track-(previous ?? track);
+    if (previous===undefined || unit.hover || unit.hp<=0 || unit.jump?.stage==="air" || Math.abs(delta)>3.5) {
+      this.trackContact.set(unit,track);
+      return;
+    }
+    if (!this.floor || Math.abs(delta)<.94) return;
+    this.trackContact.set(unit,track);
+    const [fx,fz] = forward(unit.angle);
+    const rear = Math.sign(delta)*1.28;
+    const spacing = 1.10*(unit.vehicle?.scale?.[0] ?? 1);
+    const direction = [fx,0,fz];
+    for (let side=-1;side<=1;side+=2) {
+      const x = unit.x-fx*rear+fz*spacing*side;
+      const z = unit.z-fz*rear-fx*spacing*side;
+      const material = this.surface(x,z);
+      if (material!=="earth" && material!=="pavement") continue;
+      const paved = material==="pavement" || (this.mission.city && this.mission.cityGeography.bridge(x,z));
+      this.groundDecal("tread",x,z,direction,.59,7.8,
+        paved ? FX_TREAD_PAVEMENT : FX_TREAD_GROUND,paved ? .25 : .47,material);
     }
   }
 
@@ -179,7 +302,8 @@ class ParticleSystem {
     this.add("smoke",point,velocity,.20,.69,FX_SMOKE,.58);
   }
 
-  impact(point, normal, surface, incoming, color, pulse, effect) {
+  impact(point, normal, surface, incoming, color, pulse, effect, markSize = 0) {
+    if (surface === "air") return;
     const n = normal;
     const surfacePoint = point.map((v,i) => v + n[i]*.031);
     const incident = dot(incoming,n);
@@ -201,36 +325,47 @@ class ParticleSystem {
       const sparkColor = pulse || effect === "shot" ? color : [1,.67,.27];
       this.spray("spark",surfacePoint,reflected,pulse ? 21 : 15,effect === "shot" ? 22 : 16,sparkColor,effect === "shot" ? .46 : .65);
       this.add("smoke",surfacePoint,[n[0]*.72,.55+n[1]*.4,n[2]*.72],.21,.91,FX_SMOKE,.58);
-      if (surface !== "armor") this.add("scorch",surfacePoint,[0,0,0],pulse ? .43 : .27,6.2,[.045,.039,.050],.67,n);
     }
     this.add("flash",surfacePoint,[0,0,0],pulse ? .65 : effect === "shot" ? .52 : .37,.105,color,.83);
     if (effect === "pulse") {
       const ring = point.map((v,i) => v+n[i]*.13);
       this.add("pulseImpact",ring,[0,0,0],.56,.36,color,.83,n);
     } else if (pulse) this.add("ion",surfacePoint,[0,.22,0],.30,.29,color,.7);
+    const mark = FX_IMPACT_MARKS[effect];
+    if (!mark) return;
+    const [type,size,life,tint,opacity] = mark;
+    if (surface==="earth" || surface==="pavement") {
+      const [x,y,z] = point;
+      if (Math.abs(y-this.floorAt(x,z))<.055) this.groundDecal(type,x,z,FX_STILL,size,life,tint,opacity,surface);
+    } else if (markSize>=.08) {
+      this.add(type,surfacePoint,FX_STILL,Math.min(size,markSize),life,tint,opacity,normal);
+    }
   }
 
-  weaponImpact(weapon, point, normal, color = weapon.color) {
+  weaponImpact(weapon, point, normal, color = weapon.color, surface) {
     const offset = point.map((v,i) => v+normal[i]*.10);
     const {effect} = weapon;
+    const supported = surface!=="water" && surface!=="lava" && surface!=="air";
     if (effect === "grenade") {
       this.add("flash",offset,[0,.37,0],1.54,.22,color,.97);
-      this.add("blastWave",offset,[0,0,0],1.03,.47,color,.62,normal);
+      if (supported) this.add("blastWave",offset,FX_STILL,1.03,.47,color,.62,normal);
       this.add("blast",offset,[normal[0],1.8,normal[2]],.92,.55,color,.81);
-      this.spray("debris",offset,normal,16,12,[.41,.31,.24],1.12);
+      if (supported) this.spray("debris",offset,normal,16,12,[.41,.31,.24],1.12);
       this.add("thickSmoke",offset,[0,1.62,0],.79,1.86,[.29,.25,.23],.78);
     } else if (effect === "plasma") {
-      this.add("pulseImpact",offset,[0,0,0],1.06,.53,color,.93,normal);
+      if (supported) this.add("pulseImpact",offset,FX_STILL,1.06,.53,color,.93,normal);
       this.add("detonation",offset,[0,.8,0],1.95,.28,color,.77);
-      this.spray("ember",offset,normal,19,12,color,1.3);
+      if (surface!=="water") this.spray("ember",offset,normal,19,12,color,1.3);
       this.add("vapor",offset,[0,.9,0],.74,1.15,colorScale(color,.55),.72);
     } else if (effect === "cryo") {
       this.add("smoke",offset,[0,.4,0],.84,1.02,colorScale(color,.78),.81);
-      this.spray("ice",offset,normal,16,9,color,1.1);
-      this.add("pulseImpact",offset,[0,0,0],.49,.42,color,.68,normal);
+      if (surface!=="lava") this.spray("ice",offset,normal,16,9,color,1.1);
+      if (supported) this.add("pulseImpact",offset,FX_STILL,.49,.42,color,.68,normal);
     } else if (effect === "rail") {
-      this.add("pulseImpact",offset,[0,0,0],.48,.29,color,.91,normal);
-      this.spray("spark",offset,normal,9,23,color,.34);
+      if (supported) {
+        this.add("pulseImpact",offset,FX_STILL,.48,.29,color,.91,normal);
+        this.spray("spark",offset,normal,9,23,color,.34);
+      }
     }
   }
 
@@ -267,6 +402,7 @@ class ParticleSystem {
       if (vehicle) this.add("blastWave",[x,ground+.37,z],[0,0,0],2.5*scale,.78,[1,.71,.36],.87,normal);
       else this.add("shock",[x,ground+.10,z],[0,0,0],1.72*scale,.63,[1,.56,.26],.66,normal);
       if (material !== "lava") {
+        this.groundDecal("scorch",x,z,FX_STILL,(vehicle ? 1.35 : .68)*scale,15,FX_SCORCH,.60,material);
         const dust = colorScale(this.mission.ground,1.36);
         this.add("dust",[x,ground+.43,z],[.68,.51,-.42],2.16*scale,1.66,dust,.72);
         if (vehicle) {
@@ -323,11 +459,7 @@ class ParticleSystem {
           }
         }
       }
-      if (p.age >= p.life) {
-        this.live[i] = this.live[this.live.length-1];
-        this.live.pop();
-        this.free.push(p);
-      }
+      if (p.age >= p.life) this.free.push(this.remove(i));
     }
     this.fires = this.fires.filter(fire => {
       fire.age += dt;
@@ -361,7 +493,32 @@ function particleSize(p) {
 function particleOpacity(p) {
   const age = p.age/p.life;
   if (p.style.light) return p.opacity*Math.pow(1-age,1.35);
-  if (p.type === "scorch") return p.opacity*(1-clamp((age-.68)/.32,0,1));
+  if (p.style.decalLimit) return p.opacity*(1-clamp((age-.60)/.40,0,1));
   const fadeIn = p.style.shape === 0 ? clamp(.28+age*7,0,1) : 1;
   return p.opacity*fadeIn*Math.pow(1-age,p.style.streak ? .61 : 1.24);
+}
+
+function weatherParticleRate(weather) {
+  return weather?.profile === "rain" ? 96 : weather?.profile === "dust" ? 12 : 0;
+}
+
+function spawnWeather(particles,weather,camera,amount,random = particles.random,incoming = false) {
+  const {eye,front,right,up,zoom} = camera;
+  const rain = weather.profile === "rain";
+  const wind = weather.wind;
+  const color = rain ? [.62,.73,.84] : [.55,.42,.29];
+  for (let i=0;i<amount;i++) {
+    const distance = lerp(4,32,random());
+    const dx = (random()*2-1)*distance/zoom[0];
+    const dy = (rain && incoming ? lerp(.35,1.28,random()) : random()*2-1)*distance/zoom[1];
+    const point = eye.map((value,axis) => value+front[axis]*distance+right[axis]*dx+up[axis]*dy);
+    if (point[1] < particles.floorAt(point[0],point[2])+.3) continue;
+    if (rain) {
+      particles.add("droplet",point,[1.6*wind,-lerp(11,17,random()),-.6*wind],
+        lerp(.018,.034,random()),1.2,color,lerp(.24,.56,random()));
+    } else {
+      particles.add("dust",point,[2.8*wind,lerp(-.18,.34,random()),-1.1*wind],
+        lerp(.32,1.0,random()),lerp(1.3,2.4,random()),color,lerp(.16,.33,random()));
+    }
+  }
 }

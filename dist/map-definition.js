@@ -13,6 +13,13 @@ const MAP_LIGHTING_PRESETS = {
   night:{sky:["#101b2c","#2d4356"],fog:[.14,.20,.27],mist:[.009,.008,18],
     sun:[-.67,.39,.63],sunlight:[.26,.32,.46],ambient:[.21,.25,.32]}
 };
+const MAP_WEATHER_PRESETS = {
+  clear:{label:"Clear",wind:1,wetness:0,fog:0,tint:[.56,.60,.63]},
+  rain:{label:"Rain",wind:1.55,wetness:.85,fog:.36,tint:[.39,.46,.51]},
+  mist:{label:"Mist",wind:.60,wetness:.42,fog:.75,tint:[.59,.63,.64]},
+  dust:{label:"Dust wind",wind:1.80,wetness:0,fog:.46,tint:[.55,.44,.32]}
+};
+const MAP_WEATHER_RANGES = {wind:[0,2],wetness:[0,1],fog:[0,1]};
 const MAP_EXPOSURE_LIMIT = 1.5;
 const CITY_MAP_LIGHTING = {
   sky:["#263945","#81959d"],fog:[.47,.53,.55],mist:[.003,.002,26],
@@ -23,17 +30,22 @@ const MAP_LIGHT_TONES = {
   cool:{name:"Cool",color:[.59,.78,1]},
   warm:{name:"Warm",color:[1,.60,.29]}
 };
-const MAP_SCENERY = ["container","wreck","silo","crane","antenna","pylon","basalt","solar","transformer","gantry","bastion","dam","hangar"];
+const MAP_SCENERY = ["container","wreck","silo","crane","antenna","pylon","basalt","solar",
+  "transformer","gantry","bastion","dam","hangar",...Object.keys(INDUSTRIAL_PREFABS)];
 const MAP_KINDS = {
   start:"Start", exit:"Extraction", target:"Target", enemy:"Enemy", supply:"Supplies",
-  road:"Road", crossing:"Bridge", island:"Island", relief:"Elevation", scenery:"Scenery", light:"Point Light", probe:"Reflection Probe", sector:"Sector"
+  road:"Road", crossing:"Bridge", island:"Island", relief:"Elevation", terrain:"Terrain paint", scenery:"Scenery",
+  decal:"Ground marking", light:"Point Light", probe:"Reflection Probe", sector:"Sector"
 };
-const MAP_RECTANGLES = new Set(["road","crossing","island","relief","scenery","probe"]);
-const MAP_FIELDS = ["schemaVersion","generatorVersion","mapId","title","seed","radius","profile","template","hazard","objects","city","lighting"];
+const MAP_RECTANGLES = new Set(["road","crossing","island","relief","terrain","scenery","decal","probe"]);
+const MAP_FIELDS = ["schemaVersion","generatorVersion","mapId","title","seed","radius","profile","template","hazard","objects",
+  "city","lighting","weather","biome"];
 const MAP_OBJECT_FIELDS = {
   start:[], exit:[], target:["model","core"], enemy:["model"], supply:[],
   road:["width","depth"], crossing:["width","depth"], island:["width","depth"],
-  relief:["width","depth","height"], scenery:["width","depth","height","model"], light:["height","tone","strength"], probe:["width","depth","height"], sector:["title","radius"]
+  relief:["width","depth","height"], terrain:["width","depth","model","strength","blend"],
+  scenery:["width","depth","height","model","rotation","variant","material"], decal:["width","depth","model"],
+  light:["height","tone","strength"], probe:["width","depth","height"], sector:["title","radius"]
 };
 const MAP_MAX_OBJECTS = 220;
 const MAP_MAX_BYTES = 256 * 1024;
@@ -74,6 +86,18 @@ function validateMapDefinition(map) {
       add("The HDR panorama in the map file uses an unsupported format.");
     }
   }
+  if (Object.hasOwn(map,"weather")) {
+    const {weather} = map;
+    if (!weather || typeof weather !== "object" || Array.isArray(weather) ||
+        typeof weather.profile !== "string" || !Object.hasOwn(MAP_WEATHER_PRESETS,weather.profile) ||
+        Object.keys(weather).some(key => key !== "profile" &&
+          (!Object.hasOwn(MAP_WEATHER_RANGES,key) || !mapNumber(weather[key],...MAP_WEATHER_RANGES[key])))) {
+      add("Invalid weather profile, wind, wetness, or fog.");
+    }
+  }
+  if (Object.hasOwn(map,"biome") && (typeof map.biome !== "string" || !Object.hasOwn(vegetationBiomes,map.biome))) {
+    add("Unknown vegetation biome.");
+  }
   if (map.hazard !== null) {
     const {type,south,north} = map.hazard ?? {};
     if (!map.hazard || typeof map.hazard !== "object" || Object.keys(map.hazard).some(key => !["type","south","north"].includes(key)) ||
@@ -102,7 +126,28 @@ function validateMapDefinition(map) {
       add(`${label}: width and depth are out of range.`,id);
     }
     if (kind === "relief" && !mapNumber(height,-80,120)) add("Elevation must be between −80 and 120 m.",id);
-    if (kind === "scenery" && (!MAP_SCENERY.includes(model) || !mapNumber(height,.5,90))) add("Invalid scenery model or height.",id);
+    if (kind === "scenery") {
+      if (!MAP_SCENERY.includes(model) || !mapNumber(height,.5,90)) add("Invalid scenery model or height.",id);
+      else if (Object.hasOwn(object,"rotation") || Object.hasOwn(object,"variant") || Object.hasOwn(object,"material")) {
+        const {rotation = 0,variant = "auto",material = "default"} = object;
+        if (!Object.hasOwn(INDUSTRIAL_PREFABS,model)) add("Rotation, finish and material are only available for industrial prefabs.",id);
+        else if (!Number.isInteger(rotation) || !mapNumber(rotation,0,3) ||
+            typeof variant !== "string" || !Object.hasOwn(INDUSTRIAL_VARIANTS,variant)) {
+          add("An industrial prefab requires a rotation from 0 to 3 quarter turns and a supported finish.",id);
+        } else if (typeof material !== "string" || !Object.hasOwn(INDUSTRIAL_CLADDING,material)) {
+          add("Unknown industrial cladding material.",id);
+        }
+      }
+    }
+    if (kind === "terrain" && (typeof model !== "string" || !Object.hasOwn(terrainPaintProfiles,model) ||
+        !mapNumber(width,12,250) || !mapNumber(depth,12,250) ||
+        !mapNumber(object.strength,.1,1) || !mapNumber(object.blend,.05,1))) {
+      add("Terrain paint requires a surface, dimensions of 12 to 250 m, strength of 0.1 to 1, and edge blend of 0.05 to 1.",id);
+    }
+    if (kind === "decal" && (typeof model !== "string" || !Object.hasOwn(terrainDecalStyles,model) ||
+        !mapNumber(width,.5,20) || !mapNumber(depth,.5,20))) {
+      add("A ground marking requires a style and dimensions of 0.5 to 20 m.",id);
+    }
     if (kind === "light" && (!mapNumber(height,.5,30) || !mapNumber(object.strength,.25,4) ||
         typeof object.tone !== "string" || !Object.hasOwn(MAP_LIGHT_TONES,object.tone))) {
       add("A light requires a color, a height of 0.5 to 30 m, and an intensity of 0.25 to 4.",id);
@@ -154,7 +199,11 @@ function campaignMapDefinition(index) {
   append("crossing",mission.crossings,rect);
   append("island",mission.islands,rect);
   append("relief",mission.relief,([x,z,width,depth,height]) => ({x,z,width:width*2,depth:depth*2,height}));
-  append("scenery",mission.works,([model,x,z,width,height,depth]) => ({x,z,width,height,depth,model}));
+  append("scenery",mission.works,([model,x,z,width,height,depth,rotation,variant,material]) => ({
+    x,z,width,height,depth,model,
+    ...(rotation === undefined ? {} : {rotation}), ...(variant === undefined ? {} : {variant}),
+    ...(material === undefined ? {} : {material})
+  }));
   append("sector",mission.sectors,([title,x,z,radius]) => ({title,x,z,radius}));
   const hazard = mission.hazard ? {type:mission.lava ? "lava" : "water",south:mission.hazard[0],north:mission.hazard[1]} : null;
   return {schemaVersion:MAP_SCHEMA_VERSION,generatorVersion:MAP_GENERATOR_VERSION,mapId:`campaign-${index+1}`,
@@ -173,8 +222,12 @@ function emptyMapDefinition() {
 function mapLightingFor(map) {
   const lighting = map.lighting;
   const preset = lighting && MAP_LIGHTING_PRESETS[lighting.profile];
-  const {sky,fog,mist,sun,sunlight,ambient} = preset ?? (map.city && map.profile === 0 ? CITY_MAP_LIGHTING : missions[map.profile]);
-  return {sky,fog,mist,sun,sunlight,ambient,exposure:lighting?.exposure ?? 0,environmentPanorama:lighting?.panorama};
+  const {sky,fog:baseFog,mist:baseMist,sun,sunlight,ambient} = preset ?? (map.city && map.profile === 0 ? CITY_MAP_LIGHTING : missions[map.profile]);
+  const weather = map.weather && {...MAP_WEATHER_PRESETS[map.weather.profile],...map.weather};
+  const density = weather?.fog ?? 0;
+  const fog = density ? baseFog.map((value,i) => lerp(value,weather.tint[i],density*.60)) : baseFog;
+  const mist = density ? [baseMist[0]+density*.013,baseMist[1]+density*.026,baseMist[2]] : baseMist;
+  return {sky,fog,mist,sun,sunlight,ambient,weather,exposure:lighting?.exposure ?? 0,environmentPanorama:lighting?.panorama};
 }
 
 function mapPointLights(objects) {
@@ -200,6 +253,7 @@ function missionFromMapDefinition(map) {
     } : {}),
     ...mapLightingFor(map), pointLights:mapPointLights(map.objects), reflectionProbe:objects("probe")[0],
     name:map.title, terrainProfile:map.profile, generationSeed:map.seed,
+    biome:map.biome,surfacePaint:objects("terrain"),surfaceDecals:objects("decal"),
     landmarkSet:map.template === 0 ? "railway" : map.template === 2 ? "caldera" : null,
     worldRadius:map.radius === WORLD ? undefined : map.radius,
     gridPitch:map.city ? Math.max(12,map.radius/100) : large ? 22 : undefined,
@@ -210,7 +264,13 @@ function missionFromMapDefinition(map) {
     hazard:map.hazard ? [map.hazard.south,map.hazard.north] : undefined, lava:map.hazard?.type === "lava",
     roads:objects("road").map(rect), crossings:objects("crossing").map(rect), islands:objects("island").map(rect),
     relief:objects("relief").map(({x,z,width,depth,height}) => [x,z,width/2,depth/2,height]),
-    works:objects("scenery").map(({model,x,z,width,height,depth}) => [model,x,z,width,height,depth]),
+    works:objects("scenery").map(({model,x,z,width,height,depth,rotation,variant,material}) => {
+      const work = [model,x,z,width,height,depth];
+      if (rotation !== undefined || variant !== undefined || material !== undefined) work.push(rotation ?? 0);
+      if (variant !== undefined || material !== undefined) work.push(variant ?? "auto");
+      if (material !== undefined) work.push(material);
+      return work;
+    }),
     sectors:objects("sector").map(({title,x,z,radius}) => [title,x,z,radius]),
     supplies:objects("supply").map(point), enemies:objects("enemy").map(({x,z,model}) => [x,z,model]),
     targets:targets.map(point), targetModels:targets.map(({model,core}) => ({model,core}))

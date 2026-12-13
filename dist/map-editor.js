@@ -2,15 +2,17 @@
 
 const MAP_COLORS = {
   start:"#8aeaff", exit:"#86f7ae", target:"#ffbb69", enemy:"#f78177", supply:"#a3cf9a",
-  road:"#555f6a", crossing:"#b6bfc7", island:"#526b54", relief:"#9b8e63", scenery:"#ab8999", light:"#fbe693", probe:"#9ccaff", sector:"#aeb5bf"
+  road:"#555f6a", crossing:"#b6bfc7", island:"#526b54", relief:"#9b8e63", terrain:"#91ac72",
+  scenery:"#ab8999", decal:"#e0b351", light:"#fbe693", probe:"#9ccaff", sector:"#aeb5bf"
 };
 const MAP_SCENERY_NAMES = {crane:"Crane",basalt:"Basalt Formation",gantry:"Gantry",dam:"Dam",hangar:"Hangar"};
+const mapSceneryName = model => INDUSTRIAL_PREFABS[model]?.name ?? MAP_SCENERY_NAMES[model] ?? BREAKABLES[model]?.[0] ?? model;
 
 const MAP_EDITOR_LAYERS = {
-  heights:["relief"],
+  heights:["relief","terrain"],
   roads:["road"],
   hazards:["crossing","island"],
-  scenery:["scenery","light","probe"],
+  scenery:["scenery","decal","light","probe"],
   mission:["sector","start","exit","target","enemy","supply"]
 };
 function mapEditorLayer(kind) {
@@ -18,7 +20,8 @@ function mapEditorLayer(kind) {
 }
 
 function mapEditorCanRotate(object) {
-  return object.width !== object.depth && (["road","island","relief","probe"].includes(object.kind) ||
+  if (object.kind === "scenery" && Object.hasOwn(INDUSTRIAL_PREFABS,object.model)) return true;
+  return object.width !== object.depth && (["road","island","relief","terrain","decal","probe"].includes(object.kind) ||
     object.kind === "scenery" && object.model === "container");
 }
 
@@ -85,6 +88,32 @@ class MapEditor {
     get("map-template").replaceChildren(mapOption("empty","Blank map"),...missions.map((mission,i) => mapOption(i,mission.name)));
     get("map-template").value = "0";
     get("map-kind").replaceChildren(...Object.entries(MAP_KINDS).map(([kind,title]) => mapOption(kind,title)));
+    const sceneryGroup = (label,models) => {
+      const group = document.createElement("optgroup");
+      group.label = label;
+      group.append(...models.map(model => mapOption(model,mapSceneryName(model))));
+      return group;
+    };
+    get("map-scenery-model").replaceChildren(
+      sceneryGroup("Existing scenery",MAP_SCENERY.filter(model => !Object.hasOwn(INDUSTRIAL_PREFABS,model))),
+      sceneryGroup("Industrial prefabs",Object.keys(INDUSTRIAL_PREFABS)));
+    get("map-scenery-model").value = "container";
+    get("map-kind").addEventListener("change",() => { get("map-scenery-choice").hidden = get("map-kind").value !== "scenery"; });
+    for (const [field,options] of [["biome",vegetationBiomes],["weather",MAP_WEATHER_PRESETS]]) {
+      get("map-"+field).replaceChildren(mapOption("","Use map profile"),
+        ...Object.entries(options).map(([id,{label}]) => mapOption(id,label)));
+      get("map-"+field).addEventListener("change",event => {
+        const map = {...this.map};
+        const value = event.target.value;
+        if (value) map[field] = field === "weather" ? {profile:value} : value;
+        else delete map[field];
+        this.commit(map);
+      });
+    }
+    for (const name of Object.keys(MAP_WEATHER_RANGES)) {
+      get("map-weather-"+name).addEventListener("change",event => this.commit({...this.map,
+        weather:{...this.map.weather,[name]:mapFieldNumber(event.target)}}));
+    }
     for (const [id,action] of [
       ["map-new",() => this.loadTemplate()],["map-undo",() => this.undo()],["map-add",() => this.add()],
       ["map-city",() => openCityMap(this)],
@@ -261,7 +290,9 @@ class MapEditor {
   renameObject(object) {
     const value = object.kind === "sector" ? object.title :
       object.kind === "enemy" ? ENEMY_TYPES[object.model].name :
-      object.kind === "scenery" ? MAP_SCENERY_NAMES[object.model] ?? BREAKABLES[object.model]?.[0] ?? object.model : "";
+      object.kind === "scenery" ? mapSceneryName(object.model) :
+      object.kind === "terrain" ? terrainPaintProfiles[object.model].label :
+      object.kind === "decal" ? terrainDecalStyles[object.model].label : "";
     return value ? `${MAP_KINDS[object.kind]} · ${value}` : MAP_KINDS[object.kind];
   }
 
@@ -278,7 +309,18 @@ class MapEditor {
     }
     if (position) Object.assign(object,position);
     if (kind === "relief") object.height = 8;
-    if (kind === "scenery") Object.assign(object,{height:5,model:"container"});
+    if (kind === "terrain") {
+      const size = map.city ? Math.max(42,Math.round(map.radius*.024)) : 42;
+      Object.assign(object,{width:size,depth:size,model:"grass",strength:.85,blend:.55});
+    }
+    if (kind === "decal") Object.assign(object,{width:5,depth:3,model:"warning"});
+    if (kind === "scenery") {
+      const model = get("map-scenery-model").value;
+      const preset = INDUSTRIAL_PREFABS[model];
+      if (preset) Object.assign(object,{width:preset.width,height:preset.height,depth:preset.depth});
+      else object.height = 5;
+      object.model = model;
+    }
     if (kind === "light") Object.assign(object,{height:3,tone:"neutral",strength:1.5});
     if (kind === "probe") Object.assign(object,{width:24,depth:24,height:8});
     if (kind === "enemy") object.model = "scout";
@@ -326,8 +368,10 @@ class MapEditor {
   rotate() {
     const objects = this.selectedObjects;
     if (objects.length !== 1 || !mapEditorCanRotate(objects[0])) return;
-    const {id,width,depth} = objects[0];
-    this.changeObject(id,{width:depth,depth:width});
+    const {id,kind,model,width,depth,rotation = 0} = objects[0];
+    const fields = {width:depth,depth:width};
+    if (kind === "scenery" && Object.hasOwn(INDUSTRIAL_PREFABS,model)) fields.rotation = (rotation+1)%4;
+    this.changeObject(id,fields);
   }
 
   select(id,extend = false) {
@@ -358,7 +402,20 @@ class MapEditor {
   }
 
   changeObject(id,fields) {
-    this.commit({...this.map,objects:this.map.objects.map(object => object.id === id ? {...object,...fields} : object)});
+    const objects = this.map.objects.map(object => {
+      if (object.id !== id) return object;
+      if (object.kind === "scenery" && fields.model !== undefined && fields.model !== object.model) {
+        const {rotation,variant,material,...base} = object;
+        const prefab = INDUSTRIAL_PREFABS[fields.model];
+        if (prefab) {
+          const {width,height,depth} = prefab;
+          return {...base,...fields,width,height,depth};
+        }
+        return {...base,...fields};
+      }
+      return {...object,...fields};
+    });
+    this.commit({...this.map,objects});
   }
 
   renderProperties() {
@@ -379,7 +436,7 @@ class MapEditor {
       }
       return;
     }
-    const field = (key,title,type,choices) => {
+    const field = (key,title,type,choices,current = object[key]) => {
       const label = document.createElement("label");
       label.textContent = title;
       const input = document.createElement(choices ? "select" : "input");
@@ -388,8 +445,8 @@ class MapEditor {
         input.type = type;
         if (type === "number") input.step = "any";
       }
-      if (type === "checkbox") input.checked = object[key];
-      else input.value = object[key];
+      if (type === "checkbox") input.checked = current;
+      else input.value = current;
       input.addEventListener("change",() => {
         const value = type === "checkbox" ? input.checked : type === "number" ? mapFieldNumber(input) : input.value;
         this.changeObject(object.id,{[key]:value});
@@ -401,8 +458,21 @@ class MapEditor {
       ["height","Height (m)"],["radius","Radius (m)"]]) {
       if (Object.hasOwn(object,key)) field(key,label,"number");
     }
-    if (object.kind === "scenery") field("model","Model","text",MAP_SCENERY.map(model =>
-      [model,MAP_SCENERY_NAMES[model] ?? BREAKABLES[model]?.[0] ?? model]));
+    if (object.kind === "scenery") {
+      field("model","Model","text",MAP_SCENERY.map(model => [model,mapSceneryName(model)]));
+      if (Object.hasOwn(INDUSTRIAL_PREFABS,object.model)) {
+        field("variant","Finish","text",Object.entries(INDUSTRIAL_VARIANTS),object.variant ?? "auto");
+        field("material","Cladding","text",Object.entries(INDUSTRIAL_CLADDING).map(([id,{label}]) => [id,label]),object.material ?? "default");
+      }
+    }
+    if (object.kind === "terrain") {
+      field("model","Surface","text",Object.entries(terrainPaintProfiles).map(([id,{label}]) => [id,label]));
+      field("strength","Paint strength (0.1–1)","number");
+      field("blend","Edge blend (0.05–1)","number");
+    }
+    if (object.kind === "decal") {
+      field("model","Marking","text",Object.entries(terrainDecalStyles).map(([id,{label}]) => [id,label]));
+    }
     if (object.kind === "enemy") field("model","Enemy profile","text",Object.entries(ENEMY_TYPES).map(([key,{name}]) => [key,name]));
     if (object.kind === "target") {
       field("model","Target model","number",[[0,"Relay"],[1,"Generator"],[2,"Power Unit"],[3,"Industrial Relay"]]);
@@ -425,6 +495,12 @@ class MapEditor {
     }
     get("map-lighting").value = map.lighting?.profile ?? "default";
     get("map-exposure").value = map.lighting?.exposure ?? 0;
+    get("map-biome").value = map.biome ?? "";
+    get("map-weather").value = map.weather?.profile ?? "";
+    get("map-weather-fields").hidden = !map.weather;
+    for (const name of Object.keys(MAP_WEATHER_RANGES)) {
+      get("map-weather-"+name).value = map.weather?.[name] ?? MAP_WEATHER_PRESETS[map.weather?.profile ?? "clear"][name];
+    }
     const panorama = map.lighting?.panorama;
     const hdrLabel = get("map-hdr-label");
     hdrLabel.hidden = !panorama;

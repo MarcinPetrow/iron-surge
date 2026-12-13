@@ -7,15 +7,20 @@
   const status = document.getElementById("benchmark-status");
   const canvas = document.getElementById("benchmark-scene");
   const api = globalThis.ironPerformance;
+  const maxSamples = 2400;
 
   const scenario = query.get("case") ?? "BEN-016";
   const visual = scenario==="VIS-REF";
+  const replay = scenario==="CAMPAIGN-REPLAY";
+  const replayLimit = replay ? Number(query.get("ticks") ?? CAMPAIGN_REPLAY_MAX_TICKS) : 0;
   const repeat = scenario==="BEN-018";
   const samples = Number(query.get("frames") ?? (repeat ? 30 : 300));
   const warmup = Number(query.get("warmup") ?? (repeat ? 0 : 60));
   const size = /^(\d{2,4})x(\d{2,4})$/.exec(query.get("size") ?? "1920x1080");
   const width = Number(size?.[1]), height = Number(size?.[2]);
   const sweep = query.get("sweep")==="1";
+  const campaign = scenario==="BEN-016" || scenario==="BEN-015";
+  const missionIndex = campaign ? Number(query.get("mission") ?? (scenario==="BEN-015" ? 2 : 1))-1 : undefined;
   const streamingPace = scenario==="BEN-014" && !sweep ? Number(query.get("pace") ?? 1.25) : 1.25;
   const options = {
     scenario,samples,
@@ -23,6 +28,7 @@
     reflectionTurn:sweep && scenario==="BEN-010",
     streamingSweep:sweep && scenario==="BEN-014",
     streamingWater:sweep && scenario==="BEN-014" && query.get("water")==="1",
+    ...(campaign ? {missionIndex} : {}),
     streamingPace
   };
   if (visual) {
@@ -33,7 +39,8 @@
       referenceShadowSweep:sweep,
       referencePointLight:query.get("light")==="1",referenceProbe:query.get("probe")==="1",
       referenceVehicleMode:query.get("vehicle") ?? "tracked",
-      ...(isVisualFirefightCamera(referenceCamera) ? {referenceCycleTicks:VISUAL_FIREFIGHT_TICKS} : {referenceTick:VISUAL_REFERENCE_TICK}),
+      ...(referenceCamera==="shadow-motion" ? {referenceCycleTicks:VISUAL_SHADOW_MOTION_TICKS} :
+        isVisualFirefightCamera(referenceCamera) ? {referenceCycleTicks:VISUAL_FIREFIGHT_TICKS} : {referenceTick:VISUAL_REFERENCE_TICK}),
       drawingSize:[width,height]});
   }
   const indexedTerrain = query.get("indexedTerrain")==="1";
@@ -50,10 +57,16 @@
     viewDistanceScale:numericQuality("viewDistanceScale"),lodScale:numericQuality("lodScale"),
     particleDensity:numericQuality("particleDensity"),floodHaze:booleanQuality("floodHaze"),
     textureSize:numericQuality("textureSize"),terrainDetail:booleanQuality("terrainDetail"),waterDetail:booleanQuality("waterDetail"),
-    postProcessing:booleanQuality("postProcessing"),hdrScene:booleanQuality("hdrScene"),environmentMap:booleanQuality("environmentMap")});
-  const valid = ENGINE_BENCHMARK_SCENARIOS.includes(scenario) &&
+    authoredBaseColor:booleanQuality("authoredBaseColor"),
+    postProcessing:booleanQuality("postProcessing"),bloomStrength:numericQuality("bloomStrength"),colorGrade:query.get("colorGrade"),
+    ambientOcclusion:query.get("ambientOcclusion"),
+    toneMapping:query.get("toneMapping"),hdrScene:booleanQuality("hdrScene"),environmentMap:booleanQuality("environmentMap")});
+  const valid = (replay || ENGINE_BENCHMARK_SCENARIOS.includes(scenario)) &&
     isRenderQualityPreset(qualityPreset) &&
-    Number.isInteger(samples) && samples>0 && samples<=2400 && (!repeat || samples<=50) &&
+    (!campaign || Number.isInteger(missionIndex) && missionIndex>=0 && missionIndex<missions.length) &&
+    (!replay || Number.isInteger(replayLimit) && replayLimit>0 && replayLimit<=CAMPAIGN_REPLAY_MAX_TICKS &&
+      !query.has("frames") && !query.has("warmup")) &&
+    Number.isInteger(samples) && samples>0 && samples<=maxSamples && (!repeat || samples<=50) &&
     Number.isInteger(warmup) && warmup>=0 && warmup<=240 && (!repeat || warmup===0) &&
     width>=64 && height>=64 && width<=4096 && height<=4096 &&
     streamingPace>0 && streamingPace<=1.25 &&
@@ -66,7 +79,10 @@
     status.textContent = "Invalid benchmark settings.";
     return;
   }
-  status.textContent = `${scenario} · ${width} × ${height} · ${samples} measured frames`;
+  const replayFile = replay ? document.getElementById("campaign-replay-file") : null;
+  if (replay) document.getElementById("campaign-replay-control").hidden = false;
+  status.textContent = replay ? `${width} × ${height} · choose a campaign input recording` :
+    `${scenario} · ${width} × ${height} · ${samples} measured frames`;
   canvas.width = width;
   canvas.height = height;
   download.addEventListener("click",api.download);
@@ -89,6 +105,13 @@
     exposure.value = options.referenceExposure;
     shadowSweep.checked = options.referenceShadowSweep;
     pointLight.checked = options.referencePointLight;
+    const swatches = visualMaterialSwatches(options.referenceCamera);
+    if (swatches) {
+      const legend = document.getElementById("reference-material-legend");
+      const labels = swatches.map(([,name]) => name);
+      legend.textContent = `Top row: ${labels.slice(0,3).join(", ")}. Bottom row: ${labels.slice(3).join(", ")}.`;
+      legend.hidden = false;
+    }
     const changeReference = () => {
       if (!mapNumber(exposure.valueAsNumber,-MAP_EXPOSURE_LIMIT,MAP_EXPOSURE_LIMIT)) {
         exposure.value = options.referenceExposure;
@@ -125,10 +148,25 @@
       save(screenshot,`iron-surge-${options.referenceCamera}-${options.referenceEnvironment}-${options.referenceVehicleMode}${exposureSuffix}${sweepSuffix}${lightSuffix}${captureTick === undefined ? "" : `-tick-${captureTick}`}${referenceHdr ? "-panorama" : ""}.png`));
     document.getElementById("reference-map").addEventListener("click",() => {
       const map = visualReferenceMap(options.referenceEnvironment,options.referenceExposure,options.referencePointLight,
-        Boolean(options.referenceProbe && mapPanorama),isVisualFirefightCamera(options.referenceCamera));
+        Boolean(options.referenceProbe && mapPanorama),isVisualFirefightCamera(options.referenceCamera),
+        options.referenceCamera==="floodgate-kit");
       if (mapPanorama) map.lighting = {...(map.lighting ?? {profile:"default",exposure:0}),panorama:mapPanorama};
       save(new Blob([JSON.stringify(map,null,2)],{type:"application/json"}),"iron-surge-reference-map.json");
     });
+  }
+
+  function sampleSwatchPixels(gl,swatches) {
+    const pixels = new Uint8Array(3*3*4);
+    const sample = point => {
+      if (!point) return null;
+      const x = Math.floor(point[0]*width), y = Math.floor(point[1]*height);
+      if (x<1 || x>=width-1 || y<1 || y>=height-1) return null;
+      gl.readPixels(x-1,height-y-2,3,3,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      const rgb = [0,0,0];
+      for (let i=0;i<pixels.length;i+=4) for (let channel=0;channel<3;channel++) rgb[channel] += pixels[i+channel];
+      return {pixel:[x,y],rgb:rgb.map(value => Math.round(value/9))};
+    };
+    return swatches.map(({front,top,...swatch}) => ({...swatch,front:sample(front),top:sample(top)}));
   }
 
   let running = false, raf;
@@ -179,8 +217,32 @@
         return;
       }
     }
+    let tape, replayInfo, sampleCount = samples, total = warmup+samples, stride = 1;
+    if (replay) {
+      try {
+        const recording = replayFile.files[0];
+        if (!recording) throw new Error("Choose a campaign input recording.");
+        if (recording.size>CAMPAIGN_REPLAY_MAX_BYTES) throw new Error("The campaign input recording exceeds 8 MiB.");
+        if (!globalThis.crypto?.subtle) throw new Error("Serve the replay page over localhost or HTTPS.");
+        status.textContent = "Reading campaign input recording…";
+        const bytes = await recording.arrayBuffer();
+        const build = campaignReplayBuild(Array.from(document.scripts,script => script.getAttribute("src")));
+        tape = readCampaignReplay(new TextDecoder().decode(bytes),build);
+        const digest = new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+        const sha256 = Array.from(digest,byte => byte.toString(16).padStart(2,"0")).join("");
+        total = Math.min(tape.inputs.length,replayLimit);
+        stride = Math.ceil(total/maxSamples);
+        sampleCount = Math.ceil(total/stride);
+        replayInfo = {mission:tape.mission+1,sourceTicks:tape.inputs.length,playedTicks:total,sampleStride:stride,build,sha256};
+        if (document.hidden) throw new Error("Keep the replay tab visible before starting.");
+      } catch (error) {
+        start.disabled = false;
+        status.textContent = error.message;
+        return;
+      }
+    }
     running = true;
-    api.start({frames:samples,profileRenderer,label:`${scenario} · ${indexedTerrain ? "indexed" : "triangles"}`});
+    api.start({frames:sampleCount,profileRenderer,label:`${scenario} · ${indexedTerrain ? "indexed" : "triangles"}`});
     try {
       const started = performance.now();
       const gl = canvas.getContext("webgl",{alpha:true,antialias:true});
@@ -189,10 +251,12 @@
       if (source) renderer.setEnvironmentSource(source);
       const device = gl.getExtension("WEBGL_debug_renderer_info");
       api.event("benchmark.config",null,{
-        ...options,warmup,width,height,seed:ENGINE_BENCHMARK_SEED,indexedTerrain,profileRenderer,
+        ...options,samples:sampleCount,warmup:replay ? 0 : warmup,width,height,seed:ENGINE_BENCHMARK_SEED,indexedTerrain,profileRenderer,
+        ...(replayInfo ? {campaignReplay:replayInfo} : {}),
         quality:renderer.quality,textureFilter:renderer.textureFilter,textureSize:renderer.textureSize,
         ...(referenceHdr ? {referenceHdr} : {}),
         environmentLightingActive:Boolean(renderer.environmentScene),
+        authoredBaseColorActive:Boolean(renderer.surfaceColor),
         prefetchGrass,grassPrefetchActive:Boolean(renderer.prefetchGrass),
         dpr:window.devicePixelRatio || 1,terrainFormat:renderer.terrainIndices ? "uint32-indexed" : "triangles",
         vendor:gl.getParameter(device?.UNMASKED_VENDOR_WEBGL ?? gl.VENDOR),
@@ -200,9 +264,9 @@
         driver:gl.getParameter(gl.VERSION)
       });
       api.event("benchmark.renderer",performance.now()-started);
-      const workload = createEngineBenchmark(renderer,options);
+      const workload = createEngineBenchmark(renderer,tape ? {...options,campaignReplay:tape} : options);
       api.event("benchmark.adapter",workload.adapterMs);
-      let scene, i = 0;
+      let scene, i = 0, previousReplayFrame = null;
       const load = pass => {
         const {scene:loadedScene,terrainMs,prepareMs,terrainStagingBytes,staticChunks,staticTriangles,buildings} = workload.load(pass);
         scene = loadedScene;
@@ -217,16 +281,22 @@
         let sample;
         try {
           if (repeat) load(i);
-          if (i>=warmup) {
+          if (tape ? (i+1)%stride===0 || i+1===total : i>=warmup) {
             sample = api.begin(repeat ? "benchmark-lifecycle" : "benchmark",now,scene);
             sample.fixtureFrame = i;
+            if (tape) {
+              sample.tick = i+1;
+              sample.intervalMs = previousReplayFrame === null ? null : now-previousReplayFrame;
+            }
           }
+          if (tape) previousReplayFrame = now;
           const metrics = workload.frameAt(i);
           if (gl.drawingBufferWidth!==width || gl.drawingBufferHeight!==height) {
             throw new Error("WebGL could not provide the requested drawing buffer size.");
           }
           if (i===0) api.event("benchmark.first-frame",metrics.cpuMs,{
             scene,sceneColorFormat:renderer.sceneColorFormat(),environmentMapActive:Boolean(renderer.environmentMaps),
+            ambientOcclusionActive:Boolean(renderer.post?.ao),
             reflectionProbeActive:Boolean(renderer.environmentMaps?.rangeLog && renderer.probeBounds)
           });
           if (sample) {
@@ -234,6 +304,11 @@
               render:metrics.renderMs,workload:metrics.cpuMs});
             Object.assign(sample.counts,{vehicles:metrics.vehicles,models:metrics.models});
             if (metrics.combat) sample.combat = metrics.combat;
+            if (metrics.shadowMotion) sample.shadowMotion = metrics.shadowMotion;
+            if (tape) {
+              sample.counts.liveParticles = metrics.liveParticles;
+              sample.counts.wreckParts = metrics.wreckParts;
+            }
             if (scenario==="BEN-015") {
               Object.assign(sample.cpu,{destruction:metrics.destructionMs,wreckPhysics:metrics.wreckPhysicsMs,
                 wreckDraw:metrics.wreckDrawMs});
@@ -242,17 +317,40 @@
             if (!profileRenderer) {
               sample.terrainFormat = renderer.terrainIndices ? "uint32-indexed" : "triangles";
               sample.sceneColorFormat = renderer.sceneColorFormat();
+              sample.ambientOcclusionActive = Boolean(renderer.post?.ao);
               sample.environmentMapActive = Boolean(renderer.environmentMaps);
               sample.reflectionProbeActive = Boolean(renderer.environmentMaps?.rangeLog && renderer.probeBounds);
+              sample.authoredBaseColorActive = Boolean(renderer.surfaceColor);
               sample.viewport = {width,height,dpr:Math.min(window.devicePixelRatio || 1,1.5)};
               sample.camera = {eye:[...renderer.eye],front:[...renderer.front],zoom:[...renderer.zoom]};
               sample.resources = {terrainBytes:renderer.terrainBytes};
             }
           }
           i++;
-          const done = i===warmup+samples;
+          const done = i===total;
+          let message = "Benchmark complete.";
+          if (tape && (done || metrics.replayResult)) {
+            const actual = workload.replayState();
+            const complete = i===tape.inputs.length;
+            const matches = complete ? campaignReplayMatches(actual,tape.expected) : actual.result ? false : null;
+            api.event("benchmark.replay-result",null,{ticks:i,complete,actual,expected:complete ? tape.expected : null,matches});
+            if (matches === false) {
+              finish(false,`Campaign replay diverged at tick ${i}.`);
+              if (sample) api.finish(sample);
+              return;
+            }
+            message += !complete ? ` Stopped at tick ${i} of ${tape.inputs.length}; the final result was not verified.` :
+              actual.result ? ` Replay verified after ${i} ticks (${actual.result}).` :
+                ` Recorded span verified after ${i} ticks; no mission result.`;
+          }
+          const swatches = done && workload.materialSamples ? [] : null;
+          // Register the capture while recording, then read the pixels outside the timed frame.
+          if (swatches) api.event("benchmark.material-swatches",null,{swatches});
+          if (done) api.event("benchmark.end",null,{ok:true});
+          if (sample) api.finish(sample);
           if (done) {
-            captureTick = metrics.combat?.tick;
+            captureTick = metrics.combat?.tick ?? metrics.shadowMotion?.tick;
+            if (swatches) swatches.push(...sampleSwatchPixels(gl,workload.materialSamples()));
             if (visual) canvas.toBlob(blob => {
               if (!blob) {
                 status.textContent = "Benchmark complete. PNG export is unavailable.";
@@ -261,11 +359,8 @@
               screenshot = blob;
               pngButton.disabled = false;
             },"image/png");
-            api.event("benchmark.end",null,{ok:true});
-          }
-          if (sample) api.finish(sample);
-          if (done) finish(true,"Benchmark complete.");
-          else raf = requestAnimationFrame(frame);
+            finish(true,message);
+          } else raf = requestAnimationFrame(frame);
         } catch (error) {
           finish(false,error.message);
         }

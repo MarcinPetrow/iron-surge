@@ -105,6 +105,7 @@ function drawConceptSkirts(mesh,spec,lod) {
   const spans = spec.tandem ? CONCEPT_TANDEM.map(({center,geometry}) =>
     [center,geometry.wheels.at(-1)+geometry.radius,center>0]) : [[0,3.83,true]];
   const steel = [.242,.256,.271], bevel = [.377,.388,.398], dark = [.119,.132,.141];
+  const scuff = [.297,.303,.302];
   const {accent} = spec.concept;
   const engineering = spec.profile === "behemoth" || spec.profile === "forgehammer";
   for (const side of [-1,1]) {
@@ -125,13 +126,14 @@ function drawConceptSkirts(mesh,spec,lod) {
       for (let i=0;i<shell.length;i++) {
         const next = (i+1)%shell.length;
         mesh.quad(base[i],base[next],shell[next],shell[i],dark,MATERIAL.castArmor);
-        mesh.quad(shell[i],shell[next],edge[next],edge[i],
-          colorScale(bevel,.84+(shell[i][1]+shell[next][1])*.14),MATERIAL.castArmor);
+        const low = (shell[i][1]+shell[next][1])*.5<.72;
+        mesh.quad(shell[i],shell[next],edge[next],edge[i],low ? scuff : bevel,
+          low ? MATERIAL.trackSteel : MATERIAL.castArmor);
         if (i>0 && next!==0) mesh.triangle(edge[0],edge[i],edge[next],steel,MATERIAL.castArmor);
       }
       const length = extent*(marked ? .65 : .53), lampCenter = center+extent*.08;
       mesh.chamferedBlock(1.939*side,top+.009,lampCenter,.20,.085,length+.15,
-        dark,0,.05,.86,MATERIAL.castArmor);
+        dark,0,.05,.86,MATERIAL.industrialPolymer);
       const segments = lod===2 ? 1 : marked ? 3 : 2;
       for (let i=0;i<segments;i++) {
         const z = lampCenter+length*((i+.5)/segments-.5);
@@ -180,6 +182,7 @@ function drawConceptHullHardware(mesh,spec,lod,checkpoint) {
     const x = side*1.32;
     cast(x,.978,3.79,.435,.205,.48,graphite);
     cast(x,1.091,3.79,.46,.121,.39,plate);
+    block(x,1.001,4.004,.350,.121,.042,graphite,MATERIAL.industrialPolymer);
     block(x,1.001,4.026,.326,.098,.047,lens,MATERIAL.optics);
     const cells = lod===0 ? 3 : 1;
     for (let i=0;i<cells;i++) {
@@ -226,6 +229,7 @@ function drawConceptEquipment(mesh,spec,lod,checkpoint,rig) {
   const {profile,detail} = spec;
   const steel = [.29,.32,.36], dark = [.105,.119,.143], rib = [.198,.226,.256];
   const glow = [.78,.095,.053], glass = [.28,.62,.80];
+  const heat = [.242,.201,.172];
   const accent = spec.concept.accent;
   const box = (x,y,z,w,h,d,color,taper = .91,material = MATERIAL.platedSteel) =>
     mesh.chamferedBlock(x,y,z,w,h,d,color,0,Math.min(w,d)*.18,taper,material);
@@ -242,7 +246,7 @@ function drawConceptEquipment(mesh,spec,lod,checkpoint,rig) {
     box(0,.063,length*.51,width*.91,height-.102,.095,dark,.94,MATERIAL.castArmor);
     for (let row=0;row<rows;row++) for (let column=0;column<columns;column++) {
       const u=(column-(columns-1)*.5)*.22, v=.20+row*.22, forward=length*.51;
-      tube([u,v,forward],[u,v,forward+.088],.084,.084,steel,8,MATERIAL.platedSteel,false);
+      tube([u,v,forward],[u,v,forward+.088],.084,.084,heat,8,MATERIAL.platedSteel,false);
       tube([u,v,forward+.060],[u,v,forward+.069],.062,.062,colorScale(accent,.68),8,MATERIAL.glow);
       tube([u,v,forward+.071],[u,v,forward+.076],.036,.037,dark,8);
       if (rig && firingPort && row===1 && column===columns-1) {
@@ -313,7 +317,7 @@ function drawConceptEquipment(mesh,spec,lod,checkpoint,rig) {
         tube([0,0,.28],[0,0,1.79],.362,.314,steel,16,MATERIAL.castArmor);
         tube([0,0,.69],[0,0,1.14],.425,.398,rib,16,MATERIAL.castArmor);
         tube([0,0,1.17],[0,0,1.78],.406,.445,rib,16,MATERIAL.castArmor);
-        tube([0,0,1.77],[0,0,1.91],.444,.436,steel,16,MATERIAL.platedSteel,false);
+        tube([0,0,1.77],[0,0,1.91],.444,.436,heat,16,MATERIAL.platedSteel,false);
         tube([0,0,1.832],[0,0,1.841],.349,.34,dark,16);
       });
       if (rig) {
@@ -327,7 +331,7 @@ function drawConceptEquipment(mesh,spec,lod,checkpoint,rig) {
       box(0,1.87,1.54,.58,.29,.57,dark,.88,MATERIAL.castArmor);
       for (const side of [-1,1]) {
         tube([side*.11,2.02,1.70],[side*.11,2.02,3.69],.091,.060,steel,10);
-        tube([side*.11,2.02,3.45],[side*.11,2.02,3.72],.102,.082,rib,10);
+        tube([side*.11,2.02,3.45],[side*.11,2.02,3.72],.102,.082,heat,10);
       }
       box(.02,2.43,.18,.45,.18,.29,dark,.91,MATERIAL.castArmor);
       box(.02,2.48,.324,.254,.075,.025,[.23,.50,.62],1,MATERIAL.optics);
@@ -366,7 +370,10 @@ function drawConceptEquipment(mesh,spec,lod,checkpoint,rig) {
       checkpoint("turret");
     }
     box(0,1.87,1.53,1.02,.38,.72,steel);
-    for (const offset of [-.12,.12]) tube([offset,2.06,1.72],[offset,2.06,3.97],.09,.077,rib);
+    for (const offset of [-.12,.12]) {
+      tube([offset,2.06,1.72],[offset,2.06,3.64],.09,.080,rib,12,MATERIAL.platedSteel,false);
+      tube([offset,2.06,3.64],[offset,2.06,3.97],.080,.077,heat);
+    }
     if (rig) {
       rig.muzzle=[-.12,2.06,3.97];
       rig.weaponPivot=[0,2.06,1.72];
@@ -390,7 +397,7 @@ function drawConceptEquipment(mesh,spec,lod,checkpoint,rig) {
   } else if (profile === "vigilant") {
     for (const side of [-1,1]) {
       tube([side*.36,2.045,1.37],[side*.48,2.33,4.25],.096,.059,steel,10);
-      tube([side*.46,2.29,3.86],[side*.48,2.33,4.25],.106,.084,rib,10);
+      tube([side*.46,2.29,3.86],[side*.48,2.33,4.25],.106,.084,heat,10);
     }
     if (rig) {
       rig.muzzle=[-.48,2.33,4.25];
@@ -434,7 +441,7 @@ function drawGeneratorEquipment(mesh,spec) {
     plate(0,1.89,1.48,1.02,.40,.82,steel);
     tube([0,2.065,1.65],[0,2.065,2.57],.194,.15,steel);
     tube([0,2.065,2.50],[0,2.065,reach-.23],.11,.075,black);
-    tube([0,2.065,reach-.24],[0,2.065,reach],.13,.117,steel);
+    tube([0,2.065,reach-.24],[0,2.065,reach],.13,.117,[.254,.216,.186]);
     tube([0,2.065,reach],[0,2.065,reach+.005],.073,.064,black);
     const mast = 3.2+detail*.52;
     tube([.60,2.38,-.72],[.60,mast,-.72],.092,.055,steel);
@@ -449,7 +456,7 @@ function drawGeneratorEquipment(mesh,spec) {
       tube([0,2.075,z],[0,2.075,z+.081],.31,.30,steel);
       tube([0,2.075,z+.080],[0,2.075,z+.108],.273,.270,[.23,.58,.83],MATERIAL.glow);
     }
-    tube([0,2.075,front-.22],[0,2.075,front],.29,.27,steel);
+    tube([0,2.075,front-.22],[0,2.075,front],.29,.27,[.254,.216,.186]);
     tube([0,2.075,front],[0,2.075,front+.019],.148,.145,fireLight,MATERIAL.glow);
     for (const side of [-1,1]) {
       plate(side*1.06,1.95,-1.10,.48,.38,.89,black);
@@ -477,24 +484,28 @@ function vehicleScale(spec) {
   return [loadout.width,loadout.height,loadout.length].map((v,i) => v*proportions[i]*size[i]);
 }
 
+const SINGLE_TRACK_LAYOUT = [{center:0,geometry:IS09_TRACK_GEOMETRY}];
+const CONCEPT_SINGLE_LAYOUT = [{center:0,geometry:CONCEPT_SINGLE}];
+const TANDEM_TRACK_LAYOUT = [-2.26,2.26].map(center => ({center,geometry:TANDEM_TRACK_GEOMETRY}));
+
 function vehicleTrackLayout(tandem,concept) {
-  if (!tandem) return [{center:0,geometry:concept ? CONCEPT_SINGLE : IS09_TRACK_GEOMETRY}];
-  if (concept) return CONCEPT_TANDEM;
-  return [-2.26,2.26].map(center => ({center,geometry:TANDEM_TRACK_GEOMETRY}));
+  if (tandem) return concept ? CONCEPT_TANDEM : TANDEM_TRACK_LAYOUT;
+  return concept ? CONCEPT_SINGLE_LAYOUT : SINGLE_TRACK_LAYOUT;
 }
 
 function trackShoePitch(geometry) {
   return (geometry.wheels.at(-1)*4+TAU*geometry.radius)/geometry.shoes;
 }
 
-function drawVehicleTracks(mesh,tandem,concept,lod,progress,checkpoint) {
+function drawVehicleTracks(mesh,tandem,concept,lod,progress,checkpoint,shared = false) {
   const layout = vehicleTrackLayout(tandem,concept);
   for (const side of [-1,1]) {
     const x = side*1.235*IS09_HULL_SCALE[0];
     for (const {center,geometry} of layout) {
       const tank = {angle:0,groundY:0,track:progress*trackShoePitch(geometry)};
-      drawIS09Track(mesh,tank,[x,.012,center],side,lod,geometry);
-      checkpoint("hull");
+      const rig = shared && lod===0 ? {x,center,geometry,wheels:[]} : undefined;
+      drawIS09Track(mesh,tank,[x,.012,center],side,lod,geometry,undefined,rig);
+      checkpoint(rig);
     }
   }
 }
@@ -519,7 +530,7 @@ function drawGeneratedVehicle(mesh,spec,lod = 0,rig) {
       checkpoint("hull");
     }
   } else if (!rig?.sharedTracks) {
-    drawVehicleTracks(mesh,tandem,Boolean(concept),lod,detail*7,checkpoint);
+    drawVehicleTracks(mesh,tandem,Boolean(concept),lod,detail*7,() => checkpoint("hull"));
   }
   const hullStart = mesh.length;
   const point = (x,y,z) => [x,y+.012,z];
@@ -598,37 +609,60 @@ function enemyMesh(unit,lod) {
   if (!cache[lod]) {
     const mesh = new Mesh(), rig = {parts:[],sharedTracks:!unit.hover};
     drawGeneratedVehicle(mesh,unit.vehicle,lod,rig);
-    cache[lod] = {...rig,vertices:mesh.vertices.slice()};
+    const vertices = mesh.vertices.slice();
+    rig.parts = rig.parts.map(({start,end,...part}) => ({...part,vertices:vertices.subarray(start,end)}));
+    cache[lod] = rig;
   }
   return cache[lod];
 }
 
-const sharedEnemyTracks = new Map();
+const sharedEnemyTracks = [];
+const ENEMY_TRACK_PHASES = 6;
+const TRACK_BIND_SCALE = 256;
 
 function enemyTracks(unit,lod) {
   const {tandem,scale,concept} = unit.vehicle;
   const {geometry} = vehicleTrackLayout(tandem,concept).at(-1);
   const pitch = trackShoePitch(geometry);
-  const phases = 6;
   const distance = (unit.track ?? 0)/scale[2]/pitch;
-  const phase = lod===0 ? Math.floor((distance-Math.floor(distance))*phases) : 0;
-  const key = `${Number(tandem)}:${Number(Boolean(concept))}:${lod}:${phase}`;
-  if (!sharedEnemyTracks.has(key)) {
-    const mesh = new Mesh(), parts = [];
+  const phase = lod===0 ? Math.floor((distance-Math.floor(distance))*ENEMY_TRACK_PHASES) : 0;
+  const key = ((Number(tandem)*2+Number(Boolean(concept)))*3+lod)*ENEMY_TRACK_PHASES+phase;
+  let parts = sharedEnemyTracks[key];
+  if (!parts) {
+    parts = [];
+    const mesh = new Mesh();
     let start = 0;
-    drawVehicleTracks(mesh,tandem,Boolean(concept),lod,phase/phases,() => {
-      parts.push({start,end:mesh.length});
+    drawVehicleTracks(mesh,tandem,Boolean(concept),lod,phase/ENEMY_TRACK_PHASES,rig => {
+      const vertices = mesh.data.slice(start,mesh.length);
+      if (rig) {
+        rig.beltStart -= start;
+        // Bind the running belt once per cached phase to the adjacent road wheels.
+        rig.bind = new Uint16Array((vertices.length-rig.beltStart)/VERTEX_SIZE);
+        for (let i=0;i<rig.bind.length;i++) {
+          const z = vertices[rig.beltStart+i*VERTEX_SIZE+2]-rig.center;
+          rig.bind[i] = Math.round(trackOffsetWeight(rig.geometry.wheels,z)*TRACK_BIND_SCALE);
+        }
+        for (const wheel of rig.wheels) {
+          wheel.start -= start;
+          wheel.boltsStart -= start;
+          wheel.end -= start;
+        }
+      }
+      parts.push({vertices,rig});
       start = mesh.length;
-    });
-    sharedEnemyTracks.set(key,{vertices:mesh.vertices.slice(),parts});
+    },true);
+    sharedEnemyTracks[key] = parts;
   }
-  return sharedEnemyTracks.get(key);
+  return parts;
 }
 
-function enemyPose(unit,time,rig) {
-  const hull = tankBasis(unit);
+function enemyHullPose(unit,time,hull) {
   const up = hull[1], base = tankRideHeight(unit,time);
-  const origin = [unit.x-up[0]*.55,base+.55-up[1]*.55,unit.z-up[2]*.55];
+  return [hull,[unit.x-up[0]*.55,base+.55-up[1]*.55,unit.z-up[2]*.55]];
+}
+
+function enemyPose(unit,time,rig,basis = tankBasis(unit),visual = false) {
+  const [hull,origin] = enemyHullPose(unit,time,basis), up = hull[1];
   const place = (axes,offset,[x,y,z]) => offset.map((v,i) => v+x*axes[0][i]+y*axes[1][i]+z*axes[2][i]);
   const yaw = unit.aim-unit.angle, cos = Math.cos(yaw), sin = Math.sin(yaw);
   const turret = [hull[0].map((v,i) => v*cos-hull[2][i]*sin),up,hull[2].map((v,i) => v*cos+hull[0][i]*sin)];
@@ -638,7 +672,9 @@ function enemyPose(unit,time,rig) {
   const [x,z] = forward(unit.aim);
   const weapon = [[z,0,-x],[-x*sp,cp,-z*sp],[x*cp,sp,z*cp]];
   const mount = place(turret,turretOrigin,rig.weaponPivot);
-  const recoil = Math.max(0,1-(time-(unit.lastShot ?? -1))*12)*.12;
+  // The rendered recovery has weight; firing and hit queries keep their original pose.
+  const recoil = visual ? vehicleRecoil(time,unit.lastShot,.17)*.12 :
+    Math.max(0,1-(time-(unit.lastShot ?? -1))*12)*.12;
   const gun = gunDirection(unit);
   const weaponOrigin = place(weapon,mount,rig.weaponPivot.map(v => -v)).map((v,i) => v-gun[i]*recoil);
   return {hull:[hull,origin],turret:[turret,turretOrigin],weapon:[weapon,weaponOrigin]};
@@ -657,10 +693,39 @@ function enemyFiringPose(unit,time) {
   return {base:muzzle.map((v,i) => v-direction[i]*length),muzzle,length};
 }
 
-function appendEnemyPart(mesh,vertices,[[right,up,front],origin],sections,fracture,scale) {
+function deformEnemyTrack(data,start,rig,offsets,travel) {
+  for (let i=0;i<rig.wheels.length;i++) {
+    const {start:wheelStart,end,boltsStart,y,z,wheelRadius} = rig.wheels[i];
+    const lift = offsets?.[i] ?? 0;
+    if (!travel && !lift) continue;
+    const rotateStart = travel ? boltsStart : end;
+    if (lift) {
+      for (let j=start+wheelStart;j<start+rotateStart;j+=VERTEX_SIZE) data[j+1] += lift;
+    }
+    if (travel) {
+      const c = Math.cos(travel/wheelRadius), s = Math.sin(travel/wheelRadius);
+      for (let j=start+boltsStart;j<start+end;j+=VERTEX_SIZE) {
+        const dy = data[j+1]-y, dz = data[j+2]-z, ny = data[j+7], nz = data[j+8];
+        data[j+1] = y+lift+c*dy-s*dz;
+        data[j+2] = z+s*dy+c*dz;
+        data[j+7] = c*ny-s*nz;
+        data[j+8] = s*ny+c*nz;
+      }
+    }
+  }
+  if (offsets) {
+    for (let i=0,j=start+rig.beltStart;i<rig.bind.length;i++,j+=VERTEX_SIZE) {
+      data[j+1] += trackOffsetAt(offsets,rig.bind[i]/TRACK_BIND_SCALE);
+    }
+  }
+}
+
+function appendEnemyPart(mesh,vertices,[[right,up,front],origin],sections,fracture,scale,track,offsets,travel) {
   const offset = mesh.length;
   mesh.append(vertices);
   const {data} = mesh;
+  const deformed = track && (offsets || travel);
+  if (deformed) deformEnemyTrack(data,offset,track,offsets,travel);
   for (let i=offset;i<mesh.length;i+=VERTEX_SIZE) {
     let x=data[i], y=data[i+1], z=data[i+2];
     let nx=data[i+6], ny=data[i+7], nz=data[i+8];
@@ -670,8 +735,8 @@ function appendEnemyPart(mesh,vertices,[[right,up,front],origin],sections,fractu
       const norm = Math.sqrt(nx*nx+ny*ny+nz*nz) || 1;
       nx/=norm; ny/=norm; nz/=norm;
       data[i+10]=x;
-      data[i+11]=y;
-      data[i+12]=z;
+      data[i+11]=deformed ? vertices[i-offset+1]*scale[1] : y;
+      data[i+12]=deformed ? vertices[i-offset+2]*scale[2] : z;
     }
     for (let axis=0;axis<3;axis++) {
       data[i+axis]=origin[axis]+right[axis]*x+up[axis]*y+front[axis]*z;
@@ -681,16 +746,25 @@ function appendEnemyPart(mesh,vertices,[[right,up,front],origin],sections,fractu
   if (sections) sections.ranges.push({start:offset,end:mesh.length,fracture});
 }
 
-function drawGeneratedEnemy(mesh,unit,time,lod,sections) {
-  const rig = enemyMesh(unit,lod), pose = enemyPose(unit,time,rig);
+function drawGeneratedEnemy(mesh,unit,time,lod,sections,surface,damage) {
+  const rig = enemyMesh(unit,lod), basis = tankBasis(unit);
+  const visual = visualTankBasis(unit,time,damage,basis), pose = enemyPose(unit,time,rig,visual,true);
+  const scale = unit.vehicle.scale, pulse = vehicleDamagePulse(damage,time);
   if (rig.sharedTracks) {
-    const tracks = enemyTracks(unit,lod);
-    for (const {start,end} of tracks.parts) {
-      appendEnemyPart(mesh,tracks.vertices.subarray(start,end),pose.hull,sections,false,unit.vehicle.scale);
+    const start = mesh.length;
+    const trackPose = visual===basis ? pose.hull : enemyHullPose(unit,time,basis);
+    const contact = lod===0 ? vehicleTrackContact(unit,surface,basis) : undefined;
+    const travel = (unit.track ?? 0)/scale[2];
+    for (const {vertices,rig:track} of enemyTracks(unit,lod)) {
+      const offsets = track && trackWheelOffsets(contact,track.x,track.center,track.geometry,...scale);
+      appendEnemyPart(mesh,vertices,trackPose,sections,false,scale,track,offsets,travel);
     }
+    finishVehicleDamage(mesh,start,damage,pulse,false,scale);
   }
-  for (const {kind,start,end,fracture} of rig.parts) {
-    appendEnemyPart(mesh,rig.vertices.subarray(start,end),pose[kind],sections,fracture);
+  for (const {kind,vertices,fracture} of rig.parts) {
+    const start = mesh.length;
+    appendEnemyPart(mesh,vertices,pose[kind],sections,fracture);
+    finishVehicleDamage(mesh,start,damage,pulse,unit.hover,scale,kind==="weapon");
   }
 }
 

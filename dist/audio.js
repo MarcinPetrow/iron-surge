@@ -1,16 +1,18 @@
 "use strict";
 
 const SCORES = [
-  {bpm:107, roots:[38,38,34,36,38,41,34,33], mode:[0,3,7,10], lead:[0,7,12,10,3,7,null,5], kick:[0,6,10]},
-  {bpm:96, roots:[40,40,36,43,38,40,45,43], mode:[0,3,7,14], lead:[7,12,14,null,10,7,3,null], kick:[0,8,14]},
-  {bpm:126, roots:[35,35,34,38,35,31,34,33], mode:[0,3,6,12], lead:[0,12,6,3,12,10,null,6], kick:[0,4,10,12]}
+  {drumBpm:99, roots:[38,38,34,36], intervals:[0,7,10,14]},
+  {drumBpm:91, roots:[40,36,43,38], intervals:[0,7,12,15]},
+  {drumBpm:113, roots:[35,34,38,33], intervals:[0,7,10,13]}
 ];
 const FREQUENCY = midi => 440*2**((midi-69)/12);
+const normalizeSoundtrack = style => style === "ambient" ? "ambient" : "drums";
 
 class GameAudio {
-  constructor(muted,musicOff) {
+  constructor(muted,musicOff,soundtrack) {
     this.muted = muted;
     this.musicOff = musicOff;
+    this.soundtrack = normalizeSoundtrack(soundtrack);
     this.mode = "menu";
     this.theme = 0;
     this.intensity = 0;
@@ -75,22 +77,33 @@ class GameAudio {
     this.sync();
   }
 
+  setSoundtrack(style) {
+    const soundtrack = normalizeSoundtrack(style);
+    if (soundtrack === this.soundtrack) return;
+    this.soundtrack = soundtrack;
+    this.restartMusic();
+    this.sync();
+  }
+
   setScene(mode,theme = this.theme) {
     const change = theme !== this.theme || (this.mode === "menu") !== (mode === "menu");
     this.mode = mode;
     this.theme = theme;
-    if (change && this.ctx) {
-      const now = this.ctx.currentTime;
-      const old = this.musicNotes;
-      old.gain.setTargetAtTime(.0001,now,.06);
-      window.setTimeout(() => old.disconnect(),520);
-      // Already scheduled notes retain their old bus while it fades over the transition.
-      this.musicNotes = this.ctx.createGain();
-      this.musicNotes.connect(this.musicBus);
-      this.step = 0;
-      this.noteTime = now+.07;
-    }
+    if (change) this.restartMusic();
     this.sync();
+  }
+
+  restartMusic() {
+    this.step = 0;
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const old = this.musicNotes;
+    old.gain.setTargetAtTime(0,now,.06);
+    window.setTimeout(() => old.disconnect(),520);
+    // Let envelopes already scheduled on the old bus fade independently.
+    this.musicNotes = this.ctx.createGain();
+    this.musicNotes.connect(this.musicBus);
+    this.noteTime = now+.07;
   }
 
   sync() {
@@ -263,34 +276,38 @@ class GameAudio {
     const noise = (d,a,f,end,type,at = 0) => this.noise(bus,now+at,d,a,f,end,type);
     let length = 1;
     if (name === "shot") {
-      tone(93,31,.22,.57,"sine"); tone(184,44,.125,.24,"triangle");
-      noise(.20,.83,2900,300,"lowpass"); noise(.07,.43,7150,2800,"highpass");
-      noise(.38,.15,730,155,"lowpass",.059);
+      tone(77,29,.34,.72,"sine"); tone(151,57,.23,.36,"triangle");
+      noise(.27,.75,1740,210,"lowpass"); noise(.054,.27,4100,1570);
+      noise(.51,.21,520,110,"lowpass",.046);
     } else if (name === "pulse") {
-      tone(769,120,.24,.30,"triangle"); tone(240,46,.29,.29,"sine");
-      tone(1190,360,.13,.11,"sawtooth",.017); noise(.19,.36,4300,720);
+      tone(560,114,.22,.26,"triangle"); tone(117,33,.35,.54,"sine");
+      tone(980,320,.13,.09,"sawtooth",.017); noise(.21,.32,2180,390);
     } else if (name === "grenade") {
-      noise(.13,.53,2350,390,"lowpass");
-      tone(114,47,.22,.45,"triangle"); tone(290,140,.11,.13,"sine",.024);
+      noise(.16,.47,1390,275,"lowpass");
+      tone(95,37,.28,.59,"triangle"); tone(230,107,.13,.13,"sine",.024);
     } else if (name === "grenade-impact") {
-      noise(.54,.78,2300,130,"lowpass");
-      tone(94,29,.42,.72,"sine"); noise(.22,.35,1200,340,"bandpass",.045);
+      length = 1.3;
+      tone(74,26,.64,.76,"sine"); tone(163,48,.30,.28,"triangle");
+      noise(.70,.71,1680,115,"lowpass");
+      noise(1.02,.37,265,76,"lowpass",.092);
     } else if (name === "rail") {
-      tone(1340,570,.21,.29,"triangle"); tone(2760,330,.11,.12,"sawtooth");
-      noise(.17,.34,6900,1100);
+      tone(96,34,.34,.54,"sine"); tone(1020,350,.21,.24,"triangle");
+      tone(2240,320,.10,.10,"sawtooth"); noise(.19,.30,3400,630);
     } else if (name === "plasma") {
-      tone(182,520,.30,.39,"triangle"); tone(290,91,.37,.25,"sine");
-      noise(.31,.32,1820,470,"lowpass");
+      tone(126,470,.31,.33,"triangle"); tone(105,37,.42,.52,"sine");
+      noise(.35,.34,1390,270,"lowpass");
     } else if (name === "plasma-impact") {
-      tone(110,32,.41,.49,"sine"); noise(.50,.61,2320,130,"lowpass");
+      length = 1.2;
+      tone(87,28,.58,.64,"sine"); tone(198,53,.28,.26,"triangle");
+      noise(.74,.67,1600,130,"lowpass"); noise(.72,.22,285,91,"lowpass",.11);
     } else if (name === "cryo") {
-      tone(1950,910,.27,.23,"sine"); tone(2620,1470,.23,.19,"triangle",.02);
-      noise(.30,.32,5300,1400);
+      tone(104,40,.34,.41,"sine"); tone(1660,810,.25,.19,"sine");
+      tone(2380,1250,.19,.14,"triangle",.02); noise(.30,.28,3160,720);
     } else if (name === "explosion") {
-      length = 1.6;
-      tone(86,23,.71,.7,"sine"); tone(128,34,.43,.29,"triangle");
-      noise(.84,1.0,2700,103,"lowpass"); noise(1.16,.39,370,100,"lowpass",.13);
-      noise(.20,.35,4180,620,"bandpass",.03);
+      length = 1.9;
+      tone(66,22,1.06,.87,"sine"); tone(140,46,.58,.42,"triangle");
+      noise(.84,.89,1810,150,"lowpass"); noise(1.53,.57,320,64,"lowpass",.11);
+      noise(.18,.30,3150,540,"bandpass",.026);
     } else if (name === "metal" || name === "armor" || name === "pavement") {
       const asphalt = name === "pavement";
       noise(asphalt ? .23 : .16,asphalt ? .47 : .57,asphalt ? 1450 : 4300,asphalt ? 260 : 940);
@@ -331,51 +348,63 @@ class GameAudio {
     if (this.noteTime < now-.08) this.noteTime = now+.04;
     const theme = SCORES[this.theme] ?? SCORES[0];
     const menu = this.mode === "menu";
-    const interval = 60/(menu ? 77 : theme.bpm)/4;
+    const drums = this.soundtrack === "drums";
+    const interval = 60/(drums ? (menu ? 79 : theme.drumBpm) : 64)/4;
     for (let i=0;i<12 && this.noteTime < now+.15;i++) {
-      this.musicStep(theme,menu,this.step++,this.noteTime,interval);
+      const step = this.step++;
+      if (drums) this.warDrums(menu,step,this.noteTime,interval);
+      else this.techAmbient(theme,menu,step,this.noteTime,interval);
       this.noteTime+=interval;
     }
   }
 
-  musicStep(theme,menu,step,at,beat) {
+  warDrums(menu,step,at,beat) {
+    const within = step%16;
+    const bar = Math.floor(step/16)%4;
+    const bus = this.musicNotes;
+    const energy = menu ? 0 : this.intensity;
+    if (within === 0 || within === (bar%2 ? 10 : 8) || (!menu && within === 6 && bar%2 === 0)) {
+      const accent = within === 0 ? 1 : .68;
+      this.tone(bus,at,88,36,.48,accent*(.54+energy*.14));
+      this.tone(bus,at,152,69,.31,accent*.29,"triangle");
+      this.noise(bus,at,.25,accent*.35,480,91,"lowpass");
+    }
+    if (within === 4 || within === 12 || (!menu && bar === 3 && within === 15)) {
+      const accent = within === 12 ? 1 : .72;
+      this.tone(bus,at,203,93,.25,accent*.34,"triangle");
+      this.noise(bus,at,.19,accent*(.22+energy*.12),1240,270);
+    }
+    if ((!menu || bar === 3) && ((bar === 3 && within>12) || within === 7)) {
+      this.noise(bus,at,.11,.16+energy*.08,1780,470);
+      this.noise(bus,at+beat*.48,.075,.09+energy*.07,1330,530);
+    }
+  }
+
+  techAmbient(theme,menu,step,at,beat) {
     const chord = Math.floor(step/16);
     const within = step%16;
     const root = theme.roots[chord%theme.roots.length];
     const bus = this.musicNotes;
-    const energy = this.intensity;
+    const energy = menu ? 0 : this.intensity;
     if (within === 0) {
-      for (const [i,pitch] of theme.mode.entries()) {
-        const f = FREQUENCY(root+12+pitch);
-        this.tone(bus,at+i*.036,f,f,beat*20,menu ? .141 : .104,i%2 ? "sine" : "triangle",beat*3.7);
-        this.tone(bus,at+.12+i*.042,f*1.002,f*.999,beat*19,.033,"sine",beat*5.2);
+      const bass = FREQUENCY(root);
+      this.tone(bus,at,bass,bass,beat*22,.24+energy*.04,"sine",beat*4.4);
+      for (const [i,pitch] of theme.intervals.entries()) {
+        const frequency = FREQUENCY(root+12+pitch);
+        const onset = at+i*beat*.63;
+        this.tone(bus,onset,frequency,frequency,beat*24,.105,i%2 ? "sine" : "triangle",beat*6);
+        this.tone(bus,onset+beat,frequency*1.003,frequency*.999,beat*22,.042,"sine",beat*8);
       }
+      this.noise(bus,at+beat*2,beat*6,.073+energy*.036,580,1050,"bandpass",beat*2.7);
     }
-    if ((menu ? [0,8] : [0,3,6,8,11,14]).includes(within)) {
-      const base = FREQUENCY(root+(within === 14 ? -5 : within === 6 && chord%2 ? 7 : 0));
-      this.tone(bus,at,base,base,beat*(menu ? 7 : 2.1),menu ? .21 : .20+energy*.07,"sine",.020);
-      if (!menu) this.tone(bus,at,base*2,base*2,beat*1.55,.070,"triangle",.013);
+    if (within === 5 || (within === 11 && chord%2 === 1)) {
+      const frequency = FREQUENCY(root+24+theme.intervals[(chord+within)%theme.intervals.length]);
+      this.tone(bus,at,frequency,frequency,beat*5,.11+energy*.03,"sine",.026);
+      this.tone(bus,at+beat*2.6,frequency,frequency,beat*5,.052,"sine",.049);
     }
-    if (within%2 === 0) {
-      const pitch = theme.lead[(within/2+chord*2)%theme.lead.length];
-      if (pitch !== null && (!menu || within%4 === 0)) {
-        const f = FREQUENCY(root+24+pitch);
-        const vol = menu ? .091 : .088+energy*.026;
-        this.tone(bus,at+.011,f,f,beat*(menu ? 6 : 3.4),vol,"triangle");
-        this.tone(bus,at+beat*2.7,f,f,beat*3.8,vol*.33,"sine");
-      }
-    }
-    if (menu) return;
-    if (theme.kick.includes(within)) {
-      this.tone(bus,at,132,36,.24,.42+energy*.20);
-      this.noise(bus,at,.065,.11,356,86,"lowpass");
-    }
-    if (within === 4 || within === 12) {
-      this.noise(bus,at,.19,.20+energy*.14,2900,980,"bandpass");
-      this.tone(bus,at,195,83,.12,.10,"triangle");
-    }
-    if (within%2 || (energy>.55 && within%4===0)) {
-      this.noise(bus,at,.058+(within%4===3 ? .07 : 0),.14+energy*.055,8900,5100,"highpass");
+    if (!menu && within === 14 && energy>.38) {
+      const frequency = FREQUENCY(root+19);
+      this.tone(bus,at,frequency,frequency*.996,beat*6,.067*energy,"triangle",beat*1.4);
     }
   }
 }

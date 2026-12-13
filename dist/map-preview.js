@@ -42,6 +42,9 @@ class MapPreview {
     this.overlayHeight = get("map-preview-height");
     this.overlayCollision = get("map-preview-collision");
     this.overlayHazard = get("map-preview-hazard");
+    this.detail = get("map-preview-detail");
+    this.detail.value = "player";
+    this.stats = get("map-preview-stats");
     this.drag = null;
     this.resetCamera();
     this.bindControls();
@@ -54,7 +57,7 @@ class MapPreview {
   }
 
   get viewRange() {
-    return this.editor.map.city ? 320 : MAP_PREVIEW_RANGE;
+    return Math.max(this.editor.map.city ? 320 : MAP_PREVIEW_RANGE,this.distance*1.6);
   }
 
   setDefinition(definition) {
@@ -71,7 +74,6 @@ class MapPreview {
       this.focusX = clamp(this.focusX,-definition.radius,definition.radius);
       this.focusZ = clamp(this.focusZ,-definition.radius,definition.radius);
     }
-    get("map-preview-focus").disabled = !this.editor.selected;
     get("map-preview-north").hidden = !definition.city;
     this.requestRender();
   }
@@ -86,16 +88,46 @@ class MapPreview {
     this.distance = this.editor.map.city ? 120 : 65;
   }
 
-  focusSelected() {
+  showOverview() {
+    if (this.drag) return;
     this.warningPoint = null;
+    const {radius,city} = this.editor.map;
+    if (radius <= 100) this.focusX = this.focusZ = 0;
+    this.yaw = 0;
+    this.pitch = 1.52;
+    this.distance = Math.min(radius*1.8,city ? 205 : 170);
+    this.requestRender();
+  }
+
+  showGround() {
+    if (this.drag) return;
+    this.warningPoint = null;
+    this.pitch = .23;
+    this.distance = 13;
+    this.requestRender();
+  }
+
+  focusSelected() {
+    if (this.drag) return;
     const objects = this.editor.selectedObjects;
     if (!objects.length) return;
-    const minX = Math.min(...objects.map(object => object.x)), maxX = Math.max(...objects.map(object => object.x));
-    const minZ = Math.min(...objects.map(object => object.z)), maxZ = Math.max(...objects.map(object => object.z));
+    this.warningPoint = null;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, height = 0;
+    for (const object of objects) {
+      const {x,z,width = 0,depth = 0,radius = 0} = object;
+      const halfWidth = Math.max(width*.5,radius), halfDepth = Math.max(depth*.5,radius);
+      minX = Math.min(minX,x-halfWidth);
+      maxX = Math.max(maxX,x+halfWidth);
+      minZ = Math.min(minZ,z-halfDepth);
+      maxZ = Math.max(maxZ,z+halfDepth);
+      height = Math.max(height,object.height ?? 0);
+    }
     this.focusX = (minX+maxX)*.5;
     this.focusZ = (minZ+maxZ)*.5;
-    const fit = Math.hypot(maxX-minX,maxZ-minZ)*1.3;
-    this.distance = clamp(Math.max(fit,Math.min(this.distance,80)),24,this.editor.map.city ? 260 : 170);
+    this.pitch = 1.05;
+    const aspect = clamp(this.canvas.clientWidth/(this.canvas.clientHeight || 1),.56,1);
+    const fit = (Math.hypot(maxX-minX,maxZ-minZ)+height)/aspect;
+    this.distance = clamp(fit,24,this.editor.map.city ? 220 : 170);
     this.requestRender();
   }
 
@@ -166,12 +198,19 @@ class MapPreview {
     for (const [id,action] of [
       ["map-preview-reset",() => { this.resetCamera(); this.requestRender(); }],
       ["map-preview-north",() => { this.yaw = 0; this.pitch = 1.52; this.requestRender(); }],
+      ["map-preview-overview",() => this.showOverview()],
+      ["map-preview-ground",() => this.showGround()],
       ["map-preview-focus",() => this.focusSelected()],
       ["map-preview-in",() => this.dolly(.82)],["map-preview-out",() => this.dolly(1.22)]
     ]) get(id).addEventListener("click",action);
     for (const checkbox of [this.overlayHeight,this.overlayCollision,this.overlayHazard]) {
       checkbox.addEventListener("change",() => this.requestRender());
     }
+    this.detail.addEventListener("change",() => {
+      const preset = this.detail.value;
+      this.qualityOverride = preset === "player" ? null : resolveRenderQuality({preset});
+      this.requestRender();
+    });
   }
 
   pointer(event) {
@@ -392,17 +431,19 @@ class MapPreview {
     if (!this.source) return true;
     const a = this.source, b = this.definition;
     if (a.radius !== b.radius || a.profile !== b.profile || a.template !== b.template ||
-        a.seed !== b.seed || a.hazard !== b.hazard || a.city !== b.city) return true;
+        a.seed !== b.seed || a.hazard !== b.hazard || a.city !== b.city || a.biome !== b.biome) return true;
     if (a.objects === b.objects) return false;
     const before = a.objects.filter(({kind}) => kind !== "light" && kind !== "probe");
     const after = b.objects.filter(({kind}) => kind !== "light" && kind !== "probe");
     return before.length !== after.length || before.some((object,i) => object !== after[i]);
   }
 
-  prepare() {
+  prepare(quality) {
     if (!this.renderer) {
       const gl = this.canvas.getContext("webgl",{alpha:true,antialias:true});
-      this.renderer = gl ? new Renderer(this.canvas,gl) : new CanvasRenderer(this.canvas);
+      this.renderer = gl ? new Renderer(this.canvas,gl,{quality}) : new CanvasRenderer(this.canvas);
+      this.detail.disabled = !gl;
+      this.appliedQuality = quality;
     }
     const definition = this.definition;
     const mission = missionFromMapDefinition(definition);
@@ -415,6 +456,7 @@ class MapPreview {
     if (started!==null) telemetry.event("editor.terrain",performance.now()-started,{scene:mission.name,chunks:terrain.chunks.length});
     this.renderer.prepare(mission,definition.profile,terrain);
     simulation.setTerrain(this.renderer);
+    this.terrainChunks = terrain.chunks.length;
     this.editorAssets = terrain.editorAssets;
     this.objects = objects;
     this.simulation = simulation;
@@ -482,6 +524,11 @@ class MapPreview {
     const planes = cameraPlanes(renderer,this.viewRange);
     for (const object of this.drag.objects) {
       const offset = moves.get(object.id);
+      if (object.kind === "decal") {
+        const {mission,surface} = renderer;
+        drawGroundDecal(entities,{...object,x:object.x+offset[0],z:object.z+offset[2]},surface,mission);
+        continue;
+      }
       if (["road","crossing","island","relief"].includes(object.kind)) {
         this.drawMovedGround(object,offset);
       }
@@ -529,10 +576,12 @@ class MapPreview {
     const {renderer,overlays} = this;
     const planes = cameraPlanes(renderer,this.viewRange);
     const color = [1,.62,.20], radius = Math.max(.035,this.distance*.0019);
+    let visibleSolids = 0;
     for (const solid of renderer.ballisticSolids) {
       const offset = renderer.editorMoves.get(solid.editorId);
       const bounds = offset ? {min:solid.min.map((value,i) => value+offset[i]),max:solid.max.map((value,i) => value+offset[i])} : solid;
       if (!boundsInPlanes(bounds,planes)) continue;
+      visibleSolids++;
       const [x,y,z] = bounds.min, [w,h,d] = bounds.max;
       const perimeter = solid.footprint ?? [[x,z],[w,z],[w,d],[x,d]];
       const top = ([x,z]) => [x,solid.roof ? cityRoofHeight(solid,x,z) : h,z];
@@ -549,6 +598,7 @@ class MapPreview {
         mapPreviewLine(overlays,start,end,radius,color);
       }
     }
+    return visibleSolids;
   }
 
   drawHazard() {
@@ -709,19 +759,46 @@ class MapPreview {
     ctx.fillText(text,x,y-13);
   }
 
+  updateStats(cpuMs,renderMs,rebuildMs,visibleSolids) {
+    const {renderer,canvas} = this;
+    const quality = renderer.quality;
+    const backend = quality
+      ? `WebGL ${quality.preset} · LOD ${quality.lodScale}× · terrain detail ${quality.terrainDetail ? "on" : "off"}`
+      : "Canvas 2D · LOD/detail presets require WebGL";
+    const buffers = quality
+      ? ` · ${((renderer.terrainBytes+renderer.forestBytes)/1048576).toFixed(1)} MiB terrain + forest buffers`
+      : "";
+    const rebuild = rebuildMs === null ? "" : ` · rebuild ${rebuildMs.toFixed(1)} ms CPU`;
+    const collision = visibleSolids === null ? "" : ` · ${visibleSolids} collision solids in view`;
+    const triangles = (this.entities.length+this.overlays.length)/(VERTEX_SIZE*3);
+    this.stats.textContent = `${backend} · ${canvas.width} × ${canvas.height} px · `+
+      `last update ${cpuMs.toFixed(1)} ms CPU (renderer ${renderMs.toFixed(1)} ms${rebuild}) · `+
+      `${this.terrainChunks} terrain chunks${buffers} · ${triangles} object/overlay triangles${collision}. `+
+      "On-demand preview; not a frame-rate or GPU timing measurement.";
+  }
+
   render(now) {
     const {clientWidth:width,clientHeight:height} = this.canvas;
     if (!width || !height) return;
     const telemetry = globalThis.ironPerformance;
     const sample = telemetry?.recording ? telemetry.begin("editor",now ?? performance.now(),this.definition.title) : null;
     if (sample) sample.seed = this.definition.seed;
+    const started = sample?.started ?? performance.now();
     try {
-      const buildStarted = sample ? performance.now() : 0;
-      if (this.needsTerrain()) this.prepare();
+      const rebuilt = this.needsTerrain();
+      const quality = this.qualityOverride ?? getPlayerRenderQuality();
+      if (this.renderer?.gl && this.appliedQuality !== quality) {
+        this.renderer.applyRenderQuality(quality);
+        this.appliedQuality = quality;
+      }
+      const buildStarted = rebuilt || sample ? performance.now() : 0;
+      if (rebuilt) this.prepare(quality);
       else if (this.source !== this.definition) {
         const {definition} = this;
         const mission = {...this.simulation.mission,name:definition.title};
-        if (this.source.lighting !== definition.lighting) Object.assign(mission,mapLightingFor(definition));
+        if (this.source.lighting !== definition.lighting || this.source.weather !== definition.weather) {
+          Object.assign(mission,mapLightingFor(definition));
+        }
         if (this.source.objects !== definition.objects) {
           mission.pointLights = mapPointLights(definition.objects);
           mission.reflectionProbe = definition.objects.find(({kind}) => kind==="probe");
@@ -731,28 +808,42 @@ class MapPreview {
         this.simulation.mission = mission;
         this.source = definition;
       }
-      if (sample) sample.cpu.prepare = performance.now()-buildStarted;
-      const assemblyStarted = sample ? performance.now() : 0;
+      const prepared = rebuilt || sample ? performance.now() : 0;
+      if (sample) sample.cpu.prepare = prepared-started;
       this.positionCamera();
       this.renderer.editorMoves = this.mapMoveOffsets();
       this.drawEntities();
       this.overlays.clear();
-      if (this.overlayCollision.checked) this.drawCollision();
+      const visibleSolids = this.overlayCollision.checked ? this.drawCollision() : null;
       if (this.overlayHazard.checked) this.drawHazard();
-      if (sample) sample.cpu.assembly = performance.now()-assemblyStarted;
-      const renderStarted = sample ? performance.now() : 0;
+      const renderStarted = performance.now();
+      if (sample) sample.cpu.assembly = renderStarted-prepared;
       // Dragging a road or crossing can add reflective pavement to the dynamic mesh.
-      this.renderer.render(this.entities,this.overlays,1,[],null,Boolean(this.renderer.editorMoves.size));
-      if (sample) sample.cpu.renderer = performance.now()-renderStarted;
-      const overlayStarted = sample ? performance.now() : 0;
+      const {mission} = this.simulation;
+      const weatherRate = weatherParticleRate(mission.weather);
+      if (weatherRate) {
+        const previewWeather = this.previewWeather ??= new ParticleSystem(mission,180,randomFrom(1));
+        previewWeather.floor = this.renderer.surface;
+        previewWeather.free.push(...previewWeather.live);
+        previewWeather.live.length = 0;
+        previewWeather.random = randomFrom(this.definition.seed^0x7261696e);
+        spawnWeather(previewWeather,mission.weather,this.renderer,Math.round(weatherRate*1.35));
+      }
+      this.renderer.render(this.entities,this.overlays,1,weatherRate ? this.previewWeather.live : [],
+        null,Boolean(this.renderer.editorMoves.size));
+      const rendered = performance.now();
+      if (sample) sample.cpu.renderer = rendered-renderStarted;
       if (this.labels.width !== width) this.labels.width = width;
       if (this.labels.height !== height) this.labels.height = height;
       this.paintOverlay();
       this.status("");
-      if (sample) sample.cpu.overlay = performance.now()-overlayStarted;
+      const finished = performance.now();
+      if (sample) sample.cpu.overlay = finished-rendered;
+      this.updateStats(finished-started,rendered-renderStarted,rebuilt ? prepared-buildStarted : null,visibleSolids);
     } catch (error) {
       console.error(error);
       this.status("Could not display the 3D scene. You can edit coordinates in the object list.");
+      this.stats.textContent = "Update statistics are unavailable because the preview could not draw.";
     } finally {
       if (sample) telemetry.finish(sample);
     }

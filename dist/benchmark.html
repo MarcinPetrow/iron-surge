@@ -15,24 +15,26 @@
     #reference-hdr-file { display: block; max-width: 100%; }
     #reference-hdr-exposure { width: 5rem; }
     #benchmark-status { margin: 0; }
+    #campaign-replay-control:not([hidden]) { display: flex; align-items: center; gap: .5rem; }
     canvas { display: block; width: min(100%, 1600px); height: auto; margin: auto; background: #05070a; }
   </style>
   <script defer src="performance.js?v=ea7fea85c838"></script>
-  <script defer src="world.js?v=02d70084ca4f"></script>
+  <script defer src="world.js?v=134f74f707fb"></script>
   <script defer src="spatial.js?v=983a7e892e74"></script>
-  <script defer src="maps.js?v=23cebd341bd5"></script>
-  <script defer src="particles.js?v=93fd71792fb7"></script>
-  <script defer src="render.js?v=459e770b6684"></script>
+  <script defer src="maps.js?v=2057c130efa1"></script>
+  <script defer src="particles.js?v=d4ba2a7fed1b"></script>
+  <script defer src="render.js?v=b4422fe8d741"></script>
   <script defer src="combat.js?v=8b044a3b9fbe"></script>
-  <script defer src="vehicle-model.js?v=15138d39156a"></script>
-  <script defer src="wrecks.js?v=d324ab2bef55"></script>
+  <script defer src="vehicle-model.js?v=68e870221500"></script>
+  <script defer src="wrecks.js?v=ffddc6dfdd96"></script>
   <script defer src="city-earcut.js?v=0166384a7bc3"></script>
   <script defer src="city-map.js?v=74220503fd2b"></script>
-  <script defer src="map-definition.js?v=c3826a93d4d9"></script>
-  <script defer src="simulation.js?v=346d7883ac1c"></script>
-  <script defer src="benchmark-workload.js?v=cbbf89166a84"></script>
+  <script defer src="map-definition.js?v=5cc063a907f6"></script>
+  <script defer src="simulation.js?v=8302fe1b8f79"></script>
+  <script defer src="campaign-replay.js?v=3442b1eaa14e"></script>
+  <script defer src="benchmark-workload.js?v=73e38a794e0a"></script>
   <script defer src="hdr-environment.js?v=65817199764a"></script>
-  <script defer src="browser-benchmark.js?v=3bd6d4d16d8b"></script>
+  <script defer src="browser-benchmark.js?v=dcd81dc265be"></script>
 </head>
 <body>
   <header>
@@ -40,14 +42,20 @@
     <button id="benchmark-start" type="button">Start benchmark</button>
     <button id="benchmark-download" type="button" disabled>Download JSON</button>
     <a href="benchmark.html?case=VIS-REF">Reference scene</a>
+    <a href="benchmark.html?case=CAMPAIGN-REPLAY">Campaign replay</a>
+    <label id="campaign-replay-control" hidden>Input recording <input id="campaign-replay-file" type="file" accept=".json,application/json"></label>
     <div id="reference-controls" hidden>
       <label>Camera
         <select id="reference-camera">
           <option value="wide">Wide view</option>
           <option value="gameplay">Gameplay</option>
           <option value="vehicle">Vehicle</option>
+          <option value="shadow-motion">Moving shadow caster</option>
+          <option value="materials">Material swatches</option>
+          <option value="material-library">Material library</option>
           <option value="forest">Forest</option>
           <option value="industrial">Industrial site</option>
+          <option value="floodgate-kit">Modular floodgates</option>
           <option value="night">Night view</option>
           <option value="combat">Combat</option>
           <option value="blast">Vehicle explosion</option>
@@ -65,6 +73,7 @@
           <option value="night">Night</option>
           <option value="fog">Fog</option>
           <option value="rain">Rain</option>
+          <option value="dust">Dust wind</option>
         </select>
       </label>
       <label>Exposure (EV)<input id="reference-exposure" type="number" min="-1.5" max="1.5" step="any"></label>
@@ -82,6 +91,7 @@
       <button id="reference-map" type="button">Download editor map</button>
     </div>
     <p id="benchmark-status" role="status"></p>
+    <p id="reference-material-legend" hidden></p>
   </header>
   <canvas id="benchmark-scene" aria-label="Iron Surge benchmark scene"></canvas>
 </body>

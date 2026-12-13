@@ -24,6 +24,33 @@ function raySolid(start,ray,solid,range) {
   return rayBox(start,ray,solid.min,solid.max,range);
 }
 
+function cityImpactDecalSize(point,normal,solid) {
+  // Match the flat mark's footprint and reject starts inside the prism, edges and roof ridges.
+  const u = normalized(cross(normal,Math.abs(normal[1])>.9 ? [0,0,1] : [0,1,0]));
+  const v = cross(normal,u), ray = normal.map(value => -value);
+  const offset = .07, origin = point.map((value,i) => value+normal[i]*offset);
+  const supported = () => {
+    const hit = cityRayPrism(origin,ray,solid,offset+.004);
+    return hit && Math.abs(hit.distance-offset)<.004 && dot(hit.normal,normal)>.999;
+  };
+  if (!supported()) return 0;
+  for (let size=1.16;size>=.08;size*=.62) {
+    let fits = true;
+    for (let i=-1;i<=1 && fits;i++) {
+      for (let j=-1;j<=1;j++) {
+        if (!i && !j) continue;
+        for (let axis=0;axis<3;axis++) origin[axis] = point[axis]+normal[axis]*offset+size*(u[axis]*i+v[axis]*j);
+        if (!supported()) {
+          fits = false;
+          break;
+        }
+      }
+    }
+    if (fits) return size;
+  }
+  return 0;
+}
+
 const COOP_STEP = 1 / 30;
 
 function tankHitRadius(unit,player) {
@@ -292,8 +319,12 @@ class MissionSimulation {
     return this.time < (unit.chilledUntil ?? 0);
   }
 
-  hurtPlayer(amount, player = this.player) {
+  hurtPlayer(amount, player = this.player, fromX = null, fromZ = null) {
     player.hp = Math.max(0,player.hp-amount);
+    // Scalar presentation state follows the damaged player in co-op snapshots.
+    player.hitAt = this.time;
+    player.hitFromX = fromX;
+    player.hitFromZ = fromZ;
     if (player !== this.player) return;
     if (this.damage < .18) this.emit("sound","damage");
     this.damage = .46;
@@ -309,7 +340,7 @@ class MissionSimulation {
     this.emit("sound","explosion",blast);
     if (isTarget) {
       const remaining = this.targets.filter(target => target.hp > 0).length;
-      this.setHint(remaining ? `Target destroyed. Remaining: ${remaining}.` : "All targets destroyed. Proceed to the green extraction zone.", 5);
+      this.setHint(remaining ? `Target destroyed. Remaining: ${remaining}.` : "All targets destroyed. Proceed to extraction.", 5);
     } else {
       this.emit("wreck",unit,impactPoint);
       this.kills++;
@@ -330,11 +361,12 @@ class MissionSimulation {
       const gapX = ox-dx*at, gapY = oy-dy*at, gapZ = oz-dz*at;
       return gapX*gapX+gapY*gapY+gapZ*gapZ<=(radius+padding)**2;
     };
-    const accept = (d, surface, normal, unit = null, structure = false, prop = null) => {
+    const accept = (d, surface, normal, unit = null, structure = false, solid = null) => {
       best = d;
-      contact = {point: start.map((value,i) => value + ray[i]*d),unit,structure,surface,normal,prop};
+      contact = {point:start.map((value,i) => value+ray[i]*d),unit,structure,surface,normal,prop:solid?.prop ?? null};
+      if (solid?.footprint) contact.decalSurface = solid;
     };
-    const box = (origin,direction,min,max,unit = null,structure = false,toWorld = v => v,prop = null) => {
+    const box = (origin,direction,min,max,unit = null,structure = false,toWorld = v => v,solid = null) => {
       const d = rayBox(origin,direction,min,max,best);
       if (d > best) return;
       const normal = [0,0,0];
@@ -351,7 +383,7 @@ class MissionSimulation {
         }
       }
       normal[axis] = side;
-      accept(d,unit ? "armor" : "metal",toWorld(normal),unit,structure,prop);
+      accept(d,unit ? "armor" : "metal",toWorld(normal),unit,structure,solid);
     };
     const floor = this.terrain.surface.hit(start,ray,range);
     if (floor !== null) {
@@ -364,8 +396,8 @@ class MissionSimulation {
         const previous = contact, previousDistance = best;
         if (solid.footprint) {
           const hit = cityRayPrism(start,ray,solid,best);
-          if (hit) accept(hit.distance,"metal",hit.normal);
-        } else box(start,ray,solid.min,solid.max,null,false,undefined,solid.prop);
+          if (hit) accept(hit.distance,"metal",hit.normal,null,false,solid);
+        } else box(start,ray,solid.min,solid.max,null,false,undefined,solid);
         if (contact!==previous) {
           tied = acceptedSolid && best===previousDistance;
           acceptedSolid = true;
@@ -433,14 +465,16 @@ class MissionSimulation {
     return contact;
   }
 
-  applyWeaponDamage(shot, unit, structure, amount, point) {
+  applyWeaponDamage(shot, unit, structure, amount, point, splash = false) {
     if (unit.hp <= 0) return;
     if (shot.weapon.chill && !structure) {
       const duration = shot.weapon.chill*(shot.enemy ? .64 : 1);
       unit.chilledUntil = Math.max(unit.chilledUntil ?? 0,this.time+duration);
     }
-    if (shot.enemy) this.hurtPlayer(amount,unit);
-    else this.damageUnit(unit,amount*(structure ? shot.weapon.structure ?? 1 : 1),structure,point);
+    if (shot.enemy) {
+      // Splash comes from the blast, not from the projectile's approach.
+      this.hurtPlayer(amount,unit,splash ? point[0]-unit.x : -shot.bearing[0],splash ? point[2]-unit.z : -shot.bearing[2]);
+    } else this.damageUnit(unit,amount*(structure ? shot.weapon.structure ?? 1 : 1),structure,point);
   }
 
   damageScenery(prop,amount) {
@@ -472,7 +506,7 @@ class MissionSimulation {
       const structure = targets.includes(unit);
       const height = structure ? (unit.groundY ?? 0)+1.25 : tankRideHeight(unit,this.time)+.7;
       const amount = blastAt([unit.x,height,unit.z]);
-      if (amount > 0) this.applyWeaponDamage(shot,unit,structure,amount,origin);
+      if (amount > 0) this.applyWeaponDamage(shot,unit,structure,amount,origin,true);
     }
     for (const prop of this.terrain.destructibles) {
       if (prop === hit.prop || prop.hp <= 0) continue;
@@ -487,8 +521,11 @@ class MissionSimulation {
     if (hit.unit) this.applyWeaponDamage(shot,hit.unit,hit.structure,shot.power,hit.point);
     if (hit.prop) this.damageScenery(hit.prop,shot.power*(weapon.structure ?? 1));
     if (weapon.splash) this.splashDamage(shot,hit);
-    this.emit("impact",hit.point,hit.normal,hit.surface,bearing,color,weapon.effect !== "shot" && !weapon.gravity,weapon.effect);
-    this.emit("weaponImpact",weapon,hit.point,hit.normal,color);
+    const {point,normal,surface,decalSurface} = hit;
+    // Collision AABBs for legacy scenery are not render surfaces; only exact city prisms can host wall marks.
+    const markSize = this.onEffect && decalSurface && weapon.effect!=="cryo" ? cityImpactDecalSize(point,normal,decalSurface) : 0;
+    this.emit("impact",point,normal,surface,bearing,color,weapon.effect !== "shot" && !weapon.gravity,weapon.effect,markSize);
+    this.emit("weaponImpact",weapon,point,normal,color,surface);
     this.emit("sound",weapon.gravity ? "grenade-impact" : weapon.splash ? "plasma-impact" : hit.surface,hit.point);
   }
 
@@ -517,7 +554,7 @@ class MissionSimulation {
       shot.traveled = (shot.traveled ?? 0)+travel;
       const position = [shot.x,shot.y,shot.z];
       if (shot.life <= 0) {
-        if (shot.motion) this.impact(shot,{point:position,normal:[0,1,0],surface:"armor"});
+        if (shot.motion) this.impact(shot,{point:position,normal:[0,1,0],surface:"air"});
         continue;
       }
       if (this.time >= shot.nextTrail) {
@@ -655,6 +692,7 @@ class MissionSimulation {
       const top = flooded ? (this.mission.city ? lerp(17,wetTop,smoothMotion(immersion/1.9)) : wetTop) : player.hover ? 24 : 17;
       const grade = player.hover ? 1 : clamp(1+Math.sin(player.groundPitch)*drive*.72,.70,1.10);
       const desired = drive*top*grade*mobility*(drive < 0 ? .64 : 1);
+      player.lastSpeed = player.speed;
       player.speed = lerp(player.speed,desired,Math.min(1,dt*(player.hover ? 3.25 : 6)));
       vx = fx*player.speed;
       vz = fz*player.speed;
@@ -723,7 +761,11 @@ class MissionSimulation {
       const advance = range > profile.spacing+4 || profile.tactic === "rush" && range > profile.spacing;
       const path = at+(orbit ? weave*Math.PI*.48 : retreat ? Math.PI : Math.sin(time+unit.x)*.15);
       const speed = unit.warning || !(orbit || retreat || advance) ? 0 : profile.speed*mobility*(retreat ? .66 : 1);
-      if (!unit.warning) unit.angle += angleDelta(path,unit.angle)*Math.min(1,dt*5*mobility);
+      if (!unit.warning) {
+        const yaw = angleDelta(path,unit.angle)*Math.min(1,dt*5*mobility);
+        unit.angle += yaw;
+        if (!unit.hover) unit.trackTurn = (unit.trackTurn ?? 0)+yaw*1.235*IS09_HULL_SCALE[0]*unit.vehicle.scale[0];
+      }
       const [fx,fz] = forward(unit.angle);
       const traveled = speed ? this.move(unit,fx*dt*speed,fz*dt*speed,false) : 0;
       unit.lastSpeed = traveled/dt;

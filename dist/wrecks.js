@@ -258,10 +258,10 @@ class Wreckage {
     return lerp(min,max,this.random());
   }
 
-  burst(unit,time,lod = 1,impact) {
+  burst(unit,time,lod = 1,impact,surface) {
     const tank = new Mesh();
-    const sections = {ranges:[],random:this.random};
-    drawTank(tank,unit,time,false,lod,sections);
+    const sections = {ranges:[],random:this.random,destroyed:true};
+    drawTank(tank,unit,time,false,lod,sections,surface);
     const center = [unit.x,tankRideHeight(unit,time)+.73,unit.z];
     const blast = impact ? center.map((v,i) => v+clamp(impact[i]-v,-1.4,1.4)*.29) : center;
     const [fx,fz] = forward(unit.angle);
