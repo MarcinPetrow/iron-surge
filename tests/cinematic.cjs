@@ -42,3 +42,44 @@ test("perimeter relief is deterministic and continuous at the arena boundary", (
     }
   }`,context);
 });
+
+test("both canopy resolutions preserve gaps and separate species through transparent borders", () => {
+  vm.runInContext(`{
+    let pixels;
+    const gl = {
+      createTexture:() => ({}),activeTexture(){},bindTexture(){},texParameteri(){},generateMipmap(){},
+      texImage2D(...args) { pixels = args.at(-1); }
+    };
+    for (const size of [256,512]) {
+      leafTexture(gl,size);
+      for (const [species,[u,v,w,h]] of Object.entries(leafAtlasRegions)) {
+        const width = w*size, height = h*size;
+        let opaque = 0;
+        for (let y=0;y<height;y++) for (let x=0;x<width;x++) {
+          const alpha = pixels[4*((y+v*size)*size+x+u*size)+3];
+          if (x===0 || y===0 || x===width-1 || y===height-1) assert.equal(alpha,0,species);
+          if (alpha>=105) opaque++;
+        }
+        const coverage = opaque/(width*height);
+        assert.ok(coverage>.08 && coverage<.8,species+" coverage "+coverage);
+      }
+    }
+  }`,context);
+});
+
+test("detailed grass preserves the roots shared with the coarse tuft for a fixed seed", () => {
+  vm.runInContext(`{
+    function tuft(near) {
+      const random = randomFrom(851);
+      const roots = [];
+      const mesh = {blade(x,y,z,dx,dz,bend,width,height,color,shade,rank) {
+        roots.push([x,y,z,rank]);
+      }};
+      meadowBlades(mesh,{heightAt:()=>0},1,2,.48,[.2,.3,.1],random,near,false);
+      return roots;
+    }
+    const coarse = tuft(false), close = tuft(true);
+    assert.deepEqual(close.slice(0,coarse.length),coarse);
+    assert.deepEqual(tuft(true),close);
+  }`,context);
+});

@@ -1134,7 +1134,11 @@ function meadowBlades(mesh,surface,x,z,height,color,random,near,city) {
     const shade = lerp(.68,1.23,random());
     // Both sides and all segments of a blade share one stable visibility rank.
     const rank = ((Math.imul(Math.round(px*8192),73856093)^Math.imul(Math.round(pz*8192),19349663))>>>0)/4294967296;
-    mesh.blade(px,y,pz,dx,dz,bend,width,h,color,shade,rank,near && h>=(city ? .49 : .32));
+    // Reuse the blade rank for independent variation without advancing the tile RNG.
+    const mature = !city && near && (rank*31)%1 > .89;
+    const length = mature ? h*1.34 : h;
+    mesh.blade(px,y,pz,dx,dz,mature ? bend*.63 : bend,city ? width : width*(near ? .78 : .94),
+      length,color,shade,rank,near && length>=(city ? .49 : .32));
   }
 }
 
@@ -1363,8 +1367,14 @@ function drawForestTree(mesh,{x,y,z,kind,size,seed,habitat},lod,textured = true)
   if (lod===2) stem(foot,top,trunk,size*.005);
   else {
     const fork = at(pine ? .56 : .48);
-    const sides = lod===0 ? 5 : 4;
+    const sides = lod===0 ? 7 : 4;
     if (lod===0) {
+      // Tapered root collars follow the trunk lean without changing collision geometry.
+      for (let i=0;i<4;i++) {
+        const angle = bearing+i*1.571+.22*Math.sin(i+seed);
+        stem(at(.068),at(-.016,trunk*(2.25+.46*Math.cos(angle)),angle),
+          trunk*.62,trunk*.14,colorScale(timber,.69),3);
+      }
       const flare = at(.12);
       stem(foot,flare,trunk*1.27,trunk,colorScale(timber,.75),sides);
       stem(flare,fork,trunk,trunk*.62,timber,sides);
@@ -1445,7 +1455,7 @@ function drawForestTree(mesh,{x,y,z,kind,size,seed,habitat},lod,textured = true)
     const angle = bearing+i*2.399+(twig()-.5)*.59;
     const level = lerp(baseCrown-.10,.76,f);
     const tip = lerp(birch ? .63 : .58,1.01,f)+(twig()-.5)*.062;
-    const profile = .67+.33*Math.sin((f*.83+.12)*Math.PI);
+    const profile = (.72+.28*Math.sin((f*.83+.12)*Math.PI))*(birch ? 1.03 : 1.09);
     const reach = spread*profile*lerp(.77,1.04,twig())*(.90+.10*Math.cos(angle-bend));
     const end = at(tip,reach,angle);
     const color = colorScale(tint,lerp(.83,1.13,f)*lerp(.89,1.14,twig()));
@@ -1465,7 +1475,12 @@ function drawForestTree(mesh,{x,y,z,kind,size,seed,habitat},lod,textured = true)
         }
       }
     }
-    lobes(end,spread*lerp(.54,.43,f),height*lerp(.26,.177,f),color,angle,cards,twig);
+    // Fill the innermost forks with shaded leaf clusters, keeping the outer silhouette uneven.
+    if (i%2===0) {
+      const inner = at(lerp(level,tip,.77),reach*.57,angle-.27);
+      lobes(inner,spread*.53,height*.23,colorScale(color,.71),angle+.82,lod===0 ? 2 : 1,twig);
+    }
+    lobes(end,spread*lerp(.62,.49,f),height*lerp(.29,.215,f),color,angle,cards,twig);
   }
   lobes(at(.91,spread*.12,bearing+.31),spread*.51,height*.25,colorScale(tint,1.09),bearing,cards,random);
 }

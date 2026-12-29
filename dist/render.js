@@ -19,13 +19,27 @@ const LIGHT_PROJECTION = `
   }
 `;
 
+// Shared by the shadow map, mirrored scenery and main camera. Keep the twig base fixed.
+const CANOPY_WIND = `
+  uniform float windTime;
+  vec3 leafOffset(vec3 point,vec2 uv) {
+    float weight = uv.x>.5 ? uv.y : fract(uv.y*2.0);
+    float gust = sin(dot(point.xz,vec2(.23,.18))+windTime*1.67);
+    float flutter = sin(dot(point,vec3(.51,1.31,-.39))+windTime*3.19);
+    return weight*vec3(.108*gust+.032*flutter,.026*flutter,.049*gust);
+  }
+`;
+
 const SHADOW_VERTEX = `
   attribute vec3 point, surfacePoint;
   attribute float material;
   varying vec3 leaf;
+  ${CANOPY_WIND}
   ${LIGHT_PROJECTION}
   void main() {
-    gl_Position = vec4(lightPosition(point), 1.0);
+    vec3 position = point;
+    if (material > 24.5 && material < 25.5) position += leafOffset(point,surfacePoint.xy);
+    gl_Position = vec4(lightPosition(position), 1.0);
     leaf = vec3(surfacePoint.xy,material);
   }
 `;
@@ -47,13 +61,14 @@ const SCENE_VERTEX = `
   attribute float material;
   uniform vec3 eye, right, up, front;
   uniform vec2 zoom;
-  uniform float windTime;
+  ${CANOPY_WIND}
   uniform float clipNear, viewDistanceScale;
   varying vec3 worldPoint, tint, surfaceNormal, texturePoint;
   varying float kind, depth;
   void main() {
     vec3 position = point;
     vec3 shadeNormal = normal;
+    if (material > 24.5 && material < 25.5) position += leafOffset(point,surfacePoint.xy);
     if ((material > 21.5 && material < 22.5) || (material > 25.5 && material < 27.5)) {
       float gust = sin(dot(point.xz,vec2(.23,.18))+windTime*1.67);
       float flutter = sin(dot(point.xz,vec2(.51,-.39))+windTime*3.19);
@@ -753,7 +768,9 @@ const LIGHTING_FRAGMENT = `
         float clumps = sin(p.x*.54+p.z*.36)*cos(p.z*.41-p.x*.17)*.29
           +sin(p.x*.22-p.z*.18)*cos(p.z*.29+p.x*.21)*.20;
         turf = mix(turf,turf*vec3(1.28,1.03,.68),smoothstep(.04,.37,clumps)*.64);
-        turf *= .78+coarse*.42+(spread.g-.5)*.19;
+        float meadow = noiseAt(p.xz*.026+vec2(.12,.34));
+        turf *= .65+meadow*.49+coarse*.24+(spread.g-.5)*.19;
+        turf *= mix(vec3(.73,.92,.89),vec3(1.32,1.11,.77),smoothstep(.26,.74,meadow));
         color = mix(color,turf,sod*(.96-gaps*.35*grainFade));
         n = normalize(n+vec3(grit.g-.5,0.0,mineral-.5)*(.10+scree*.12+sod*.12)*grainFade);
         soilSheen = seep*.24*(1.0-sod*.83);
@@ -928,14 +945,17 @@ const LIGHTING_FRAGMENT = `
       vec3 leafColor = tint;
       vec3 bladeNormal = normalize(vec3(n.x,n.y+.38*v,n.z));
       float exposure = smoothstep(.03,.93,v);
-      float shade = mix(.54,1.03,exposure);
+      float shade = mix(.38,1.21,exposure);
+      float straw = smoothstep(.68,.98,fract(texturePoint.x*31.0));
+      leafColor *= mix(vec3(.79,1.04,.91),vec3(1.52,1.11,.61),straw);
+      leafColor = mix(leafColor,vec3(.64,.54,.24),straw*exposure*.49);
       float incidence = abs(dot(bladeNormal,sun));
       float transmission = pow(max(0.0,dot(sun,-view)),3.0)*(.27+.73*exposure);
       vec3 halfway = normalize(sun+view);
       float highlight = pow(max(0.0,dot(bladeNormal,halfway)),21.0)*exposure;
       color = leafColor*shade*
         (ambient*(.85+.27*light)+sunlight*(.17+light*(.35+incidence*.32)));
-      color += light*(leafColor*vec3(.31,.48,.115)*transmission+sunlight*highlight*(grassBlade ? .106 : .043))*(1.0-fade*.68);
+      color += light*(leafColor*vec3(.67,.78,.21)*transmission+sunlight*highlight*(grassBlade ? .106 : .043))*(1.0-fade*.68);
     } else if (grass || foliage || bark || leaves) {
       if (!grass && chaseTarget.w>.5) {
         vec3 sight = chaseTarget.xyz-eye;
@@ -954,16 +974,21 @@ const LIGHTING_FRAGMENT = `
         float cutoff = mix(.41,.28,smoothstep(65.0,170.0,depth));
         if (canopy.a < cutoff || visibility < fract(dot(floor(gl_FragCoord.xy),vec2(.7548,.5698)))) discard;
         vec2 light = shadowLight(p,geometryNormal);
-        vec3 leafColor = color*(.43+canopy.r*.91);
+        float tip = texturePoint.x>.5 ? texturePoint.y : fract(texturePoint.y*2.0);
+        float age = smoothstep(.34,.81,canopy.r);
+        vec3 leafColor = color*mix(vec3(.48,.56,.58),vec3(1.38,1.24,.91),age);
+        leafColor *= .74+.41*tip;
         float incidence = abs(dot(n,sun));
         float transmit = pow(max(0.0,dot(-view,sun)),3.0)*mix(.30,1.0,light.x);
         color = leafColor*(ambient*mix(.73,1.14,clamp(n.y+.24,0.0,1.0))*light.y
           + sunlight*(.29+incidence*.60)*mix(.36,1.0,light.x));
-        color += leafColor*vec3(.21,.30,.087)*transmit;
+        color += leafColor*vec3(.68,.62,.18)*transmit*(.46+.76*age);
+        color += leafColor*vec3(.055,.078,.092)*light.y;
       } else if (bark) {
         vec2 light = shadowLight(p,geometryNormal);
         bool birch = tint.r > .36;
-        vec2 barkUV = vec2(p.x+p.z,p.y)*(birch ? vec2(1.19,.92) : vec2(3.12,.19));
+        float warp = noiseAt(p.xz*.19+p.y*.037);
+        vec2 barkUV = vec2(p.x+p.z+.13*warp,p.y+.052*warp)*(birch ? vec2(1.19,.92) : vec2(3.12,.19));
         vec3 fibers = texture2D(grain,barkUV).rgb;
         float relief = texture2D(surfaceDetail,barkUV*vec2(1.25,1.71)).g;
         if (birch) {
@@ -972,7 +997,9 @@ const LIGHTING_FRAGMENT = `
           color = mix(color*(.86+relief*.28),vec3(.064,.061,.055),marks*.83);
         } else {
           float grooves = smoothstep(.43,.75,fibers.b*.73+relief*.43);
-          color *= .77+fibers.r*.43-grooves*.31;
+          color *= .84+fibers.r*.56-grooves*.49;
+          float moss = smoothstep(.49,.76,warp)*smoothstep(-.25,.84,-dot(n,sun));
+          color = mix(color,vec3(.16,.205,.083)*(.59+fibers.r*.74),moss*.62);
         }
         color *= ambient*mix(.69,1.13,light.y)+sunlight*max(0.0,dot(n,sun))*.83*light.x;
         color += vec3(.021,.018,.013)*(.4+fibers.r*.92);
@@ -1528,16 +1555,14 @@ function materialTexture(gl,size) {
   return repeatingTexture(gl,size,pixels);
 }
 
-const FOLIAGE_TEXTURE_SIZE = 256;
-
-function leafTexture(gl) {
-  const size = FOLIAGE_TEXTURE_SIZE, pixels = new Uint8Array(size*size*4);
+function leafTexture(gl,size) {
+  const pixels = new Uint8Array(size*size*4);
   for (let i=0;i<pixels.length;i+=4) pixels[i]=140;
   for (const [species,[u0,v0,w,h]] of Object.entries(leafAtlasRegions)) {
     const pine = species==="pine", birch = species==="birch";
     const random = randomFrom(pine ? 81619 : birch ? 139972 : 381695);
     const width = w*size, height = h*size, start = (v0*size*size+u0*size)*4;
-    const margin = 4;
+    const margin = size/64;
     // Keep a transparent gutter at every region edge through linear filtering.
     function blade(u,v,length,breadth,angle,tone) {
       const cos = Math.cos(angle), sin = Math.sin(angle), radius = Math.hypot(length,breadth);
@@ -1562,23 +1587,33 @@ function leafTexture(gl) {
       }
     }
 
-    const sprays = pine ? 10 : 11, rows = pine ? 20 : birch ? 10 : 9;
+    const sprays = pine ? 12 : 14, rows = pine ? 22 : birch ? 12 : 11;
     for (let twig=0;twig<sprays;twig++) {
       const fan = lerp(-1,1,twig/(sprays-1));
       const base = lerp(.035,.18,random()), foot = lerp(.40,.60,random());
       const dx = fan*lerp(.32,.43,random())+.50-foot;
       const dy = lerp(.82,.98,random())-.41*Math.abs(fan)-base;
       const bend = (random()-.5)*.25, bearing = Math.atan2(dy,dx);
-      const value = lerp(.47,.78,random());
+      const value = lerp(.39,.76,random());
+      // Tapering branchlets keep the outer leaves attached across transparent gaps.
+      let prevX = foot, prevY = base;
+      for (let i=1;i<=12;i++) {
+        const f = i/12;
+        const x = foot+dx*f+Math.sin(f*Math.PI)*bend, y = base+dy*f;
+        blade((x+prevX)*.5,(y+prevY)*.5,Math.hypot(x-prevX,y-prevY)*.71,
+          .008-.005*f,Math.atan2(y-prevY,x-prevX),.19+.16*f);
+        prevX = x;
+        prevY = y;
+      }
       for (let row=0;row<rows;row++) {
         const f = lerp(.15,1,(row+lerp(.22,.88,random()))/rows);
         const x = foot+dx*f+Math.sin(f*Math.PI)*bend, y = base+dy*f;
         for (const side of [-1,1]) {
           const angle = bearing+side*lerp(pine ? .68 : .63,1.45,random());
-          const length = lerp(pine ? .077 : birch ? .053 : .071,pine ? .029 : birch ? .027 : .038,f)
+          const length = lerp(pine ? .074 : birch ? .045 : .054,pine ? .025 : birch ? .022 : .028,f)
             *lerp(.68,1.16,random());
           const breadth = length*lerp(pine ? .095 : birch ? .46 : .50,pine ? .19 : birch ? .65 : .71,random());
-          const reach = length*lerp(.40,.81,random());
+          const reach = length*lerp(.61,.96,random());
           blade(x+Math.cos(angle)*reach,y+Math.sin(angle)*reach,length,breadth,angle,value+lerp(-.10,.17,random()));
         }
       }
@@ -2014,7 +2049,11 @@ class Renderer extends Camera {
     this.particleProgram = gpuProgram(gl,PARTICLE_VERTEX,PARTICLE_FRAGMENT,["point","uv","shade","variation"],
       [...CAMERA_UNIFORMS,"clipNear","viewDistanceScale","grain","fog","mist","time","mirrorClip","exposureScale"],precision);
     this.shadowCapable = high;
-    this.leafMask = leafTexture(gl);
+    this.usesPlayerQuality = quality===undefined;
+    const initialQuality = this.usesPlayerQuality ? getPlayerRenderQuality() : resolveRenderQuality(quality);
+    // Keep the shared atlas resident across live quality switches.
+    this.foliageSize = initialQuality.textureSize*2;
+    this.leafMask = leafTexture(gl,this.foliageSize);
     this.textureFilter = "trilinear";
     this.terrain = gl.createBuffer();
     const search = globalThis.location?.search;
@@ -2039,8 +2078,7 @@ class Renderer extends Camera {
     this.reflectionSize = "";
     this.postSize = "";
     this.post = null;
-    this.usesPlayerQuality = quality===undefined;
-    this.applyRenderQuality(this.usesPlayerQuality ? getPlayerRenderQuality() : resolveRenderQuality(quality));
+    this.applyRenderQuality(initialQuality);
   }
 
   createSceneProgram(environmentLighting = false,environmentMap = false) {
@@ -2146,7 +2184,7 @@ class Renderer extends Camera {
     const wide = window.matchMedia("(pointer: coarse)").matches ? 1024 : 2048;
     const size = Math.min(wide*scale, gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
     this.shadowProgram ??= gpuProgram(gl,SHADOW_VERTEX,SHADOW_FRAGMENT,["point","surfacePoint","material"],
-      [...LIGHT_UNIFORMS,"leafMask"],"highp");
+      [...LIGHT_UNIFORMS,"leafMask","windTime"],"highp");
     const target = this.createRenderTarget(size,size,gl.NEAREST);
     return target ? {...target,...this.shadowProgram} : null;
   }
@@ -2961,6 +2999,7 @@ class Renderer extends Camera {
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       gl.useProgram(shadow.program);
       this.lightUniforms(shadow.uniforms);
+      gl.uniform1f(shadow.uniforms.windTime,time*(this.mission.weather?.wind ?? 1));
       gl.activeTexture(gl.TEXTURE0+4);
       gl.bindTexture(gl.TEXTURE_2D,this.leafMask);
       gl.uniform1i(shadow.uniforms.leafMask,4);
@@ -3063,7 +3102,7 @@ class Renderer extends Camera {
         grassActiveBytes:this.grassLayers.reduce((sum,layer) => sum+layer.field.count*PACKED_TERRAIN_VERTEX_BYTES,0),
         dynamicBytes:(movingCount+effectsCount)*VERTEX_SIZE*4,particleBytes:this.particleUploadBytes,
         particleScratchBytes:this.particleData.byteLength,
-        estimatedTextureBytes:(2*(this.textureSize**2*4-1)+(FOLIAGE_TEXTURE_SIZE**2*4-1))*4/3+
+        estimatedTextureBytes:(2*(this.textureSize**2*4-1)+(this.foliageSize**2*4-1))*4/3+
           targets.reduce((sum,target) => sum+target.width*target.height*(target.hdr ? 8 : 4),0)+
           (this.environmentMaps ? ENVIRONMENT_CUBE_BYTES : 0)+(this.surfaceColor ? SURFACE_COLOR_BYTES : 0),
         estimatedDepthBytes:targets.reduce((sum,target) => sum+(target.depth || target.sampledDepth ? target.width*target.height*2 : 0),0)

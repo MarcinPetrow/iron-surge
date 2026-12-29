@@ -184,17 +184,17 @@ vm.runInContext(`
   equal(decoration,decorate());
   assert.ok(decoration.plants.some(({kind}) => kind==="tree" || kind==="birch"));
   const forest = terrain.forestField;
-  for (const conifer of [false,true]) {
+  for (const [species,u,v,h] of [["tree",0,0,.5],["birch",0,.5,.5],["pine",.5,0,1]]) {
     const [a,b,c,d] = [[2,3,7],[5,4,8],[6,9,10],[4,2,11]];
     const tint = [.13,.37,.59], normal = normalized([1,.43,-1]);
     const packed = new Mesh(VERTEX_SIZE*4), reference = new Mesh(VERTEX_SIZE*4);
     for (const mesh of [packed,reference]) mesh.triangle(a,b,c,tint,MATERIAL.bark);
     const start = reference.length;
     reference.quad(a,b,c,d,tint,MATERIAL.leaves,[normal,normal,normal,normal]);
-    const left = conifer ? .503 : .003, right = left+.494;
-    const uv = [[left,0],[right,0],[right,1],[left,0],[right,1],[left,1]];
+    const left = u+1/128, right = u+.5-1/128, bottom = v+1/128, top = v+h-1/128;
+    const uv = [[left,bottom],[right,bottom],[right,top],[left,bottom],[right,top],[left,top]];
     for (const [i,point] of uv.entries()) reference.data.set(point,start+i*VERTEX_SIZE+10);
-    leafSpray(packed,a,b,c,d,tint,normal,conifer);
+    leafSpray(packed,a,b,c,d,tint,normal,species);
     assert.deepEqual(packed.vertices,reference.vertices);
   }
   assert.equal(forest.tiles.size,0);
@@ -207,11 +207,15 @@ vm.runInContext(`
   const forestDetail = [0,1,2].map(lod => {
     const vertices = forest.mesh(grove[0],lod);
     assert.ok(vertices.some((value,offset) => offset%VERTEX_SIZE===9 && value===MATERIAL.leaves));
-    assert.ok(!vertices.some((value,offset) => offset%VERTEX_SIZE===9 && value===MATERIAL.foliage));
+    // Only the closest deciduous trees have individually folded leaves.
+    const folded = vertices.filter((value,offset) => offset%VERTEX_SIZE===9 && value===MATERIAL.foliage);
+    const deciduous = grove[0].plants.filter(({kind}) => kind==="tree" || kind==="birch");
+    assert.equal(folded.length,lod===0 ? deciduous.length*3*2*4*3 : 0);
     return vertices.length/(VERTEX_SIZE*3);
   });
   assert.ok(forestDetail[0]>forestDetail[1] && forestDetail[1]>forestDetail[2]);
-  assert.equal(forestDetail[2],grove[0].plants.length*36);
+  // Six trunk triangles plus two crossed sets of three double-triangle cards.
+  assert.equal(forestDetail[2],grove[0].plants.length*(6+2*3*2));
   const forestStaging = new Mesh(512);
   const firstForest = forest.mesh(grove[0],0,true,forestStaging);
   assert.deepEqual(firstForest,forest.mesh(grove[0],0));
