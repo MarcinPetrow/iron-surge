@@ -1376,6 +1376,77 @@ function forestHeight(kind,size,seed) {
   return kind==="snag" ? size : Math.min(23,size*lerp(1.14,reach,Math.sqrt(age))*(.95+.10*variation));
 }
 
+// Poly Haven Pine Tree 01. Height in metres, then 12 pairs of radius
+// in millimetres and sampled bark luminance around the trunk.
+const pineProfiles = [
+  [0.067,485,56,273,41,168,43,317,49,206,35,505,47,531,29,531,29,531,29,536,66,536,66,536,66],
+  [0.16,223,43,202,49,167,47,185,36,118,31,327,39,352,42,603,44,615,49,631,36,631,34,528,39],
+  [0.32,180,54,169,45,154,62,138,49,143,47,192,45,176,49,137,35,129,33,206,37,221,43,165,54],
+  [0.61,143,68,143,68,135,54,131,50,137,53,133,65,122,54,114,60,122,38,125,46,131,45,133,62],
+  [1.1,146,55,109,73,109,73,117,80,128,75,130,77,124,82,119,57,129,58,113,72,156,75,110,86],
+  [1.57,118,58,103,78,92,55,112,107,95,91,105,74,107,74,109,69,108,62,117,77,119,86,117,87],
+  [2.0,109,81,104,96,97,95,93,73,94,89,96,82,96,65,92,79,90,71,95,75,106,82,109,87],
+  [3.8,90,111,90,102,90,112,90,88,90,80,90,96,90,132,90,99,90,97,90,94,90,84,90,123],
+  [6.7,85,103,85,102,85,102,86,94,86,97,86,71,85,101,85,85,85,98,85,76,85,65,85,67],
+  [9.8,66,73,66,84,66,67,66,72,66,70,66,65,66,54,66,53,66,64,66,58,66,65,66,72],
+  [13.4,45,31,45,31,45,31,45,30,45,31,45,31,45,31,45,31,45,31,45,31,45,31,45,31],
+  [16.9,29,30,29,28,29,32,29,38,29,43,28,35,28,26,28,26,28,42,28,39,28,28,29,30]
+];
+
+// Tree Stump 01, simplified to 154 faces. Millimetres and baked RGB.
+const stumpPoints = [
+  [-268,59,-489,104,84,62],[110,227,-157,106,81,50],[-410,35,449,77,64,44],[-248,116,328,78,64,45],[-513,-26,590,84,65,46],
+  [-409,115,-103,109,97,71],[597,-184,-487,106,95,82],[301,-164,-748,94,79,61],[493,-49,6,91,82,75],[257,219,-133,107,95,78],
+  [165,311,95,80,66,36],[151,243,254,78,60,40],[419,19,172,106,84,58],[-575,-170,808,62,48,28],[-362,214,84,83,69,42],
+  [272,50,-430,122,96,72],[-46,12,357,90,75,57],[-787,-176,-427,111,91,70],[6,269,206,77,62,42],[43,342,-43,62,51,19],
+  [-371,-14,621,69,56,40],[293,118,143,100,82,58],[-161,-191,828,120,98,72],[-274,-34,602,82,67,48],[16,152,-246,46,40,28],
+  [459,-66,553,96,80,64],[453,-43,-399,112,96,70],[123,12,419,84,72,54],[-205,288,-77,77,64,33],[578,-193,672,82,68,51],
+  [-275,168,193,94,74,51],[-25,308,-158,68,61,41],[639,-172,92,116,96,73],[-21,-10,518,102,89,67],[215,107,344,79,66,43],
+  [350,147,-17,97,78,57],[173,236,111,99,78,55],[489,-85,323,121,102,80],[249,-183,817,80,70,54],[247,16,507,82,69,55],
+  [405,2,427,111,96,77],[641,-199,432,117,98,76],[15,-87,697,105,89,66],[-218,61,465,71,62,25],[-756,-183,539,84,64,47],
+  [35,108,321,88,70,50],[-602,-172,-725,94,74,54],[-305,7,-552,97,75,54],[-261,56,-481,97,77,56],[-254,59,-474,99,80,59],
+  [-173,82,-430,118,95,68],[-469,31,-498,115,97,74],[317,-40,-570,116,99,76],[-92,58,-501,109,92,71],[121,15,-556,93,71,49],
+  [124,78,-312,85,70,48],[-171,258,233,89,74,49],[-347,192,170,94,70,44],[355,44,-167,122,104,78],[225,291,-27,88,74,51],
+  [7,246,-220,81,61,40],[-149,177,-273,57,54,36],[-351,83,-365,102,80,58],[-361,210,-80,76,62,46],[-392,82,300,88,74,55],
+  [-297,300,34,65,52,27],[-535,61,-234,99,83,63],[-755,-164,120,98,76,55],[-447,108,99,104,90,57],[-316,120,-343,78,63,35],
+  [-621,-41,416,80,63,41],[-526,35,251,86,73,41],[401,40,297,125,106,83],[-588,13,-113,98,78,59],[-171,253,-236,87,76,52],
+  [-263,325,221,81,69,32],[-78,367,184,75,64,30],[-287,352,152,73,60,20],[-34,302,291,81,68,53],[-150,164,345,79,62,44],
+  [-313,276,150,90,79,52]
+];
+const stumpFaces = [
+  50,49,69,48,49,50,30,75,65,31,19,1,54,46,53,49,48,69,16,79,43,54,53,55,25,39,38,43,33,16,48,50,0,36,10,11,0,62,49,
+  24,60,1,42,33,23,53,50,24,58,55,1,10,21,59,43,2,23,47,51,62,68,64,57,30,80,77,73,66,17,66,5,69,62,48,49,13,23,4,
+  15,26,52,33,42,39,24,50,61,66,73,5,15,52,54,47,62,0,78,18,76,74,61,69,39,40,34,3,30,64,1,55,24,27,16,33,75,80,65,
+  73,67,71,66,69,62,76,77,75,23,33,43,14,30,65,64,71,2,35,12,8,1,9,58,34,78,45,79,3,43,51,66,62,71,64,68,58,26,15,
+  51,47,46,30,14,80,34,40,72,79,56,3,57,80,14,72,21,34,31,60,74,30,77,57,12,35,21,59,9,1,79,78,56,18,78,11,68,73,71,
+  11,10,18,60,61,74,28,31,74,64,30,57,42,22,38,25,37,40,2,43,3,75,56,76,20,4,23,63,69,5,55,53,24,9,35,58,69,48,62,
+  14,5,68,67,73,17,41,25,29,11,34,21,57,65,80,19,59,1,32,72,37,23,22,42,51,17,66,47,0,50,23,2,20,46,17,51,78,79,45,
+  37,72,40,27,33,39,36,21,10,5,14,63,77,28,65,11,21,36,67,70,71,58,8,26,50,69,61,2,71,70,19,28,77,6,7,26,14,68,57,
+  53,47,50,58,35,8,54,55,15,22,23,13,37,41,32,55,58,15,2,70,4,28,74,63,39,34,27,44,70,67,75,3,56,75,30,3,12,72,32,
+  59,35,9,77,76,19,21,35,59,12,32,8,7,52,26,18,10,19,42,38,39,49,48,0,3,64,2,25,38,29,16,45,79,78,76,56,25,41,37,
+  13,4,44,31,28,19,54,52,7,34,45,27,19,10,59,5,73,68,60,24,61,70,44,4,6,8,32,77,80,75,8,6,26,74,69,63,46,54,7,
+  21,72,12,34,11,78,46,47,53,2,4,20,76,18,19,40,39,25,28,63,65,1,60,31,45,16,27,57,77,65,14,65,63
+];
+
+function drawStump(mesh,plant,surface) {
+  const angle = plant.seed*2.39996, c = Math.cos(angle), s = Math.sin(angle);
+  const x = plant.x+.84*c, z = plant.z+.84*s, y = surface.heightAt(x,z)-.045;
+  const scale = .00094+.00013*(plant.seed%4);
+  const vertices = stumpPoints.map(([u,h,v])=>[x+(u*c-v*s)*scale,y+h*scale,z+(v*c+u*s)*scale]);
+  for (let i=0;i<stumpFaces.length;i+=3) {
+    const a=stumpFaces[i], b=stumpFaces[i+1], d=stumpFaces[i+2];
+    const start = mesh.length;
+    mesh.triangle(vertices[a],vertices[b],vertices[d],[0,0,0],MATERIAL.bark);
+    let offset = start;
+    for (const id of [a,b,d]) {
+      const sample = stumpPoints[id];
+      for (let k=3;k<6;k++) mesh.data[offset+k] = Math.min(.35,sample[k]/330);
+      mesh.data[offset+11] = mesh.data[offset+12] = 0;
+      offset += VERTEX_SIZE;
+    }
+  }
+}
+
 function drawForestTree(mesh,plant,lod,textured = true) {
   const start = mesh.length;
   buildForestTree(mesh,plant,lod,textured);
@@ -1414,36 +1485,34 @@ function buildForestTree(mesh,{x,y,z,kind,size,seed,habitat},lod,textured) {
     const fork = at(pine ? .56 : .48);
     const sides = 4;
     if (lod===0) {
-      // Tapered root collars follow the trunk lean without changing collision geometry.
-      for (let i=0;i<4;i++) {
-        const angle = bearing+i*1.571+.22*Math.sin(i+seed);
-        stem(at(.068),at(-.016,trunk*(2.25+.46*Math.cos(angle)),angle),
-          trunk*.62,trunk*.14,colorScale(timber,.69),3);
-      }
-      // Share ring positions and normals across the taper. Duplicate the UV seam
-      // so each face spans only one sector, even after 8-bit terrain packing.
-      const sectors = 9;
+      // Fit the scan to the seeded tree axis so branches keep their attachment
+      // points. Compress the flared roots at the soil line on narrow birches.
+      const sectors = 12;
       let previous;
-      for (const [center,radius,h] of [[foot,1.34,0],[at(.061),1.08,.061],
-        [at(.19),.91,.19],[fork,.62,pine ? .56 : .48],[top,size*.005/trunk,1]]) {
+      for (const profile of pineProfiles) {
+        const h = (profile[0]-.067)/16.833;
+        const center = at(h*(snag ? .85+vigor*.12 : .97)-.009*(1-h));
         const ring = [];
         for (let i=0;i<sectors;i++) {
           const a = bearing+TAU*i/sectors;
-          const ridge = Math.sin(3*a+bend+h*2.7)*.084+Math.cos(5*a+bearing)*.059;
-          const r = trunk*radius*(1+ridge*(h===0 ? 1.8 : 1));
+          const radius = profile[1+2*i]/119;
+          const r = trunk*(radius>1.3 ? 1.3+(radius-1.3)*(birch ? .19 : .37) : radius);
           const u = Math.cos(a), v = Math.sin(a);
           ring.push({point:[center[0]+u*r,center[1],center[2]+v*r],
-            normal:normalized([u,.04+(h===0 ? .19 : 0),v])});
+            normal:normalized([u,.03+.33*(1-smoothMotion(h*40)),v]),
+            shade:clamp(.65+profile[2+2*i]/155,.68,1.3)});
         }
         if (previous) for (let i=0;i<sectors;i++) {
           const j = (i+1)%sectors;
           const face = [previous[i],ring[i],ring[j],previous[j]];
           const start = mesh.length;
-          mesh.quad(...face.map(v=>v.point),h<.1 ? colorScale(timber,.79) : timber,
+          mesh.quad(...face.map(v=>v.point),timber,
             MATERIAL.bark,face.map(v=>v.normal));
           let k = start+10;
-          for (const sector of [i,i,i+1,i,i+1,i+1]) {
-            mesh.data[k] = sector/sectors;
+          for (const corner of [0,1,2,0,2,3]) {
+            const shade = face[corner].shade;
+            for (let channel=3;channel<6;channel++) mesh.data[k-10+channel] *= shade;
+            mesh.data[k] = (corner<2 ? i : i+1)/sectors;
             mesh.data[k+1] = .5;
             mesh.data[k+2] = .5;
             k += VERTEX_SIZE;
@@ -2803,6 +2872,7 @@ function makeTerrain(mission,index,catalog,editorObjects) {
     if (plant.kind==="deadwood") {
       for (let lod=0;lod<2;lod++) fallenTimber(tile[lod] ??= new Mesh(512),plant,surface,lod);
       scatterLitter(tile[0],plant,surface,mission);
+      if (plant.seed%3===1) drawStump(tile[0],plant,surface);
       if (plant.seed%3===0) drawUnderstory(tile[0],{...plant,kind:"fern",size:.73},randomFrom(plant.seed));
       return;
     }
