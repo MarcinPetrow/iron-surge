@@ -1178,6 +1178,10 @@ const LIGHTING_FRAGMENT = `
     vec3 hazeLight = reflectionPass < .5 ? floodFog(eye,-view,range)*pockets : vec3(0.0);
     float forwardSun = pow(max(dot(-view,sun),0.0),10.0);
     vec3 air = fog+sunlight*forwardSun*(.08+.22*(1.0-smoothstep(.2,.6,sun.y)));
+    float aerial = smoothstep(18.0,112.0,range);
+    float blue = aerial*(1.0-forwardSun)*smoothstep(.04,.44,sun.y);
+    air = mix(air,fog*vec3(.86,.95,1.09),blue*.66);
+    haze += (1.0-haze)*aerial*.19;
     if (kind < .5) haze *= 1.0-.43*smoothstep(12.0,55.0,p.y);
     gl_FragColor = vec4((mix(color,air,haze*(beacon ? .78 : 1.0))+hazeLight)*exposureScale,1.0);
   }
@@ -1438,6 +1442,24 @@ const AMBIENT_OCCLUSION_FRAGMENT = `
     float z=clipNear/(clipLimit-depth);
     return vec3((uv*2.0-1.0)*z/zoom,z);
   }
+  // Short screen-space rays catch thin occluders below the sun map texel size.
+  float contactShadow(vec3 p,vec3 normal) {
+    vec3 dir = vec3(dot(right,sun),dot(up,sun),dot(front,sun));
+    float facing = dot(dir,normal);
+    if (facing<=.03 || p.z>32.0) return 0.0;
+    float shadow = 0.0;
+    for (int i=1;i<=7;i++) {
+      float t = float(i);
+      vec3 q = p+normal*(.009+.0007*p.z)+dir*(.022*t+.006*t*t);
+      if (q.z<clipNear) break;
+      vec2 uv = .5+.5*zoom*q.xy/q.z;
+      if (any(lessThan(uv,vec2(.0))) || any(greaterThan(uv,vec2(1.0)))) break;
+      float gap = q.z-clipNear/(clipLimit-depthAt(uv));
+      float blocker = smoothstep(.009,.034,gap)*(1.0-smoothstep(.08,.22,gap));
+      shadow = max(shadow,blocker*(1.0-t*.105));
+    }
+    return shadow*smoothstep(.03,.34,facing)*(1.0-smoothstep(16.0,32.0,p.z));
+  }
   float sampleOccluder(vec2 uv,vec3 p,vec3 normal) {
     vec3 delta=reconstruct(uv,depthAt(uv))-p;
     float d2=dot(delta,delta);
@@ -1470,7 +1492,8 @@ const AMBIENT_OCCLUSION_FRAGMENT = `
         sampleOccluder(uv+vec2(-diagonal.x,diagonal.y),p,normal))*.5;
     }
     // Store depth beside the visibility factor to reject upsampling across silhouettes.
-    gl_FragColor.r=amount*.25*(1.0-smoothstep(48.0,95.0,p.z));
+    float contact = quality>1.5 ? contactShadow(p,normal) : 0.0;
+    gl_FragColor.r=min(.93,amount*.25*(1.0-smoothstep(48.0,95.0,p.z))+.48*contact);
   }
 `;
 
@@ -1549,10 +1572,10 @@ const COMPOSITE_FRAGMENT = `
     }
     if (colorGrade == 1) {
       float luma=brightness(color);
-      float grade=mix(.77,1.14,smoothstep(.035,.56,luma));
-      color=mix(vec3(luma),color,1.115);
+      float grade=mix(1.12,1.02,smoothstep(.035,.56,luma));
+      color=mix(vec3(luma),color,.93);
       grade=mix(grade,1.0,smoothstep(.61,.96,luma));
-      vec3 balance = mix(vec3(.94,1.01,1.09),vec3(1.09,1.025,.93),smoothstep(.05,.55,brightness(rgb)));
+      vec3 balance = mix(vec3(.96,.99,1.07),vec3(1.055,1.005,.945),smoothstep(.05,.55,brightness(rgb)));
       color = max(vec3(0.0),color*grade*balance+vec3(.012,.017,.024)*(1.0-smoothstep(.0,.24,brightness(rgb))));
     } else if (colorGrade == 2) {
       // Lift near-black detail without whitening the sky or bloom highlights.
@@ -1564,6 +1587,11 @@ const COMPOSITE_FRAGMENT = `
       color+=light*.16*bloomStrength;
     }
 #ifdef HDR_SCENE
+    // The field palette was authored in display space. Keep dark values
+    // legible through the ACES toe and reserve headroom for sun and fire.
+    if (toneOperator == 1 && colorGrade == 1) {
+      color = color*.79+.023*(1.0-smoothstep(.0,.30,brightness(color)));
+    }
     color = toneMap(color);
 #endif
     if (colorGrade == 1) {
@@ -2152,10 +2180,10 @@ const RENDER_QUALITY_PRESETS = Object.freeze({
     shadowReach:.8,localLights:2,particleDensity:.7,floodHaze:false,textureSize:256,terrainDetail:true,waterDetail:false,environmentLighting:false,hdrScene:false,environmentMap:false}),
   high:Object.freeze({resolutionScale:1,shadowScale:1,reflectionScale:.43,postProcessing:true,
     antiAliasing:false,textureFilter:"trilinear",forestScale:1,grassDensity:1,viewDistanceScale:1,lodScale:1,
-    shadowReach:1,localLights:4,particleDensity:1,floodHaze:true,textureSize:256,terrainDetail:true,waterDetail:true,environmentLighting:false,hdrScene:false,environmentMap:false}),
+    shadowReach:1,localLights:4,particleDensity:1,floodHaze:true,textureSize:256,terrainDetail:true,waterDetail:true,environmentLighting:false,hdrScene:true,environmentMap:false}),
   ultra:Object.freeze({resolutionScale:1,shadowScale:2,reflectionScale:.60,postProcessing:true,
     antiAliasing:false,textureFilter:"anisotropic",forestScale:1.15,grassDensity:1,viewDistanceScale:1,lodScale:1.15,
-    shadowReach:1.15,localLights:4,particleDensity:1,floodHaze:true,textureSize:256,terrainDetail:true,waterDetail:true,environmentLighting:false,hdrScene:false,environmentMap:false})
+    shadowReach:1.15,localLights:4,particleDensity:1,floodHaze:true,textureSize:256,terrainDetail:true,waterDetail:true,environmentLighting:false,hdrScene:true,environmentMap:false})
 });
 
 function isRenderQualityPreset(preset) {
@@ -2165,7 +2193,7 @@ function isRenderQualityPreset(preset) {
 function resolveRenderQuality(settings) {
   const preset = isRenderQualityPreset(settings?.preset) ? settings.preset : "high";
   const defaults = RENDER_QUALITY_PRESETS[preset==="custom" ? "high" : preset];
-  if (preset!=="custom") return Object.freeze({preset,authoredBaseColor:false,toneMapping:"shoulder",
+  if (preset!=="custom") return Object.freeze({preset,authoredBaseColor:false,toneMapping:defaults.hdrScene ? "aces" : "shoulder",
     volumetricLight:preset==="high" || preset==="ultra",
     ambientOcclusion:preset==="high" || preset==="ultra" ? "high" : "off",
     bloomStrength:defaults.postProcessing ? 1 : 0,colorGrade:defaults.postProcessing ? "field" : "off",...defaults});
@@ -3081,7 +3109,7 @@ class Renderer extends Camera {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D,this.shadow?.texture ?? this.grain);
     gl.uniform1i(uniforms.sunDepth,1);
-    if (shafts) {
+    if (shafts || this.quality.ambientOcclusion==="high") {
       this.lightUniforms(uniforms);
       for (const name of ["eye","right","up","front"]) gl.uniform3fv(uniforms[name],this[name]);
     }

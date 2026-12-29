@@ -502,3 +502,16 @@ test("sun shafts and ambient occlusion share depth but can be selected independe
     assert.equal(prepare(ao,false,{}),null);
   }`,context);
 });
+
+test("forest presets opt into filmic HDR while custom and low quality stay optional", () => {
+  vm.runInContext(`{
+    for (const preset of ["high","ultra"]) {
+      const quality = resolveRenderQuality({preset});
+      assert.equal(quality.hdrScene,true);
+      assert.equal(quality.toneMapping,"aces");
+      assert.equal(quality.ambientOcclusion,"high");
+    }
+    assert.equal(resolveRenderQuality({preset:"low"}).hdrScene,false);
+    assert.equal(resolveRenderQuality({preset:"custom"}).hdrScene,false);
+  }`,context);
+});
