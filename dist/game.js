@@ -50,7 +50,7 @@ function bindRenderSettings() {
   const resolution = get("render-resolution"), shadows = get("render-shadows");
   const reflections = get("render-reflections"), bloom = get("render-bloom");
   const colorGrade = get("render-color-grade"), toneMapping = get("render-tone-mapping");
-  const ambientOcclusion = get("render-ambient-occlusion");
+  const ambientOcclusion = get("render-ambient-occlusion"), volumetric = get("render-volumetric");
   const filter = get("render-filter"), forest = get("render-forest"), grass = get("render-grass");
   const viewDistance = get("render-view-distance"), lod = get("render-lod");
   const shadowReach = get("render-shadow-reach"), localLights = get("render-local-lights");
@@ -86,13 +86,14 @@ function bindRenderSettings() {
     bloom.value = String(quality.bloomStrength);
     colorGrade.value = quality.colorGrade;
     ambientOcclusion.value = quality.ambientOcclusion;
+    volumetric.checked = quality.volumetricLight;
     aa.checked = quality.antiAliasing;
   };
   const update = () => {
     const quality = savePlayerRenderQuality({preset:preset.value,resolutionScale:Number(resolution.value),
       shadowScale:Number(shadows.value),reflectionScale:Number(reflections.value),
       bloomStrength:Number(bloom.value),colorGrade:colorGrade.value,toneMapping:toneMapping.value,
-      ambientOcclusion:ambientOcclusion.value,
+      ambientOcclusion:ambientOcclusion.value,volumetricLight:volumetric.checked,
       shadowReach:Number(shadowReach.value),localLights:Number(localLights.value),
       antiAliasing:aa.checked,environmentLighting:environmentLighting.checked,hdrScene:hdrScene.checked,environmentMap:environmentMap.checked,
       authoredBaseColor:authoredBaseColor.checked,
@@ -110,7 +111,7 @@ function bindRenderSettings() {
     mapEditor?.preview?.requestRender();
   };
   for (const control of [preset,resolution,shadows,shadowReach,localLights,reflections,filter,forest,grass,viewDistance,lod,
-    particles,floodHaze,textureSize,terrainDetail,waterDetail,environmentLighting,authoredBaseColor,hdrScene,environmentMap,bloom,colorGrade,toneMapping,ambientOcclusion,aa]) {
+    particles,floodHaze,textureSize,terrainDetail,waterDetail,environmentLighting,authoredBaseColor,hdrScene,environmentMap,bloom,colorGrade,toneMapping,ambientOcclusion,volumetric,aa]) {
     control.addEventListener("change",update);
   }
   display(getPlayerRenderQuality());

@@ -38,6 +38,8 @@ The gallery uses captures from the running game and editor. [Compare the origina
 
 Choose **Graphics** in the launcher or during gameplay to use the Low, Medium, High, Ultra, or Custom preset. The game saves local graphics preferences.
 
+High and Ultra enable **Volumetric sunlight** and **Ambient occlusion**. In Custom, select these independently. Both require high-precision fragment shaders and WebGL depth textures. Sunlight shafts also require shadows. If the device lacks depth support, the game keeps its regular lighting and fog. Choose **Field** for the stronger color contrast.
+
 ## Engine and algorithms
 
 Iron Surge uses plain JavaScript, a custom forward WebGL 1 renderer, and a simplified Canvas 2D fallback. The game and benchmark are static HTML entry points with ordered browser scripts. Python can serve the files directly.
@@ -62,7 +64,7 @@ Iron Surge uses plain JavaScript, a custom forward WebGL 1 renderer, and a simpl
 
 ### Measured rendering cost
 
-On the Radeon 8060S at 1280 × 720, a native OpenGL ES replay of Mixed Arsenal measured 72 frames after warm-up.
+These measurements predate volumetric sunlight and the new vegetation. On the Radeon 8060S at 1280 × 720, a native OpenGL ES replay of Mixed Arsenal measured 72 frames after warm-up.
 
 | Preset | GPU P50 | GPU P95 |
 | --- | ---: | ---: |

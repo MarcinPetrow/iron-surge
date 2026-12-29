@@ -19,7 +19,8 @@ test("graphics presets use the reference defaults and restore validated custom s
     assert.equal(getPlayerRenderQuality().preset,"high");
     const quality = savePlayerRenderQuality({preset:"custom",resolutionScale:.85,shadowScale:0,
       reflectionScale:100,postProcessing:false});
-    assert.deepEqual(quality,{preset:"custom",resolutionScale:.85,shadowScale:0,reflectionScale:.43,postProcessing:false,
+    assert.deepEqual(quality,{preset:"custom",volumetricLight:false,ambientOcclusion:"off",authoredBaseColor:false,
+      colorGrade:"off",toneMapping:"shoulder",bloomStrength:0,resolutionScale:.85,shadowScale:0,reflectionScale:.43,postProcessing:false,
       antiAliasing:false,textureFilter:"trilinear",forestScale:1,grassDensity:1,viewDistanceScale:1,lodScale:1,
       shadowReach:1,localLights:4,particleDensity:1,floodHaze:true,textureSize:256,terrainDetail:true,waterDetail:true,environmentLighting:false,hdrScene:false,environmentMap:false});
     playerRenderQuality = undefined;
@@ -242,7 +243,7 @@ test("standalone edge smoothing can use the scene target when bloom targets are 
     const deleted = [];
     let attempts = 0;
     const renderer = Object.assign(Object.create(Renderer.prototype),{
-      gl:{activeTexture(){}},quality:resolveRenderQuality(),composite:{},bloom:{},postSize:"",
+      gl:{activeTexture(){}},quality:resolveRenderQuality({preset:"custom",colorGrade:"off"}),composite:{},bloom:{},postSize:"",
       createRenderTarget(width,height,filter,depth = true) {
         attempts++;
         return depth ? {width,height} : null;
@@ -468,5 +469,36 @@ test("texture quality changes existing texture parameters and falls back without
     renderer.applyTextureFiltering("anisotropic");
     assert.equal(renderer.textureFilter,"trilinear");
     assert.deepEqual(calls,["grain",[1,2,4],"surface",[1,2,4],"leaf",[1,2,4]]);
+  }`,context);
+});
+
+test("sun shafts and ambient occlusion share depth but can be selected independently", () => {
+  vm.runInContext(`{
+    for (const preset of ["low","medium","high","ultra"]) {
+      const quality = resolveRenderQuality({preset});
+      const detailed = preset==="high" || preset==="ultra";
+      assert.equal(quality.volumetricLight,detailed);
+      assert.equal(quality.ambientOcclusion,detailed ? "high" : "off");
+    }
+    function prepare(settings,depth,shadow) {
+      const renderer = Object.assign(Object.create(Renderer.prototype),{
+        quality:resolveRenderQuality({preset:"custom",postProcessing:false,...settings}),
+        gl:{activeTexture(){},getExtension:() => depth},fragmentPrecision:"highp",
+        ambientProgram:{},composite:{},shadow,postSize:"",
+        createRenderTarget(width,height,filter,mode) {
+          return {width,height,sampledDepth:mode==="texture"};
+        }
+      });
+      renderer.preparePost(640,360);
+      return renderer.post;
+    }
+    const shafts = {volumetricLight:true};
+    const ao = {ambientOcclusion:"low"};
+    assert.equal(prepare(shafts,true,{}).ao.width,320);
+    assert.equal(prepare(ao,true,null).ao.width,160);
+    assert.equal(prepare({...shafts,...ao},true,{}).ao.width,320);
+    assert.equal(prepare(shafts,true,null),null);
+    assert.equal(prepare(shafts,false,{}),null);
+    assert.equal(prepare(ao,false,{}),null);
   }`,context);
 });

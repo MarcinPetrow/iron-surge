@@ -59,7 +59,7 @@
     textureSize:numericQuality("textureSize"),terrainDetail:booleanQuality("terrainDetail"),waterDetail:booleanQuality("waterDetail"),
     authoredBaseColor:booleanQuality("authoredBaseColor"),
     postProcessing:booleanQuality("postProcessing"),bloomStrength:numericQuality("bloomStrength"),colorGrade:query.get("colorGrade"),
-    ambientOcclusion:query.get("ambientOcclusion"),
+    ambientOcclusion:query.get("ambientOcclusion"),volumetricLight:booleanQuality("volumetricLight"),
     toneMapping:query.get("toneMapping"),hdrScene:booleanQuality("hdrScene"),environmentMap:booleanQuality("environmentMap")});
   const valid = (replay || ENGINE_BENCHMARK_SCENARIOS.includes(scenario)) &&
     isRenderQualityPreset(qualityPreset) &&
@@ -296,7 +296,8 @@
           }
           if (i===0) api.event("benchmark.first-frame",metrics.cpuMs,{
             scene,sceneColorFormat:renderer.sceneColorFormat(),environmentMapActive:Boolean(renderer.environmentMaps),
-            ambientOcclusionActive:Boolean(renderer.post?.ao),
+            volumetricLightActive:Boolean(renderer.post?.ao && renderer.shadow && renderer.quality.volumetricLight),
+            ambientOcclusionActive:Boolean(renderer.post?.ao && renderer.quality.ambientOcclusion!=="off"),
             reflectionProbeActive:Boolean(renderer.environmentMaps?.rangeLog && renderer.probeBounds)
           });
           if (sample) {
@@ -317,7 +318,8 @@
             if (!profileRenderer) {
               sample.terrainFormat = renderer.terrainIndices ? "uint32-indexed" : "triangles";
               sample.sceneColorFormat = renderer.sceneColorFormat();
-              sample.ambientOcclusionActive = Boolean(renderer.post?.ao);
+              sample.volumetricLightActive = Boolean(renderer.post?.ao && renderer.shadow && renderer.quality.volumetricLight);
+              sample.ambientOcclusionActive = Boolean(renderer.post?.ao && renderer.quality.ambientOcclusion!=="off");
               sample.environmentMapActive = Boolean(renderer.environmentMaps);
               sample.reflectionProbeActive = Boolean(renderer.environmentMaps?.rangeLog && renderer.probeBounds);
               sample.authoredBaseColorActive = Boolean(renderer.surfaceColor);

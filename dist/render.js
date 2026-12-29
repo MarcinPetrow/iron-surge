@@ -212,7 +212,19 @@ const LIGHTING_FRAGMENT = `
     vec2 slope = vec2(dot(n,lightRight),dot(n,lightUp))*((116.0/248.0)*shadowReach)/max(.25,facing);
     float center = storedDepth(ls.xy);
     float separation = max(0.0,(depth-center)*248.0);
+    // Estimate blocker distance on both sides of the shadow edge before filtering.
     float penumbra = mix(.83,2.75,smoothstep(.12,5.0,separation));
+    if (terrainDetail>.5 && reflectionPass<.5 && edge>.012) {
+      vec2 probe = vec2(2.4,.93)*shadowTexel;
+      vec2 ortho = vec2(-probe.y,probe.x);
+      vec4 blockers = vec4(storedDepth(ls.xy+probe),storedDepth(ls.xy-probe),
+        storedDepth(ls.xy+ortho),storedDepth(ls.xy-ortho));
+      vec2 tilt = vec2(dot(probe,slope),dot(ortho,slope));
+      vec4 gap = (depth+vec4(tilt.x,-tilt.x,tilt.y,-tilt.y)-blockers)*248.0;
+      vec4 valid = smoothstep(vec4(.03),vec4(.19),gap);
+      float distanceToCaster = (dot(gap,valid)+separation)/(dot(valid,vec4(1.0))+step(.001,separation)+.001);
+      penumbra = mix(.92,4.35,smoothstep(.0,7.0,distanceToCaster));
+    }
     vec2 a = vec2(.92,.37)*shadowTexel*penumbra;
     vec2 b = vec2(-a.y,a.x);
     float light = step(depth,center)*4.0;
@@ -220,6 +232,12 @@ const LIGHTING_FRAGMENT = `
       +shadowTap(ls.xy,b,depth,slope)+shadowTap(ls.xy,-b,depth,slope));
     light += shadowTap(ls.xy,a+b,depth,slope)+shadowTap(ls.xy,-a-b,depth,slope)
       +shadowTap(ls.xy,a-b,depth,slope)+shadowTap(ls.xy,-a+b,depth,slope);
+    if (penumbra>1.3 && terrainDetail>.5 && reflectionPass<.5) {
+      vec2 c = (a+b)*.46, d = (a-b)*.46;
+      float inner = shadowTap(ls.xy,c,depth,slope)+shadowTap(ls.xy,-c,depth,slope)
+        +shadowTap(ls.xy,d,depth,slope)+shadowTap(ls.xy,-d,depth,slope);
+      light = mix(light,inner*4.0,smoothstep(1.3,3.8,penumbra)*.43);
+    }
     float guard = smoothstep(.004,.065,edge);
     float direct = mix(1.0,light/16.0,guard);
     float contact = (1.0-step(depth,center))*(1.0-smoothstep(.35,2.9,separation))*guard;
@@ -256,6 +274,15 @@ const LIGHTING_FRAGMENT = `
       if (dryRects[i].z > 0.0) distance = max(distance,-boxDistance(p,dryRects[i]));
     }
     return distance;
+  }
+
+  // Rotated octaves break up the repeating grain across large surfaces.
+  float weathering(vec2 p) {
+    mat2 turn = mat2(.8,.6,-.6,.8);
+    float field = noiseAt(p)*.54;
+    p = turn*p*2.13+vec2(.34,.18);
+    field += noiseAt(p)*.29;
+    return field+noiseAt(turn*p*2.07)*.17;
   }
 
   vec3 wave(vec2 p, vec2 travel, float frequency, float amplitude, float speed) {
@@ -715,13 +742,14 @@ const LIGHTING_FRAGMENT = `
           +texture2D(grain,t.xz*.24).rgb*weights.y+texture2D(grain,t.xy*.24).rgb*weights.z;
         float mineral = texture2D(surfaceDetail,t.zy*.29).g*weights.x
           +texture2D(surfaceDetail,t.xz*.29).g*weights.y+texture2D(surfaceDetail,t.xy*.29).g*weights.z;
-        float outcrop = noiseAt(p.xz*.019+p.y*.007);
+        float outcrop = weathering(p.xz*.019+p.y*.007);
         float stratum = sin(t.y*1.25+rock.r*3.1+t.x*.31+t.z*.24+outcrop*13.0);
         float fissure = (1.0-smoothstep(.14,.40,mineral))*micro;
         float flecks = smoothstep(.63,.87,mineral)*micro;
         color *= (.79+rock.r*.39+flecks*.28-fissure*.30)*(.70+.43*outcrop+.075*stratum);
         float snow = smoothstep(31.0,56.0,p.y+17.0*(outcrop-.5)+9.0*(coarse-.5))*smoothstep(.34,.79,n.y+.18*(fine-.5));
         color = mix(color,vec3(.69,.75,.81)*(.89+.11*rock.r),snow);
+        color += vec3(.064,.102,.136)*snow*(1.0-abs(dot(n,sun)))*(.6+.4*rock.r);
         roughness = mix(.65+rock.b*.21,.48,snow);
       } else if (kind < 1.5) {
         if (surfaceColorEnabled) {
@@ -768,7 +796,8 @@ const LIGHTING_FRAGMENT = `
         float clumps = sin(p.x*.54+p.z*.36)*cos(p.z*.41-p.x*.17)*.29
           +sin(p.x*.22-p.z*.18)*cos(p.z*.29+p.x*.21)*.20;
         turf = mix(turf,turf*vec3(1.28,1.03,.68),smoothstep(.04,.37,clumps)*.64);
-        float meadow = noiseAt(p.xz*.026+vec2(.12,.34));
+        float meadow = weathering(p.xz*.021+vec2(.12,.34));
+        color *= mix(vec3(.71,.66,.61),vec3(1.14,1.10,1.03),smoothstep(.24,.74,meadow));
         turf *= .65+meadow*.49+coarse*.24+(spread.g-.5)*.19;
         turf *= mix(vec3(.73,.92,.89),vec3(1.32,1.11,.77),smoothstep(.26,.74,meadow));
         color = mix(color,turf,sod*(.96-gaps*.35*grainFade));
@@ -955,7 +984,7 @@ const LIGHTING_FRAGMENT = `
       float highlight = pow(max(0.0,dot(bladeNormal,halfway)),21.0)*exposure;
       color = leafColor*shade*
         (ambient*(.85+.27*light)+sunlight*(.17+light*(.35+incidence*.32)));
-      color += light*(leafColor*vec3(.67,.78,.21)*transmission+sunlight*highlight*(grassBlade ? .106 : .043))*(1.0-fade*.68);
+      color += light*(leafColor*sunlight*vec3(.76,.88,.29)*transmission*(.72+.65*exposure)+sunlight*highlight*(grassBlade ? .106 : .043))*(1.0-fade*.68);
     } else if (grass || foliage || bark || leaves) {
       if (!grass && chaseTarget.w>.5) {
         vec3 sight = chaseTarget.xyz-eye;
@@ -982,12 +1011,16 @@ const LIGHTING_FRAGMENT = `
         float transmit = pow(max(0.0,dot(-view,sun)),3.0)*mix(.30,1.0,light.x);
         color = leafColor*(ambient*mix(.73,1.14,clamp(n.y+.24,0.0,1.0))*light.y
           + sunlight*(.29+incidence*.60)*mix(.36,1.0,light.x));
-        color += leafColor*vec3(.68,.62,.18)*transmit*(.46+.76*age);
+        // Thin leaf transmission with less light through dense overlapping leaves.
+        float thickness = smoothstep(.16,.88,canopy.r)*(.58+.42*tip);
+        vec3 diffusion = exp(-vec3(1.32,.68,2.8)*(1.12-thickness));
+        color += leafColor*sunlight*diffusion*transmit*(1.12+.68*age);
+        color += sunlight*leafColor*.14*max(0.0,dot(-n,sun))*light.x;
         color += leafColor*vec3(.055,.078,.092)*light.y;
       } else if (bark) {
         vec2 light = shadowLight(p,geometryNormal);
         bool birch = tint.r > .36;
-        float warp = noiseAt(p.xz*.19+p.y*.037);
+        float warp = weathering(p.xz*.19+p.y*.037);
         vec2 barkUV = vec2(p.x+p.z+.13*warp,p.y+.052*warp)*(birch ? vec2(1.19,.92) : vec2(3.12,.19));
         vec3 fibers = texture2D(grain,barkUV).rgb;
         float relief = texture2D(surfaceDetail,barkUV*vec2(1.25,1.71)).g;
@@ -1264,7 +1297,32 @@ const BLOOM_FRAGMENT = `
 const AMBIENT_OCCLUSION_FRAGMENT = `
   precision highp float;
   varying vec2 screen;
-  uniform sampler2D depthSource;
+  uniform sampler2D depthSource, sunDepth;
+  uniform vec3 eye, right, up, front;
+  uniform float shafts;
+  ${LIGHT_PROJECTION}
+
+  // Integrate single scattering only between the camera and the first visible surface.
+  float sunlightVolume(vec3 ray,float distanceLimit) {
+    float alignment = clamp(dot(ray,sun),0.0,1.0);
+    float phase = .045+.042/pow(1.49-1.4*alignment,1.5);
+    float travel = min(66.0,distanceLimit);
+    vec3 origin = lightPosition(eye)*.5+.5;
+    vec3 span = lightPosition(eye+ray*travel)*.5+.5-origin;
+    float jitter = fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    float integral = 0.0;
+    for (int i=0;i<20;i++) {
+      float t = (float(i)+jitter)*.05;
+      vec3 samplePoint = origin+span*t;
+      vec3 bounds = min(samplePoint,1.0-samplePoint);
+      float margin = min(bounds.x,min(bounds.y,bounds.z));
+      float blocker = dot(texture2D(sunDepth,samplePoint.xy).rg,vec2(1.0,1.0/255.0));
+      float visible = step(samplePoint.z-.0004,blocker)*smoothstep(.0,.08,margin);
+      float altitude = max(.0,eye.y+ray.y*t*travel);
+      integral += visible*exp(-t*travel*.022-altitude*.048);
+    }
+    return clamp(phase*integral*travel*.00148,0.0,1.0);
+  }
   uniform vec2 scenePixel, zoom;
   uniform float clipNear, clipLimit, quality;
   float depthAt(vec2 uv) { return texture2D(depthSource,uv).r; }
@@ -1282,11 +1340,15 @@ const AMBIENT_OCCLUSION_FRAGMENT = `
     vec2 uv=screen*.5+.5;
     float bufferDepth=depthAt(uv);
     vec3 p=reconstruct(uv,bufferDepth);
-    if (p.z>95.0 || bufferDepth>=1.0) { gl_FragColor=vec4(0.0,bufferDepth,0.0,1.0); return; }
+    float volume = 0.0;
+    if (shafts>.5) volume = sunlightVolume(normalize(right*p.x+up*p.y+front*p.z),length(p));
+    float coarse=floor(bufferDepth*255.0);
+    gl_FragColor=vec4(0.0,coarse/255.0,fract(bufferDepth*255.0),volume);
+    if (quality<.5 || p.z>95.0 || bufferDepth>=1.0) return;
     vec2 x=vec2(scenePixel.x,0.0), y=vec2(0.0,scenePixel.y);
-    vec3 left=reconstruct(uv-x,depthAt(uv-x)), right=reconstruct(uv+x,depthAt(uv+x));
+    vec3 left=reconstruct(uv-x,depthAt(uv-x)), east=reconstruct(uv+x,depthAt(uv+x));
     vec3 bottom=reconstruct(uv-y,depthAt(uv-y)), top=reconstruct(uv+y,depthAt(uv+y));
-    vec3 dx=abs(left.z-p.z)<abs(right.z-p.z) ? p-left : right-p;
+    vec3 dx=abs(left.z-p.z)<abs(east.z-p.z) ? p-left : east-p;
     vec3 dy=abs(bottom.z-p.z)<abs(top.z-p.z) ? p-bottom : top-p;
     vec3 surface=cross(dy,dx);
     vec3 normal=surface*inversesqrt(max(dot(surface,surface),.00000000001));
@@ -1294,14 +1356,13 @@ const AMBIENT_OCCLUSION_FRAGMENT = `
     float amount=sampleOccluder(uv+vec2(radius.x,0.0),p,normal)+sampleOccluder(uv-vec2(radius.x,0.0),p,normal)+
       sampleOccluder(uv+vec2(0.0,radius.y),p,normal)+sampleOccluder(uv-vec2(0.0,radius.y),p,normal);
     if (quality>1.5) {
-      vec2 diagonal=radius*.53;
+      vec2 diagonal=radius*.36;
       amount=(amount+sampleOccluder(uv+diagonal,p,normal)+sampleOccluder(uv-diagonal,p,normal)+
         sampleOccluder(uv+vec2(diagonal.x,-diagonal.y),p,normal)+
         sampleOccluder(uv+vec2(-diagonal.x,diagonal.y),p,normal))*.5;
     }
     // Store depth beside the visibility factor to reject upsampling across silhouettes.
-    float coarse=floor(bufferDepth*255.0);
-    gl_FragColor=vec4(amount*.25*(1.0-smoothstep(48.0,95.0,p.z)),coarse/255.0,fract(bufferDepth*255.0),1.0);
+    gl_FragColor.r=amount*.25*(1.0-smoothstep(48.0,95.0,p.z));
   }
 `;
 
@@ -1315,6 +1376,15 @@ const COMPOSITE_FRAGMENT = `
   uniform vec3 cameraMotion;
   uniform int colorGrade, toneOperator;
   uniform float aoEnabled, aoNear, aoClipLimit;
+  uniform vec3 shaftColor;
+  uniform vec2 aoPixel;
+  vec3 depthWeight(vec2 uv,float z) {
+    vec4 sampleData=texture2D(occlusion,uv);
+    float sampleZ=aoNear/max(.00001,aoClipLimit-sampleData.g-sampleData.b/255.0);
+    float delta=abs(z-sampleZ)/(.08+.024*z);
+    float weight=1.0/(1.0+delta*delta);
+    return vec3(sampleData.r,sampleData.a,1.0)*weight;
+  }
 #ifdef HDR_SCENE
   vec3 toneMap(vec3 color) {
     color = max(color,vec3(0.0));
@@ -1358,15 +1428,22 @@ const COMPOSITE_FRAGMENT = `
     vec3 color=rgb;
     if (aoEnabled>.5) {
       float d=texture2D(sceneDepth,uv).r;
-      if (d<1.0) {
-        vec3 a=texture2D(occlusion,uv).rgb;
-        float sampleDepth=a.g+a.b/255.0;
-        float distanceDelta=abs(aoNear/(aoClipLimit-d)-aoNear/(aoClipLimit-sampleDepth));
-        color*=1.0-a.r*.50*(1.0-smoothstep(.15,.80,distanceDelta));
-      }
+      float z=aoNear/max(.00001,aoClipLimit-d);
+      vec2 grid=uv/aoPixel-.5;
+      vec2 base=(floor(grid)+.5)*aoPixel;
+      vec2 f=fract(grid);
+      vec3 bottom=mix(depthWeight(base,z),depthWeight(base+vec2(aoPixel.x,0.0),z),f.x);
+      vec3 top=mix(depthWeight(base+vec2(0.0,aoPixel.y),z),depthWeight(base+aoPixel,z),f.x);
+      vec3 filtered=mix(bottom,top,f.y);
+      vec2 factors=filtered.xy/max(.025,filtered.z);
+      color*=1.0-factors.x*.64;
+      color+=shaftColor*factors.y;
     }
     if (colorGrade == 1) {
-      float grade=mix(.84,1.07,smoothstep(.045,.64,brightness(rgb)));
+      float luma=brightness(color);
+      float grade=mix(.77,1.14,smoothstep(.035,.56,luma));
+      color=mix(vec3(luma),color,1.115);
+      grade=mix(grade,1.0,smoothstep(.61,.96,luma));
       vec3 balance = mix(vec3(.94,1.01,1.09),vec3(1.09,1.025,.93),smoothstep(.05,.55,brightness(rgb)));
       color = max(vec3(0.0),color*grade*balance+vec3(.012,.017,.024)*(1.0-smoothstep(.0,.24,brightness(rgb))));
     } else if (colorGrade == 2) {
@@ -1980,7 +2057,9 @@ function isRenderQualityPreset(preset) {
 function resolveRenderQuality(settings) {
   const preset = isRenderQualityPreset(settings?.preset) ? settings.preset : "high";
   const defaults = RENDER_QUALITY_PRESETS[preset==="custom" ? "high" : preset];
-  if (preset!=="custom") return Object.freeze({preset,authoredBaseColor:false,toneMapping:"shoulder",ambientOcclusion:"off",
+  if (preset!=="custom") return Object.freeze({preset,authoredBaseColor:false,toneMapping:"shoulder",
+    volumetricLight:preset==="high" || preset==="ultra",
+    ambientOcclusion:preset==="high" || preset==="ultra" ? "high" : "off",
     bloomStrength:defaults.postProcessing ? 1 : 0,colorGrade:defaults.postProcessing ? "field" : "off",...defaults});
   const {resolutionScale,shadowScale,reflectionScale,postProcessing,antiAliasing,textureFilter,forestScale,grassDensity,
     viewDistanceScale,lodScale,shadowReach,localLights,particleDensity,floodHaze,textureSize,terrainDetail,waterDetail,environmentLighting,hdrScene,environmentMap,authoredBaseColor} = settings;
@@ -1995,6 +2074,7 @@ function resolveRenderQuality(settings) {
     reflectionScale:[0,.25,.43,.60].includes(reflectionScale) ? reflectionScale : defaults.reflectionScale,
     postProcessing:bloomStrength>0 || colorGrade!=="off",
     bloomStrength,colorGrade,toneMapping:settings.toneMapping==="aces" ? "aces" : "shoulder",
+    volumetricLight:settings.volumetricLight===true,
     ambientOcclusion:typeof settings.ambientOcclusion==="string" && Object.hasOwn(AMBIENT_OCCLUSION_QUALITY,settings.ambientOcclusion) ?
       settings.ambientOcclusion : "off",
     antiAliasing:antiAliasing===true,
@@ -2132,7 +2212,7 @@ class Renderer extends Camera {
       this.reflectionSize = "";
       this.reflectionActive = false;
     }
-    if (!quality.postProcessing && !quality.antiAliasing && !quality.hdrScene && quality.ambientOcclusion==="off") {
+    if (!quality.postProcessing && !quality.antiAliasing && !quality.hdrScene && quality.ambientOcclusion==="off" && !quality.volumetricLight) {
       if (this.post) Object.values(this.post).forEach(target => this.deleteRenderTarget(target));
       this.post = null;
       this.postSize = "";
@@ -2724,14 +2804,16 @@ class Renderer extends Camera {
     const fragment = hdr ? "#define HDR_SCENE 1\n"+COMPOSITE_FRAGMENT : COMPOSITE_FRAGMENT;
     return gpuProgram(this.gl,SCREEN_VERTEX,fragment,["corner"],
       ["source","glow","scenePixel","antiAliasing","bloomStrength","colorGrade","toneOperator","cameraMotion",
-        "occlusion","sceneDepth","aoEnabled","aoNear","aoClipLimit"],this.fragmentPrecision);
+        "occlusion","sceneDepth","aoEnabled","aoNear","aoClipLimit","shaftColor","aoPixel"],this.fragmentPrecision);
   }
 
   preparePost(width,height) {
     const gl = this.gl;
     const {bloomStrength,colorGrade,postProcessing,antiAliasing,hdrScene,ambientOcclusion} = this.quality;
     const bloomOn = bloomStrength>0;
-    const aoQuality = AMBIENT_OCCLUSION_QUALITY[ambientOcclusion];
+    // AO and solar scattering share one depth reconstruction and one RGBA target.
+    const aoQuality = Math.max(AMBIENT_OCCLUSION_QUALITY[ambientOcclusion],
+      this.quality.volumetricLight && this.shadow ? 2 : 0);
     if (aoQuality && this.canSampleSceneDepth===undefined) {
       this.canSampleSceneDepth = this.fragmentPrecision==="highp" && Boolean(gl.getExtension("WEBGL_depth_texture"));
     }
@@ -2776,7 +2858,7 @@ class Renderer extends Camera {
       const ao = reuseAO ?? this.createRenderTarget(aoWidth,aoHeight,gl.LINEAR,false);
       if (ao) {
         this.ambientProgram ??= gpuProgram(gl,SCREEN_VERTEX,AMBIENT_OCCLUSION_FRAGMENT,["corner"],
-          ["depthSource","scenePixel","zoom","clipNear","clipLimit","quality"],"highp");
+          ["depthSource","sunDepth","scenePixel",...CAMERA_UNIFORMS,...LIGHT_UNIFORMS,"clipNear","clipLimit","quality","shafts"],"highp");
         this.post.ao = ao;
       } else if (!postProcessing && !antiAliasing && !scene.hdr) {
         this.deleteRenderTarget(scene);
@@ -2825,6 +2907,15 @@ class Renderer extends Camera {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D,scene.sampledDepth);
     gl.uniform1i(uniforms.depthSource,0);
+    const shafts = this.quality.volumetricLight && Boolean(this.shadow);
+    gl.uniform1f(uniforms.shafts,Number(shafts));
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D,this.shadow?.texture ?? this.grain);
+    gl.uniform1i(uniforms.sunDepth,1);
+    if (shafts) {
+      this.lightUniforms(uniforms);
+      for (const name of ["eye","right","up","front"]) gl.uniform3fv(uniforms[name],this[name]);
+    }
     gl.uniform2f(uniforms.scenePixel,1/scene.width,1/scene.height);
     gl.uniform2fv(uniforms.zoom,this.zoom);
     const clipNear = this.depthNear();
@@ -2874,6 +2965,8 @@ class Renderer extends Camera {
     gl.uniform1f(composite.uniforms.aoEnabled,Number(Boolean(ao)));
     if (ao) {
       const clipNear = this.depthNear();
+      gl.uniform2f(composite.uniforms.aoPixel,1/ao.width,1/ao.height);
+      gl.uniform3fv(composite.uniforms.shaftColor,this.mission.sunlight.map(v => v*this.exposureScale));
       gl.uniform1f(composite.uniforms.aoNear,clipNear);
       gl.uniform1f(composite.uniforms.aoClipLimit,1+clipNear*.001875/this.quality.viewDistanceScale);
     }
@@ -2973,7 +3066,7 @@ class Renderer extends Camera {
     if (!width || !height) return;
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
-    if (quality.postProcessing || quality.antiAliasing || quality.hdrScene || quality.ambientOcclusion!=="off") this.preparePost(width,height);
+    if (quality.postProcessing || quality.antiAliasing || quality.hdrScene || quality.ambientOcclusion!=="off" || quality.volumetricLight) this.preparePost(width,height);
     this.focusLights(player,time);
     const movingCount = this.upload(this.dynamic,mesh,gl.DYNAMIC_DRAW,"dynamic");
     const effectsCount = this.upload(this.effects,effects,gl.DYNAMIC_DRAW,"effects");
@@ -3007,7 +3100,7 @@ class Renderer extends Camera {
       const shadowPlanes = projection.planes;
       const ranges = this.staticRanges(shadowPlanes,this.eye,[40,95],32,1);
       this.draw(this.terrain,this.staticCount,shadow.attributes,ranges);
-      this.drawForest(shadowPlanes,this.eye,this.eye,85*quality.forestScale*quality.shadowReach,shadow.attributes,2);
+      this.drawForest(shadowPlanes,this.eye,this.eye,85*quality.forestScale*quality.shadowReach,shadow.attributes,quality.volumetricLight && this.post?.ao ? 1 : 2);
       this.draw(this.dynamic,movingCount,shadow.attributes);
       gl.enable(gl.DITHER);
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);
@@ -3086,7 +3179,8 @@ class Renderer extends Camera {
       sample.textureFilter = this.textureFilter;
       sample.textureSize = this.textureSize;
       sample.authoredBaseColorActive = Boolean(this.surfaceColor);
-      sample.ambientOcclusionActive = Boolean(this.post?.ao);
+      sample.ambientOcclusionActive = Boolean(this.post?.ao && quality.ambientOcclusion!=="off");
+      sample.volumetricLightActive = Boolean(this.post?.ao && this.shadow && quality.volumetricLight);
       sample.sceneColorFormat = this.sceneColorFormat();
       sample.environmentMapActive = Boolean(this.environmentMaps);
       sample.reflectionProbeActive = Boolean(this.environmentMaps?.rangeLog && this.probeBounds);
