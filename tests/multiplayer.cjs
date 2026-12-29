@@ -92,9 +92,10 @@ vm.runInContext(`
   const enemyFire = create(1,2);
   Object.assign(enemyFire.players[0],{x:20,z:-100});
   Object.assign(enemyFire.players[1],{x:0,z:-90});
-  const hit = enemyFire.traceShot([0,.5,-100],[0,0,1],30,true);
+  const bearing = [0,0,1];
+  const hit = enemyFire.traceShot([0,.5,-100],bearing,30,true);
   assert.equal(hit.unit,enemyFire.players[1]);
-  enemyFire.impact({enemy:true,power:25,weapon:WEAPONS[0]},hit);
+  enemyFire.impact({enemy:true,bearing,power:25,weapon:WEAPONS[0]},hit);
   assert.equal(enemyFire.players[1].hp,75);
   assert.equal(enemyFire.players[0].hp,100);
 
