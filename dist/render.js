@@ -56,7 +56,12 @@ const SHADOW_FRAGMENT = `
   }
 `;
 
+const GRASS_CONTACTS = 12;
+
 const SCENE_VERTEX = `
+  uniform vec4 treadMarks[${GRASS_CONTACTS}], trackPose;
+  uniform int markCount;
+  uniform float trackWidth;
   attribute vec3 point, color, normal, surfacePoint;
   attribute float material;
   uniform vec3 eye, right, up, front;
@@ -80,6 +85,20 @@ const SCENE_VERTEX = `
         shadeNormal.xz -= vec2(gust,flutter)*surfacePoint.y*.26;
       }
       position.xz += vec2(.095+gust*.127, .024+flutter*.069)*flex;
+      if (material>25.5 && distance(point.xz,eye.xz)<40.0 && (trackWidth>0.0 || markCount>0)) {
+        vec2 delta = point.xz-trackPose.xy;
+        vec2 across = vec2(trackPose.w,-trackPose.z);
+        float lane = abs(dot(delta,across))-trackWidth;
+        float pressure = trackWidth>0.0 ? 1.0-smoothstep(.32,.68,max(abs(lane),abs(dot(delta,trackPose.zw))-1.6)) : 0.0;
+        for (int i=0;i<${GRASS_CONTACTS};i++) {
+          if (i>=markCount) break;
+          vec2 offset = point.xz-treadMarks[i].xy;
+          pressure = max(pressure,treadMarks[i].w*(1.0-smoothstep(.06,treadMarks[i].z,dot(offset,offset))));
+        }
+        position.y -= pressure*surfacePoint.z*.84;
+        position.xz += pressure*surfacePoint.z*(vec2(.34,.18)+shadeNormal.xz*.22);
+        shadeNormal = normalize(mix(shadeNormal,vec3(0.0,1.0,0.0),pressure));
+      }
     }
     vec3 delta = position - eye;
     depth = dot(delta, front);
@@ -179,6 +198,10 @@ const LIGHTING_FRAGMENT = `
   uniform int fixtureLimit;
   uniform vec3 headlamp, lampDir;
   uniform sampler2D shadowMap, grain, reflectionMap, surfaceDetail, leafMask;
+#ifdef FOREST_SOIL
+  uniform sampler2D soilAlbedo, soilRelief;
+  uniform bool scannedSoil;
+#endif
   uniform sampler2D surfaceColor;
   uniform bool surfaceColorEnabled;
   uniform float time, shadowTexel, shadowsEnabled, reflectionPass, reflectionsEnabled;
@@ -284,6 +307,24 @@ const LIGHTING_FRAGMENT = `
     field += noiseAt(p)*.29;
     return field+noiseAt(turn*p*2.07)*.17;
   }
+
+#ifdef FOREST_SOIL
+  // Bound apparent displacement at grazing angles and interpolate the first crossing.
+  vec2 reliefUV(vec2 uv,vec3 view,float strength) {
+    vec2 shift = view.xz*(.012*strength/max(.28,view.y));
+    float layer = 0.0;
+    float gap = 1.0-texture2D(soilRelief,uv).a;
+    for (int i=0;i<8;i++) {
+      vec2 nextUV = uv-shift*.125;
+      layer += .125;
+      float nextGap = 1.0-texture2D(soilRelief,nextUV).a-layer;
+      if (nextGap<=0.0) return mix(uv,nextUV,gap/max(.0001,gap-nextGap));
+      uv = nextUV;
+      gap = nextGap;
+    }
+    return uv;
+  }
+#endif
 
   vec3 wave(vec2 p, vec2 travel, float frequency, float amplitude, float speed) {
     float phase = dot(p,travel)*frequency-time*speed;
@@ -468,6 +509,7 @@ const LIGHTING_FRAGMENT = `
       float roughness = 0.58;
       float wetMask = 0.0;
       float soilSheen = 0.0;
+      float puddle = 0.0;
       float micro = 1.0-smoothstep(23.0,104.0,depth);
       float wornMetal = 0.0;
       if (cityWall) {
@@ -804,6 +846,41 @@ const LIGHTING_FRAGMENT = `
         n = normalize(n+vec3(grit.g-.5,0.0,mineral-.5)*(.10+scree*.12+sod*.12)*grainFade);
         soilSheen = seep*.24*(1.0-sod*.83);
         roughness = mix(mix(soilDryRoughness+scree*soilScreeRoughnessGain,soilDampRoughness,seep),turfRoughness,sod);
+#ifdef FOREST_SOIL
+        if (scannedSoil && depth<78.0) {
+          vec3 coord = p/3.2;
+          vec2 uv = coord.xz;
+          if (reflectionPass<.5 && depth<14.0 && weights.y>.65)
+            uv = reliefUV(uv,view,weights.y*(1.0-smoothstep(6.0,14.0,depth)));
+          vec4 relief = texture2D(soilRelief,uv);
+          vec3 earth = texture2D(soilAlbedo,uv).rgb;
+          vec2 topNormal = relief.rg*2.0-1.0;
+          vec3 bump = vec3(topNormal.x,0.0,-topNormal.y)*weights.y;
+          if (weights.y<.995) {
+            vec4 side = texture2D(soilRelief,coord.zy), frontRock = texture2D(soilRelief,coord.xy);
+            relief = relief*weights.y+side*weights.x+frontRock*weights.z;
+            earth = earth*weights.y+texture2D(soilAlbedo,coord.zy).rgb*weights.x
+              +texture2D(soilAlbedo,coord.xy).rgb*weights.z;
+            bump += vec3(0.0,1.0-2.0*side.g,2.0*side.r-1.0)*weights.x
+              +vec3(2.0*frontRock.r-1.0,1.0-2.0*frontRock.g,0.0)*weights.z;
+          }
+          float detail = 1.0-smoothstep(38.0,78.0,depth);
+          float bare = smoothstep(.19,.81,1.0-sod*.63+(meadow-.5)*.81+(relief.a-.5)*.51);
+          vec3 mulch = earth*mix(vec3(.77,.94,.71),vec3(.99,.88,.77),bare);
+          mulch = mix(mulch,mulch*vec3(.51,.55,.63),max(ash,seep*.78));
+          float cover = detail*(.22+.66*bare);
+          color = mix(color,mulch,cover);
+          roughness = mix(roughness,relief.b,cover);
+          n = normalize(n+(bump-n*dot(n,bump))*.68*detail);
+        }
+#endif
+        float moistureField = weathering(p.xz*.043+vec2(.24,.57));
+        float lowSpot = smoothstep(.49,.58,moistureField+.045*(fine-.5));
+        puddle = lowSpot*smoothstep(.975,.998,geometryNormal.y)*(1.0-sod*.81)
+          *clamp(weatherWetness*1.22+seep*.32,0.0,1.0);
+        color *= 1.0-puddle*.52;
+        roughness = mix(roughness,.08,puddle);
+        n = normalize(mix(n,vec3(.025*(fine-.5),1.0,.019*(coarse-.5)),puddle));
       } else if (kind < 2.5) {
         vec2 uv = abs(n.y) > .65 ? t.xz : vec2(abs(n.x)>abs(n.z) ? t.z : t.x,t.y);
         vec3 finish = texture2D(grain,uv*vec2(.19,.73)).rgb;
@@ -886,6 +963,12 @@ const LIGHTING_FRAGMENT = `
         float planar = 1.0-smoothstep(.16,.56,abs(p.y-mirrorHeight));
         float weight = (.11+fresnel*.61)*wetMask*planar*mix(.76,1.0,shadow.x);
         color = mix(color,mirror,weight);
+      }
+      if (puddle>.005) {
+        float fresnel = pow(1.0-clamp(dot(view,n),0.0,1.0),4.0);
+        vec3 sky = fog*(.91+.25*max(0.0,reflect(-view,n).y));
+        color = mix(color,sky*(.58+.42*shadow.x),puddle*(.16+.76*fresnel));
+        color += sunlight*puddle*shadow.x*pow(max(0.0,dot(n,halfway)),190.0)*.62;
       }
       color += localReflection;
       if (terrainDetail > .5 && (kind < .5 || plated || armor)) {
@@ -2114,6 +2197,57 @@ function savePlayerRenderQuality(settings) {
   return playerRenderQuality;
 }
 
+// Grass recovers as the existing tread decals fade.
+function collectGrassContacts(particles,player,marks,pose) {
+  const x = player?.x ?? 0, z = player?.z ?? 0;
+  const direction = player?.angle ?? 0;
+  pose.set([x,z,Math.sin(direction),Math.cos(direction)]);
+  let count = 0;
+  for (let i=particles.length-1;i>=0 && count<GRASS_CONTACTS;i--) {
+    const p = particles[i];
+    if (p.type!=="tread" || p.age>=p.life || (p.x-x)**2+(p.z-z)**2>24**2) continue;
+    const at = count++*4;
+    marks[at] = p.x;
+    marks[at+1] = p.z;
+    marks[at+2] = Math.max(.12,p.size*p.size*1.4);
+    marks[at+3] = 1-smoothMotion(p.age/p.life);
+  }
+  return count;
+}
+
+async function loadGroundMaps(gl) {
+  const images = await Promise.all(["forest-soil.webp","forest-relief.webp"].map(name => {
+    const image = new Image();
+    image.src = name;
+    return image.decode().then(() => image);
+  }));
+  const textures = [];
+  const active = gl.getParameter(gl.ACTIVE_TEXTURE);
+  gl.activeTexture(gl.TEXTURE0);
+  const old = gl.getParameter(gl.TEXTURE_BINDING_2D);
+  const conversion = gl.getParameter(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL);
+  try {
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
+    for (const image of images) {
+      const texture = gl.createTexture();
+      if (!texture) throw new Error("Missing terrain texture");
+      textures.push(texture);
+      gl.bindTexture(gl.TEXTURE_2D,texture);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+      gl.generateMipmap(gl.TEXTURE_2D);
+    }
+    return textures;
+  } catch (error) {
+    textures.forEach(texture => gl.deleteTexture(texture));
+    throw error;
+  } finally {
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,conversion);
+    gl.bindTexture(gl.TEXTURE_2D,old);
+    gl.activeTexture(active);
+  }
+}
+
 class Renderer extends Camera {
   constructor(canvas, gl, {indexedTerrain,drawingSize,prefetchGrass,quality} = {}) {
     super(canvas);
@@ -2123,6 +2257,9 @@ class Renderer extends Camera {
     const precision = high ? "highp" : "mediump";
     this.reflectionCulling = high;
     this.fragmentPrecision = precision;
+    this.treadMarks = new Float32Array(GRASS_CONTACTS*4);
+    this.trackPose = new Float32Array(4);
+    this.soilUnits = gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)>=10 ? 8 : 5;
     this.scene = this.createSceneProgram();
     this.sky = gpuProgram(gl, SCREEN_VERTEX, SKY_FRAGMENT, ["corner"],
       [...CAMERA_UNIFORMS,"sun","sunlight","zenith","fog","grain","time","flood[0]","floodHaze","mirrorSky","volumeEnabled","exposureScale"],precision);
@@ -2163,13 +2300,15 @@ class Renderer extends Camera {
 
   createSceneProgram(environmentLighting = false,environmentMap = false) {
     const prefix = environmentMap ? "#define ENVIRONMENT_MAP 1\n" : "";
-    const fragment = prefix+(environmentLighting ? "#define HEMISPHERIC_LIGHTING 1\n" : "")+LIGHTING_FRAGMENT;
+    const soil = !environmentMap || this.soilUnits===8;
+    const fragment = (soil ? "#define FOREST_SOIL 1\n" : "")+prefix+(environmentLighting ? "#define HEMISPHERIC_LIGHTING 1\n" : "")+LIGHTING_FRAGMENT;
     const fillUniforms = environmentLighting ? ["skyFill","groundFill"] : [];
     if (environmentMap) fillUniforms.push("sharpEnvironment","roughEnvironment","environmentRangeLog","probeCenter","probeHalfSize");
     return gpuProgram(this.gl, SCENE_VERTEX, fragment, ["point", "color", "normal", "material","surfacePoint"],
       [...CAMERA_UNIFORMS, ...LIGHT_UNIFORMS, "clipNear", "viewDistanceScale", "grassCenter", "grassDensity", "fog", "mist", "sunlight", "ambient", "shadowMap", "grain", "surfaceDetail", "leafMask",
         "terrainDetail", "waterDetail", "exposureScale", "weatherWetness", ...fillUniforms,
-        "surfaceColor", "surfaceColorEnabled",
+        "surfaceColor", "surfaceColorEnabled","treadMarks[0]","trackPose","trackWidth","markCount",
+        ...(soil ? ["soilAlbedo","soilRelief","scannedSoil"] : []),
         "time", "windTime", "shadowTexel", "shadowsEnabled", "flashPosition", "flashColor", "chaseTarget",
         "reflectionPass", "reflectionsEnabled", "reflectionMap", "viewportSize", "mirrorHeight",
         "fixture[0]", "glowColor[0]", "fixtureLimit", "headlamp", "lampDir", "headlampStrength", "liquidBounds", "dryRects[0]",
@@ -2180,6 +2319,11 @@ class Renderer extends Camera {
     const previous = this.quality;
     if (previous===quality) return;
     this.quality = quality;
+    if (quality.terrainDetail && quality.resolutionScale>=1 && typeof Image!=="undefined" &&
+        this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE)>=2048 && !this.groundReady) {
+      this.groundReady = loadGroundMaps(this.gl).then(maps => {this.groundMaps = maps;})
+        .catch(error => console.warn("Using procedural soil",error));
+    }
     if (quality.environmentLighting && this.environmentScene === undefined) {
       try {
         this.environmentScene = this.createSceneProgram(true);
@@ -3067,6 +3211,9 @@ class Renderer extends Camera {
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
     if (quality.postProcessing || quality.antiAliasing || quality.hdrScene || quality.ambientOcclusion!=="off" || quality.volumetricLight) this.preparePost(width,height);
+    this.markCount = collectGrassContacts(particles,player,this.treadMarks,this.trackPose);
+    this.trackWidth = player && !player.hover && player.hp>0 && player.jump?.stage!=="air"
+      ? 1.10*(player.vehicle?.scale?.[0] ?? 1) : 0;
     this.focusLights(player,time);
     const movingCount = this.upload(this.dynamic,mesh,gl.DYNAMIC_DRAW,"dynamic");
     const effectsCount = this.upload(this.effects,effects,gl.DYNAMIC_DRAW,"effects");
@@ -3198,6 +3345,7 @@ class Renderer extends Camera {
         particleScratchBytes:this.particleData.byteLength,
         estimatedTextureBytes:(2*(this.textureSize**2*4-1)+(this.foliageSize**2*4-1))*4/3+
           targets.reduce((sum,target) => sum+target.width*target.height*(target.hdr ? 8 : 4),0)+
+          (this.groundMaps ? (2048**2*4-1)*8/3 : 0)+
           (this.environmentMaps ? ENVIRONMENT_CUBE_BYTES : 0)+(this.surfaceColor ? SURFACE_COLOR_BYTES : 0),
         estimatedDepthBytes:targets.reduce((sum,target) => sum+(target.depth || target.sampledDepth ? target.width*target.height*2 : 0),0)
       };
@@ -3243,6 +3391,22 @@ class Renderer extends Camera {
     const [grassX,grassZ] = this.grassFocus ?? [camera.eye[0],camera.eye[2]];
     gl.uniform2f(uniforms.grassCenter,grassX,grassZ);
     gl.uniform1f(uniforms.grassDensity,this.quality.grassDensity);
+    gl.uniform4fv(uniforms.trackPose,this.trackPose);
+    gl.uniform1f(uniforms.trackWidth,this.trackWidth);
+    gl.uniform1i(uniforms.markCount,this.markCount);
+    if (this.markCount) gl.uniform4fv(uniforms["treadMarks[0]"],this.treadMarks);
+    if (uniforms.scannedSoil!=null) {
+      const enabled = Boolean(this.groundMaps && this.quality.terrainDetail && this.quality.resolutionScale>=1);
+      gl.uniform1i(uniforms.scannedSoil,Number(enabled));
+      if (enabled) {
+        for (let i=0;i<2;i++) {
+          gl.activeTexture(gl.TEXTURE0+this.soilUnits+i);
+          gl.bindTexture(gl.TEXTURE_2D,this.groundMaps[i]);
+        }
+      }
+      gl.uniform1i(uniforms.soilAlbedo,enabled ? this.soilUnits : 0);
+      gl.uniform1i(uniforms.soilRelief,enabled ? this.soilUnits+1 : 0);
+    }
     gl.uniform1f(uniforms.exposureScale,exposure);
     if (environmentScene) {
       gl.uniform3fv(uniforms.skyFill,this.skyFill);

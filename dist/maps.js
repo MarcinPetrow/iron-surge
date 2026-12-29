@@ -1345,16 +1345,24 @@ function forestImpostor(mesh,[x,y,z],width,height,tint,angle,species) {
   }
 }
 
+// Keep planted footprints and clearances stable across all LODs.
+function forestHeight(kind,size,seed) {
+  const age = smoothMotion((size-5)/6);
+  const reach = kind==="pine" ? 2.03 : kind==="birch" ? 1.76 : 1.65;
+  const variation = randomFrom(seed^0x4ab93)();
+  return kind==="snag" ? size : Math.min(23,size*lerp(1.14,reach,Math.sqrt(age))*(.95+.10*variation));
+}
+
 function drawForestTree(mesh,{x,y,z,kind,size,seed,habitat},lod,textured = true) {
   const random = randomFrom(seed);
   const pine = kind==="pine", birch = kind==="birch", snag = kind==="snag";
   const {wood,leaf} = floraPalettes[habitat];
   const vigor = random(), bearing = random()*TAU, bend = random()*TAU;
-  const height = size*lerp(.91,1.05,random());
+  const height = forestHeight(kind,size,seed)*lerp(.91,1.05,random());
   const lean = size*(pine ? lerp(.024,.081,random()) : lerp(.043,.124,random()));
-  const trunk = size*(birch ? lerp(.021,.029,vigor) : pine ? lerp(.026,.039,vigor) : lerp(.034,.051,vigor));
+  const trunk = size*(snag ? 1 : 1.08)*(birch ? lerp(.021,.029,vigor) : pine ? lerp(.026,.039,vigor) : lerp(.034,.051,vigor));
   const spread = size*(birch ? lerp(.205,.27,vigor) : pine ? lerp(.23,.36,vigor) : lerp(.30,.39,vigor));
-  const baseCrown = pine ? lerp(.43,.29,vigor) : birch ? lerp(.53,.44,vigor) : lerp(.46,.34,vigor);
+  const baseCrown = pine ? lerp(.38,.23,vigor) : birch ? lerp(.45,.34,vigor) : lerp(.39,.28,vigor);
   const timber = colorScale(birch ? [.66,.63,.57] : wood,lerp(.85,1.11,random()));
   const leanX = Math.cos(bend)*lean, leanZ = Math.sin(bend)*lean;
   const at = (h,reach = 0,angle = bearing) => {
@@ -1454,7 +1462,7 @@ function drawForestTree(mesh,{x,y,z,kind,size,seed,habitat},lod,textured = true)
     const f = (i+lerp(.12,.79,twig()))/count;
     const angle = bearing+i*2.399+(twig()-.5)*.59;
     const level = lerp(baseCrown-.10,.76,f);
-    const tip = lerp(birch ? .63 : .58,1.01,f)+(twig()-.5)*.062;
+    const tip = lerp(birch ? .55 : .49,1.01,f)+(twig()-.5)*.062;
     const profile = (.72+.28*Math.sin((f*.83+.12)*Math.PI))*(birch ? 1.03 : 1.09);
     const reach = spread*profile*lerp(.77,1.04,twig())*(.90+.10*Math.cos(angle-bend));
     const end = at(tip,reach,angle);
@@ -1483,6 +1491,26 @@ function drawForestTree(mesh,{x,y,z,kind,size,seed,habitat},lod,textured = true)
     lobes(end,spread*lerp(.62,.49,f),height*lerp(.29,.215,f),color,angle,cards,twig);
   }
   lobes(at(.91,spread*.12,bearing+.31),spread*.51,height*.25,colorScale(tint,1.09),bearing,cards,random);
+}
+
+function scatterLitter(mesh,plant,surface,mission) {
+  const random = randomFrom(plant.seed^0x41bfe3);
+  const count = plant.kind==="grass" ? 2 : 5;
+  for (let i=0;i<count;i++) {
+    const x = plant.x+(random()-.5)*2.1, z = plant.z+(random()-.5)*2.1;
+    if (mapMaterial(mission,x,z)!=="earth") continue;
+    const angle = random()*TAU, radius = .045+.093*random();
+    const dx = radius*Math.cos(angle), dz = radius*Math.sin(angle);
+    const point = (a,b,lift) => {
+      const px = x+a*dx-b*dz, pz = z+a*dz+b*dx;
+      return [px,surface.heightAt(px,pz)+lift,pz];
+    };
+    const stone = random()<.31;
+    const tint = colorScale(stone ? [.32,.30,.27] : [.42,.238,.084],.57+random()*.66);
+    const rim = [point(-1,0,.009),point(-.19,.47,.008),point(1,0,.012),point(.09,-.55,.007)];
+    const peak = point(-.12,.06,.012+radius*(stone ? .59 : .15));
+    for (let j=0;j<4;j++) mesh.triangle(rim[j],rim[(j+1)%4],peak,tint,stone ? MATERIAL.stone : MATERIAL.foliage);
+  }
 }
 
 function drawFlora(mesh,plant,lod = 0) {
@@ -1537,7 +1565,7 @@ function forestKind(biome,variant,grove) {
 
 const FOREST_TILE_SPAN = 30;
 const FOREST_CELLS = 6;
-const FOREST_TILE_MARGIN = 8;
+const FOREST_TILE_MARGIN = 9;
 const FOREST_CROWN_RADIUS = .66;
 
 class ForestField {
@@ -1571,7 +1599,7 @@ class ForestField {
     const rangeSquared = range**2;
     for (let iz=firstZ;iz<=lastZ;iz++) for (let ix=firstX;ix<=lastX;ix++) {
       const x = ix*span, z = iz*span;
-      const envelope = {min:[x-margin,this.minHeight-1,z-margin],max:[x+span+margin,this.surface.maxHeight+15,z+span+margin]};
+      const envelope = {min:[x-margin,this.minHeight-1,z-margin],max:[x+span+margin,this.surface.maxHeight+31,z+span+margin]};
       if (terrainDistanceSquared(envelope,center)>rangeSquared) {
         if (stats) distanceRejected++;
         continue;
@@ -1637,10 +1665,10 @@ class ForestField {
       const crown = size*FOREST_CROWN_RADIUS+.10;
       plants.push({x,y,z,kind,size,seed:treeSeed,habitat});
       min[0] = Math.min(min[0],x-crown);
-      min[1] = Math.min(min[1],y-.25);
+      min[1] = Math.min(min[1],y-.60);
       min[2] = Math.min(min[2],z-crown);
       max[0] = Math.max(max[0],x+crown);
-      max[1] = Math.max(max[1],y+size*1.28);
+      max[1] = Math.max(max[1],y+forestHeight(kind,size,treeSeed)*1.32+.1);
       max[2] = Math.max(max[2],z+crown);
     }
     return {key:ix+":"+iz,plants,min,max};
@@ -2649,6 +2677,9 @@ function makeTerrain(mission,index,catalog,editorObjects) {
     for (let lod=0;lod<levels;lod++) {
       tile[lod] ??= new Mesh(512);
       drawFlora(tile[lod],plant,lod);
+      if (lod===0 && !mission.city && (plant.kind==="shrub" || plant.kind==="grass")) {
+        scatterLitter(tile[lod],plant,surface,mission);
+      }
     }
   };
   if (mission.city) terrain.forestField = scatterCityDecoration(mission,surface,clearOf,solids,plantAt,prop => {

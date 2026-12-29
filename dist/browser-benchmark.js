@@ -248,6 +248,7 @@
       const gl = canvas.getContext("webgl",{alpha:true,antialias:true});
       if (!gl) throw new Error("WebGL is unavailable.");
       const renderer = new Renderer(canvas,gl,{indexedTerrain,prefetchGrass,quality:effectiveQuality,drawingSize:{width,height}});
+      if (renderer.groundReady) await renderer.groundReady;
       if (source) renderer.setEnvironmentSource(source);
       const device = gl.getExtension("WEBGL_debug_renderer_info");
       api.event("benchmark.config",null,{

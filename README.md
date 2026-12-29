@@ -115,3 +115,9 @@ The Node recorder measures CPU work and rendering submissions through a mock Web
 The repository-root HTML pages preserve the game and benchmark entry URLs for static hosting. They forward the query string and fragment to the corresponding page under `dist/`. A deployment that serves `dist/` directly can use its HTML pages as the entry points.
 
 When changing a versioned script or stylesheet, update its `?v=` value to the first 12 characters of its SHA-256 hash in each runtime page that references it. Keep the existing script order. [Repository guidelines](AGENTS.md)
+
+### Forest terrain
+
+High and Ultra load two local 2048 × 2048 WebP textures when the GPU supports them. Serve the game over HTTP so that WebGL can read the images. If loading fails, the procedural terrain remains available. The same fallback applies when environment mapping uses the remaining texture units on limited hardware. Ground parallax fades out by 14 m. Grass bends beneath the tracks and recovers as nearby tread marks expire.
+
+The ground uses [Forest Ground 04](https://polyhaven.com/a/forest_ground_04) by Rob Tuytel and Rico Cilliers, distributed under [CC0](https://polyhaven.com/license). The diffuse map is in `dist/forest-soil.webp`. The red and green channels of `dist/forest-relief.webp` hold OpenGL normal XY, blue holds roughness and alpha holds displacement. The source tile spans 3.2 m.

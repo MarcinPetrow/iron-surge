@@ -83,3 +83,36 @@ test("detailed grass preserves the roots shared with the coarse tuft for a fixed
     assert.deepEqual(tuft(true),close);
   }`,context);
 });
+
+test("species growth preserves dead trees and keeps mature crowns inside tile bounds", () => {
+  vm.runInContext(`{
+    assert.equal(forestHeight("snag",7,1),7);
+    assert.ok(forestHeight("pine",11,1)>forestHeight("birch",11,1));
+    const flat = {samples:[0],maxHeight:0,heightAt:()=>0,normalAt:()=>[0,1,0]};
+    const field = new ForestField(missions[1],flat,()=>true,{density:1});
+    for (let i=0;i<3;i++) {
+      const tile = field.makeTile(i,0,FOREST_TILE_SPAN);
+      for (let lod=0;lod<3;lod++) {
+        const vertices = field.mesh(tile,lod);
+        for (let k=0;k<vertices.length;k+=VERTEX_SIZE) {
+          for (let axis=0;axis<3;axis++) {
+            assert.ok(vertices[k+axis]>=tile.min[axis] && vertices[k+axis]<=tile.max[axis]);
+          }
+        }
+      }
+    }
+  }`,context);
+});
+
+test("tread contacts reject distant and expired marks and release grass over time", () => {
+  vm.runInContext(`{
+    const marks = new Float32Array(GRASS_CONTACTS*4), pose = new Float32Array(4);
+    const tread = {type:"tread",age:0,life:8,size:.59,x:2,z:5};
+    const driver = {x:2,z:3,angle:0};
+    assert.equal(collectGrassContacts([tread,{...tread,x:40},{...tread,age:8},{...tread,type:"dust"}],driver,marks,pose),1);
+    assert.equal(marks[3],1);
+    collectGrassContacts([{...tread,age:4}],driver,marks,pose);
+    assert.equal(marks[3],.5);
+    assert.equal(collectGrassContacts(Array(40).fill(tread),driver,marks,pose),GRASS_CONTACTS);
+  }`,context);
+});
