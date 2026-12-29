@@ -956,6 +956,37 @@ const LIGHTING_FRAGMENT = `
         color *= .70+coarse*.24+rubber.g*.25+rubber.b*.11;
         roughness = .81;
       }
+      // Hull, turret and tracks carry their own local surface coordinates.
+      // Keep dirt attached to moving parts as the vehicle turns and pitches.
+      float clearCoat = 0.0;
+      if ((armor || castArmor || trackSteel || ceramic) && micro>.0) {
+        vec2 face = vec2(t.x+t.z,t.y);
+        vec2 panelUV = abs(geometryNormal.y)>.68 ? t.xz : face;
+        vec4 grit = texture2D(grain,panelUV*.78);
+        vec4 flecks = texture2D(surfaceDetail,panelUV*vec2(.91,1.42));
+        float stains = noiseAt(face*vec2(.92,.094)+.29);
+        float buildup = smoothstep(.27,.78,grit.r*.49+stains*.35+flecks.a*.28);
+        float mudLine = 1.0-smoothstep(-.23,.57,t.y+.34*(stains-.5)+.22*(grit.b-.5));
+        float mud = buildup*mix(mudLine,1.0,trackSteel ? .53 : .035)*micro;
+        float abrasions = texture2D(surfaceDetail,vec2(panelUV.x+panelUV.y*.24,panelUV.y)*vec2(.14,1.86)).b;
+        float scratches = (1.0-smoothstep(.22,.37,abrasions))*smoothstep(.42,.64,grit.r)*micro;
+        float chips = smoothstep(.58,.78,grit.b*.52+flecks.g*.56)*micro;
+        float bare = ceramic ? 0.0 : clamp(scratches*.68+chips*.77,0.0,1.0);
+        float water = weatherWetness*smoothstep(.24,.74,grit.r+.23*geometryNormal.y);
+        float rust = smoothstep(.48,.71,stains)*bare*(trackSteel ? .65 : .41);
+        color = mix(color,vec3(.49,.51,.52),bare);
+        color = mix(color,vec3(.32,.147,.056),rust);
+        vec3 silt = mix(vec3(.32,.241,.15),vec3(.133,.093,.058),water);
+        color = mix(color,silt*(.73+.54*grit.g),mud*.82);
+        color *= 1.0-.18*water;
+        wornMetal = clamp(max(wornMetal,bare)*(1.0-mud)*(1.0-rust),0.0,1.0);
+        roughness = mix(roughness,.25,bare);
+        roughness = mix(roughness,.88,mud);
+        roughness = mix(roughness,.16,water*.79);
+        clearCoat = (trackSteel ? .06 : .38)*(1.0-wornMetal)*(1.0-mud)+water*.49;
+        vec3 grainNormal = vec3(flecks.g-.5,grit.g-.5,flecks.r-.5);
+        n = normalize(n+grainNormal*(castArmor ? .21 : .088)*micro);
+      }
       if ((pavement || asphalt) && micro>.0) {
         vec3 wear = roadWear(p.xz,micro);
         color *= 1.0-.24*wear.x-.54*wear.y+.19*wear.z;
@@ -1046,6 +1077,13 @@ const LIGHTING_FRAGMENT = `
         color += sunlight*puddle*shadow.x*pow(max(0.0,dot(n,halfway)),190.0)*.62;
       }
       color += localReflection;
+      if (clearCoat>.001) {
+        vec3 reflected = reflect(-view,n);
+        float grazing = pow(1.0-clamp(dot(view,n),0.0,1.0),4.0);
+        vec3 sky = mix(ambient*vec3(.53,.46,.32),fog*1.21,smoothstep(-.25,.62,reflected.y));
+        float gloss = pow(max(.0,dot(n,halfway)),mix(165.0,46.0,roughness));
+        color += clearCoat*(sky*(.14+.62*grazing)+sunlight*shadow.x*gloss*.72);
+      }
       if (terrainDetail > .5 && (kind < .5 || plated || armor)) {
         // GGX distribution, Schlick Fresnel and Smith visibility for direct sunlight.
         float nv = max(.01,dot(n,view));
@@ -1242,7 +1280,9 @@ const LIGHTING_FRAGMENT = `
       float sky = smoothstep(-.23,.68,reflected.y);
       float sparkle = pow(max(0.0,dot(reflected,sun)),56.0);
       vec3 coating = mix(tint*.59,vec3(.13,.35,.46)+tint*.29,sky);
-      color = tint*.54+coating*(.30+fresnel*.67)+sunlight*sparkle*.52;
+      vec3 horizon = mix(ambient*vec3(.31,.38,.28),fog,smoothstep(-.06,.12,reflected.y));
+      color = tint*.43+coating*(.26+fresnel*.55)+sunlight*sparkle*.62;
+      color += horizon*vec3(.29,.44,.47)*(.34+.66*fresnel);
     } else if (kind < 6.5 || beacon) {
       color *= 1.23;
     }

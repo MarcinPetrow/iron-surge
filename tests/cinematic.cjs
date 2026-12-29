@@ -163,3 +163,23 @@ test("tree sway is anchored and decorative fallen timber stays still", () => {
     for (let k=0;k<vertices.length;k+=VERTEX_SIZE) assert.equal(vertices[k+12],0);
   }`,context);
 });
+
+test("forest scans have closed angular profiles and stable stationary stump geometry", () => {
+  vm.runInContext(`{
+    let height = 0;
+    for (const profile of pineProfiles) {
+      assert.equal(profile.length,25);
+      assert.ok(profile[0]>height);
+      height = profile[0];
+      assert.ok(profile.slice(1).every(Number.isFinite));
+    }
+    const mesh = new Mesh();
+    drawStump(mesh,{seed:542,x:2,z:4},{heightAt:()=>1});
+    assert.equal(mesh.length,154*3*VERTEX_SIZE);
+    assert.ok(mesh.vertices.every(Number.isFinite));
+    for (let k=0;k<mesh.length;k+=VERTEX_SIZE) {
+      assert.equal(mesh.data[k+9],MATERIAL.bark);
+      assert.equal(mesh.data[k+12],0);
+    }
+  }`,context);
+});

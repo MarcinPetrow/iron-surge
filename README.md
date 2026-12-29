@@ -116,11 +116,17 @@ The repository-root HTML pages preserve the game and benchmark entry URLs for st
 
 When changing a versioned script or stylesheet, update its `?v=` value to the first 12 characters of its SHA-256 hash in each runtime page that references it. Keep the existing script order. [Repository guidelines](AGENTS.md)
 
+### Close-range lighting and vehicles
+
+High ambient occlusion also gathers one bounce of diffuse color from ten nearby screen samples. This effect needs a depth texture and cannot receive light from hidden surfaces. Volumetric sunlight enables eight density samples through the moving low fog layer in non-lava missions. Their contribution is modulated by sunlight visibility and the weather. Switch to Custom to control the two effects independently through Ambient occlusion and Volumetric sunlight.
+
+Armor, cast steel and tracks use local coordinates for paint damage, oxidation and mud. Wetness changes the roughness and reflection of the top layer. The surface details stay attached to the vehicle during motion.
+
 ### Forest terrain
 
 The broadleaf atlas combines procedural branchlets with four small luminance and silhouette samples derived from the leaf diffuse and alpha maps of [Island Tree 03](https://polyhaven.com/a/island_tree_03) from Poly Haven ([CC0](https://polyhaven.com/license)). They are embedded in `dist/render.js` so they work offline. Needles remain procedural. A shared gust field drives canopy and grass movement while the shadow pass follows the trees. Fallen branches and moss are decorative and keep the original driving and projectile collision surfaces.
 
-Nearby trees use lobed, tapered trunks with wrapped bark coordinates. Medium and distant trees keep simpler silhouettes. Vegetation uses approximate diffuse sky and ground lighting, with mission-specific fill colors when environment lighting is active.
+Near trunks are reconstructed from 12 cross sections of [Pine Tree 01](https://polyhaven.com/a/pine_tree_01) by Rob Tuytel and Rico Cilliers. The sample table in `dist/maps.js` stores radial measurements and bark tone. Each section follows the existing tree axis so procedural branches and crowns keep their original anchors. [Tree Stump 01](https://polyhaven.com/a/tree_stump_01) by Rob Tuytel was reduced to 154 triangles with baked vertex colors. Both Poly Haven assets are [CC0](https://polyhaven.com/license). Medium and distant trees keep simpler silhouettes. Vegetation uses approximate diffuse sky and ground lighting, with mission-specific fill colors when environment lighting is active.
 
 High and Ultra load two local 2048 × 2048 WebP textures when the GPU supports them. Serve the game over HTTP so that WebGL can read the images. If loading fails, the procedural terrain remains available. The same fallback applies when environment mapping uses the remaining texture units on limited hardware. Ground parallax fades out by 14 m. Grass bends beneath the tracks and recovers as nearby tread marks expire.
 
