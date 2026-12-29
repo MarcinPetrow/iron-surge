@@ -208,7 +208,7 @@ const LIGHTING_FRAGMENT = `
   uniform vec4 flashPosition, flashColor;
   uniform vec4 chaseTarget;
   uniform vec3 fixture[4], glowColor[4];
-  uniform float weatherWetness, headlampStrength;
+  uniform float weatherWetness, headlampStrength, lowFog;
   uniform int fixtureLimit;
   uniform vec3 headlamp, lampDir;
   uniform sampler2D shadowMap, grain, reflectionMap, surfaceDetail, leafMask;
@@ -316,6 +316,35 @@ const LIGHTING_FRAGMENT = `
     float damage = (1.0-smoothstep(.003,.019,split))*smoothstep(.38,.69,noiseAt(p*.073));
     float tar = (1.0-smoothstep(.003,.013,abs(edge)))*smoothstep(.56,.64,seed);
     return vec3(repair,tar+damage*(1.0-repair),grit)*detail;
+  }
+
+  // Integrate an advected density field up to the visible surface. Clip the
+  // segment to the low layer first to avoid sampling the clear upper sky.
+  vec3 valleyFog(vec3 radiance,vec3 ray,float distanceLimit) {
+    if (lowFog<=.0 || reflectionPass>.5 || distanceLimit<2.0) return radiance;
+    float start = 1.5, stop = min(90.0,distanceLimit);
+    if (ray.y>.001) stop = min(stop,(7.5-eye.y)/ray.y);
+    else if (ray.y<-.001) start = max(start,(7.5-eye.y)/ray.y);
+    if (stop<=start) return radiance;
+    float stepLength = (stop-start)/8.0;
+    float opacity = 0.0, lit = 0.0;
+    vec2 drift = time*vec2(-.008,.0037);
+    for (int i=0;i<8;i++) {
+      vec3 w = eye+ray*(start+(float(i)+.5)*stepLength);
+      float bank = noiseAt(w.xz*.012+drift+vec2(.021,-.013)*w.y);
+      float strand = noiseAt(w.zx*.039-drift.yx*1.65+w.y*.032);
+      float ceiling = 1.05+bank*4.4+strand*1.6;
+      float falloff = 1.0-smoothstep(.35,ceiling,max(w.y,0.0));
+      float density = falloff*mix(.09,1.0,smoothstep(.26,.72,bank*.69+strand*.31));
+      float weight = (1.0-opacity)*(1.0-exp(-density*lowFog*stepLength));
+      vec3 ls = lightPosition(w)*.5+.5;
+      vec3 edge = min(ls,1.0-ls);
+      float coverage = smoothstep(.0,.08,min(min(edge.x,edge.y),edge.z))*shadowsEnabled;
+      lit += weight*mix(.7,step(ls.z-.0005,storedDepth(ls.xy)),coverage);
+      opacity += weight;
+    }
+    float forward = pow(max(.0,dot(ray,sun)),6.0);
+    return radiance*(1.0-opacity)+fog*opacity*.83+sunlight*lit*(.20+.39*forward);
   }
 
   float boxDistance(vec2 p, vec4 bounds) {
@@ -1230,7 +1259,8 @@ const LIGHTING_FRAGMENT = `
     air = mix(air,fog*vec3(.86,.95,1.09),blue*.66);
     haze += (1.0-haze)*aerial*.19;
     if (kind < .5) haze *= 1.0-.43*smoothstep(12.0,55.0,p.y);
-    gl_FragColor = vec4((mix(color,air,haze*(beacon ? .78 : 1.0))+hazeLight)*exposureScale,1.0);
+    vec3 radiance = mix(color,air,haze*(beacon ? .78 : 1.0))+hazeLight;
+    gl_FragColor = vec4(valleyFog(radiance,-view,range)*exposureScale,1.0);
   }
 `;
 
@@ -1556,6 +1586,38 @@ const COMPOSITE_FRAGMENT = `
   uniform float aoEnabled, aoNear, aoClipLimit;
   uniform vec3 shaftColor;
   uniform vec2 aoPixel;
+  uniform vec2 projectionScale;
+  vec3 visiblePoint(vec2 uv) {
+    float z = aoNear/max(.00001,aoClipLimit-texture2D(sceneDepth,uv).r);
+    return vec3((uv*2.0-1.0)*z/projectionScale,z);
+  }
+  // One diffuse bounce from this frame's illuminated surfaces, in view space.
+  // Choose the shorter depth gradients to avoid bridging silhouette edges.
+  vec3 screenBounce(vec2 uv,float z,vec3 receiver) {
+    if (z>45.0) return vec3(.0);
+    vec3 p = vec3((uv*2.0-1.0)*z/projectionScale,z);
+    vec2 x=vec2(scenePixel.x,0.0), y=vec2(0.0,scenePixel.y);
+    vec3 l=p-visiblePoint(uv-x), r=visiblePoint(uv+x)-p;
+    vec3 b=p-visiblePoint(uv-y), t=visiblePoint(uv+y)-p;
+    vec3 n = cross(abs(b.z)<abs(t.z) ? b : t,abs(l.z)<abs(r.z) ? l : r);
+    n *= inversesqrt(max(dot(n,n),1.e-12));
+    vec3 incoming = vec3(.0);
+    vec2 dir = vec2(.924,.383);
+    for (int i=0;i<10;i++) {
+      float radius = .14+float(i)*.138;
+      vec2 sampleUV = uv+dir*projectionScale*min(.12,.5*radius/z);
+      dir = mat2(-.73737,.67549,-.67549,-.73737)*dir;
+      if (any(lessThan(sampleUV,vec2(.0))) || any(greaterThan(sampleUV,vec2(1.0)))) continue;
+      vec3 delta = visiblePoint(sampleUV)-p;
+      float d2 = dot(delta,delta);
+      float cosine = max(.0,dot(delta,n)*inversesqrt(max(.0001,d2))-.065);
+      float weight = cosine*(1.0-smoothstep(.25,5.0,d2));
+      vec3 sourceLight = min(texture2D(source,sampleUV).rgb,vec3(1.45));
+      incoming += weight*sourceLight;
+    }
+    vec3 albedo = clamp(sqrt(max(receiver,vec3(.0)))*1.38,.22,1.0);
+    return incoming*albedo*.136*(1.0-smoothstep(23.0,45.0,z));
+  }
   vec3 depthWeight(vec2 uv,float z) {
     vec4 sampleData=texture2D(occlusion,uv);
     float sampleZ=aoNear/max(.00001,aoClipLimit-sampleData.g-sampleData.b/255.0);
@@ -1615,6 +1677,7 @@ const COMPOSITE_FRAGMENT = `
       vec3 filtered=mix(bottom,top,f.y);
       vec2 factors=filtered.xy/max(.025,filtered.z);
       color*=1.0-factors.x*.64;
+      if (aoEnabled>1.5) color+=screenBounce(uv,z,rgb);
       color+=shaftColor*factors.y;
     }
     if (colorGrade == 1) {
@@ -2420,7 +2483,7 @@ class Renderer extends Camera {
     if (environmentMap) fillUniforms.push("sharpEnvironment","roughEnvironment","environmentRangeLog","probeCenter","probeHalfSize");
     return gpuProgram(this.gl, SCENE_VERTEX, fragment, ["point", "color", "normal", "material","surfacePoint"],
       [...CAMERA_UNIFORMS, ...LIGHT_UNIFORMS, "clipNear", "viewDistanceScale", "grassCenter", "grassDensity", "fog", "mist", "sunlight", "ambient", "shadowMap", "grain", "surfaceDetail", "leafMask",
-        "terrainDetail", "waterDetail", "exposureScale", "weatherWetness", ...fillUniforms,
+        "terrainDetail", "waterDetail", "exposureScale", "weatherWetness", "lowFog", ...fillUniforms,
         "surfaceColor", "surfaceColorEnabled","treadMarks[0]","trackPose","trackWidth","markCount",
         ...(soil ? ["soilAlbedo","soilRelief","scannedSoil"] : []),
         "time", "windTime", "shadowTexel", "shadowsEnabled", "flashPosition", "flashColor", "chaseTarget",
@@ -3062,7 +3125,7 @@ class Renderer extends Camera {
     const fragment = hdr ? "#define HDR_SCENE 1\n"+COMPOSITE_FRAGMENT : COMPOSITE_FRAGMENT;
     return gpuProgram(this.gl,SCREEN_VERTEX,fragment,["corner"],
       ["source","glow","scenePixel","antiAliasing","bloomStrength","colorGrade","toneOperator","cameraMotion",
-        "occlusion","sceneDepth","aoEnabled","aoNear","aoClipLimit","shaftColor","aoPixel"],this.fragmentPrecision);
+        "occlusion","sceneDepth","projectionScale","aoEnabled","aoNear","aoClipLimit","shaftColor","aoPixel"],this.fragmentPrecision);
   }
 
   preparePost(width,height) {
@@ -3220,7 +3283,9 @@ class Renderer extends Camera {
     }
     gl.uniform1i(composite.uniforms.occlusion,ao ? 2 : 0);
     gl.uniform1i(composite.uniforms.sceneDepth,ao ? 3 : 0);
-    gl.uniform1f(composite.uniforms.aoEnabled,Number(Boolean(ao)));
+    const bounce = this.quality.ambientOcclusion==="high";
+    gl.uniform1f(composite.uniforms.aoEnabled,ao ? (bounce ? 2 : 1) : 0);
+    if (ao) gl.uniform2fv(composite.uniforms.projectionScale,this.zoom);
     if (ao) {
       const clipNear = this.depthNear();
       gl.uniform2f(composite.uniforms.aoPixel,1/ao.width,1/ao.height);
@@ -3533,6 +3598,8 @@ class Renderer extends Camera {
     gl.uniform1f(uniforms.time,time);
     gl.uniform1f(uniforms.windTime,time*(mission.weather?.wind ?? 1));
     gl.uniform1f(uniforms.weatherWetness,mission.weather?.wetness ?? 0);
+    const density = .013+.048*(mission.weather?.fog ?? 0)+.017*(1-clamp(this.sun[1]*1.8,0,1));
+    gl.uniform1f(uniforms.lowFog,this.quality.volumetricLight && !mission.lava ? density : 0);
     gl.uniform1f(uniforms.shadowTexel,shadow ? 1/shadow.width : 0);
     gl.uniform1f(uniforms.shadowsEnabled,Number(this.hasShadows));
     gl.uniform1i(uniforms.grain,0);
