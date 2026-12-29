@@ -51,6 +51,7 @@ test("reflection target is lazy, reused across skipped frames, and refreshed aft
       const gl = new Proxy({}, {get:() => () => {}});
       const canvas = {clientWidth:1000,clientHeight:500};
       Object.assign(renderer,{gl,canvas,mission:{},grassLayers:[],forestBytes:0,reflectionSize:"",reflectionCulling:true,
+        treadMarks:new Float32Array(GRASS_CONTACTS*4),trackPose:new Float32Array(4),
         preparePost() {}, focusLights() {}, upload() {return 0;}, drawParticles() {}, applyTextureFiltering() {},
         prepareSurfaceTextures() {},
         createRenderTarget(width,height) {
