@@ -986,7 +986,8 @@ class GrassCoverField {
         const height = lerp(city ? .29 : .24,habitat==="marsh" ? .67 : habitat==="ash" ? .43 : city ? .61 : .55,patch);
         const young = floraPalettes[habitat].grass;
         const mature = [.47,.395,.171];
-        const mix = smoothMotion((patch-.54)/.43)*.53;
+        const dry = .5+.5*Math.sin(x*.31-z*.15)*Math.cos(z*.18+x*.12);
+        const mix = smoothMotion((dry-.39)/.56)*.58+patch*.12;
         const color = young.map((v,k) => lerp(v,mature[k],mix));
         meadowBlades(mesh,surface,x,z,height,color,random,near,Boolean(city));
       }
@@ -1136,9 +1137,11 @@ function meadowBlades(mesh,surface,x,z,height,color,random,near,city) {
     const rank = ((Math.imul(Math.round(px*8192),73856093)^Math.imul(Math.round(pz*8192),19349663))>>>0)/4294967296;
     // Reuse the blade rank for independent variation without advancing the tile RNG.
     const mature = !city && near && (rank*31)%1 > .89;
-    const length = mature ? h*1.34 : h;
+    const length = h*(mature ? 1.41 : .78+.33*((rank*17)%1));
+    const straw = (rank*23)%1>.84;
+    const pigment = straw ? [.52,.42,.216] : color;
     mesh.blade(px,y,pz,dx,dz,mature ? bend*.63 : bend,city ? width : width*(near ? .78 : .94),
-      length,color,shade,rank,near && length>=(city ? .49 : .32));
+      length,pigment,shade,rank,near && length>=(city ? .49 : .32));
   }
 }
 
@@ -1201,6 +1204,17 @@ function drawUnderstory(mesh,plant,random) {
         mesh.triangle(cup,point(-.44,.83),point(.44,1),colorScale(petals,lerp(.86,1.14,random())),MATERIAL.grass);
       }
     }
+  } else if (kind==="weed") {
+    for (let i=0;i<7;i++) {
+      const angle = turn+2.4*i, u = Math.cos(angle), v = Math.sin(angle);
+      const reach = size*(.43+.64*random()), h = size*(.25+.78*random());
+      const point = (r,w,lift) => [x+u*r*reach-v*w,y+lift*h,z+v*r*reach+u*w];
+      const leaf = colorScale(palette,.84+.55*random());
+      const base = point(0,0,-.04), mid = point(.48,0,.81), tip = point(1,0,.63);
+      for (const side of [-1,1]) {
+        mesh.quad(base,point(.46,side*size*.14,.69),tip,mid,leaf,MATERIAL.grass);
+      }
+    }
   } else {
     for (let i=0;i<6;i++) {
       const a = turn+i*TAU/6, dx=Math.cos(a), dz=Math.sin(a);
@@ -1245,6 +1259,7 @@ function leafSpray(mesh,a,b,c,d,tint,normal,species,mirror = false) {
   data[third+11] = tip;
   data[sixth+10] = left;
   data[sixth+11] = tip;
+  for (const k of [start,second,third,sixth]) data[k+12] = 0;
   // Triangle order is A, B, C, A, C, D.
   data.copyWithin(fourth,start,second);
   data.copyWithin(fifth,third,fourth);
@@ -1353,7 +1368,17 @@ function forestHeight(kind,size,seed) {
   return kind==="snag" ? size : Math.min(23,size*lerp(1.14,reach,Math.sqrt(age))*(.95+.10*variation));
 }
 
-function drawForestTree(mesh,{x,y,z,kind,size,seed,habitat},lod,textured = true) {
+function drawForestTree(mesh,plant,lod,textured = true) {
+  const start = mesh.length;
+  buildForestTree(mesh,plant,lod,textured);
+  // A common height weight bends bark and leaves together in all passes.
+  const scale = 1/forestHeight(plant.kind,plant.size,plant.seed);
+  for (let k=start;k<mesh.length;k+=VERTEX_SIZE) {
+    mesh.data[k+12] = clamp((mesh.data[k+1]-plant.y)*scale,0,1);
+  }
+}
+
+function buildForestTree(mesh,{x,y,z,kind,size,seed,habitat},lod,textured) {
   const random = randomFrom(seed);
   const pine = kind==="pine", birch = kind==="birch", snag = kind==="snag";
   const {wood,leaf} = floraPalettes[habitat];
@@ -1370,7 +1395,11 @@ function drawForestTree(mesh,{x,y,z,kind,size,seed,habitat},lod,textured = true)
     const u = x+leanX*shift, v = z+leanZ*shift;
     return reach ? [u+Math.cos(angle)*reach,y+height*h,v+Math.sin(angle)*reach] : [u,y+height*h,v];
   };
-  const stem = (a,b,r,s,color = timber,sides = 3) => mesh.cylinder(a,b,r,s,color,MATERIAL.bark,sides,false);
+  const stem = (a,b,r,s,color = timber,sides = 3) => {
+    const start = mesh.length;
+    mesh.cylinder(a,b,r,s,color,MATERIAL.bark,sides,false);
+    for (let k=start;k<mesh.length;k+=VERTEX_SIZE) mesh.data[k+11] = 0;
+  };
   const foot = at(-.014), top = at(snag ? .85+vigor*.12 : .97);
   if (lod===2) stem(foot,top,trunk,size*.005);
   else {
@@ -1436,7 +1465,7 @@ function drawForestTree(mesh,{x,y,z,kind,size,seed,habitat},lod,textured = true)
     return;
   }
 
-  const shade = lerp(.77,1.15,random());
+  const shade = lerp(.74,1.09,random());
   const palette = pine ? [.128,.234,.144] : birch ? [.24,.375,.145] : leaf;
   const tone = random();
   const tint = [palette[0]*shade*lerp(.87,1.25,tone),palette[1]*shade,palette[2]*shade*lerp(1.13,.77,tone)];
@@ -1485,7 +1514,7 @@ function drawForestTree(mesh,{x,y,z,kind,size,seed,habitat},lod,textured = true)
   }
 
   // Deciduous boughs rise and fork into a rounded, asymmetric crown.
-  const count = birch ? 8 : 9, cards = lod===0 ? 3 : 2;
+  const count = (birch ? 7 : 8)+(seed%3), cards = lod===0 ? 3 : 2;
   const crownLimit = size*FOREST_CROWN_RADIUS;
   const lobes = (center,radius,depth,color,angle,layers,random) => {
     // Keep the tilted corners within the original tile radius so LOD distances do not move.
@@ -1571,6 +1600,7 @@ function drawFlora(mesh,plant,lod = 0) {
     drawUnderstory(mesh,plant,random);
     return;
   }
+  const first = mesh.length;
   const {leaf,wood} = floraPalettes[habitat], phase = random()*TAU;
   random(); // Keep the existing seeded shrub shapes.
   const at = (u,r,a = phase) => [x+Math.cos(a)*r,y+size*u,z+Math.sin(a)*r];
@@ -1586,6 +1616,10 @@ function drawFlora(mesh,plant,lod = 0) {
     const end = at(height,i===0 ? 0 : size*(.31+random()*.27),a);
     mesh.cylinder(base,end,size*.035,size*.014,wood,MATERIAL.bark,[7,5][lod]);
     crown(end,.46,.53,i);
+  }
+  for (let k=first;k<mesh.length;k+=VERTEX_SIZE) {
+    mesh.data[k+12] = 0;
+    if (mesh.data[k+9]===MATERIAL.bark) mesh.data[k+11] = 0;
   }
 }
 
@@ -2721,6 +2755,12 @@ function makeTerrain(mission,index,catalog,editorObjects) {
       drawFlora(tile[lod],plant,lod);
       if (lod===0 && !mission.city && (plant.kind==="shrub" || plant.kind==="grass")) {
         scatterLitter(tile[lod],plant,surface,mission);
+        if (plant.kind==="grass" && plant.habitat!=="ash" && plant.seed%9===0) {
+          // A separate stream keeps placement of subsequent plants unchanged.
+          const flower = plant.seed%4===0;
+          drawUnderstory(tile[lod],{...plant,kind:flower ? "flowers" : "weed",
+            size:flower ? .66 : .38},randomFrom(plant.seed^0x41528));
+        }
       }
     }
   };

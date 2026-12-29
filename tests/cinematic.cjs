@@ -129,7 +129,7 @@ test("close trunks keep deterministic wrapped bark coordinates after terrain pac
       assert.deepEqual(bytes,build());
       const sectors = new Set();
       for (let k=0;k<bytes.length;k+=PACKED_TERRAIN_VERTEX_BYTES) {
-        if (bytes[k+15]!==MATERIAL.bark || bytes[k+22]!==128) continue;
+        if (bytes[k+15]!==MATERIAL.bark || bytes[k+21]!==128) continue;
         sectors.add(bytes[k+20]);
       }
       assert.ok(sectors.has(0) && sectors.has(255) && sectors.size>=9);

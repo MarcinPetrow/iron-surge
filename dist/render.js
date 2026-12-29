@@ -22,9 +22,17 @@ const LIGHT_PROJECTION = `
 // Shared by the shadow map, mirrored scenery and main camera. Keep the twig base fixed.
 const CANOPY_WIND = `
   uniform float windTime;
+  float windField(vec3 point) {
+    float wave = dot(point.xz,vec2(.21,.125))-windTime*1.72;
+    float envelope = sin(wave*.37+point.z*.08-windTime*.23);
+    return (.65+.29*envelope)*sin(wave)+.21*sin(wave*1.91+point.x*.17);
+  }
+  vec3 branchOffset(vec3 point,float height) {
+    return vec3(.19,0.0,.084)*height*height*windField(point);
+  }
   vec3 leafOffset(vec3 point,vec2 uv) {
     float weight = uv.x>.5 ? uv.y : fract(uv.y*2.0);
-    float gust = sin(dot(point.xz,vec2(.23,.18))+windTime*1.67);
+    float gust = windField(point);
     float flutter = sin(dot(point,vec3(.51,1.31,-.39))+windTime*3.19);
     return weight*vec3(.108*gust+.032*flutter,.026*flutter,.049*gust);
   }
@@ -38,7 +46,10 @@ const SHADOW_VERTEX = `
   ${LIGHT_PROJECTION}
   void main() {
     vec3 position = point;
-    if (material > 24.5 && material < 25.5) position += leafOffset(point,surfacePoint.xy);
+    if (material > 23.5 && material < 25.5) {
+      position += branchOffset(point,clamp(surfacePoint.z,0.0,1.0));
+      if (material > 24.5) position += leafOffset(point,surfacePoint.xy);
+    }
     gl_Position = vec4(lightPosition(position), 1.0);
     leaf = vec3(surfacePoint.xy,material);
   }
@@ -73,9 +84,12 @@ const SCENE_VERTEX = `
   void main() {
     vec3 position = point;
     vec3 shadeNormal = normal;
-    if (material > 24.5 && material < 25.5) position += leafOffset(point,surfacePoint.xy);
+    if (material > 23.5 && material < 25.5) {
+      position += branchOffset(point,clamp(surfacePoint.z,0.0,1.0));
+      if (material > 24.5) position += leafOffset(point,surfacePoint.xy);
+    }
     if ((material > 21.5 && material < 22.5) || (material > 25.5 && material < 27.5)) {
-      float gust = sin(dot(point.xz,vec2(.23,.18))+windTime*1.67);
+      float gust = windField(point);
       float flutter = sin(dot(point.xz,vec2(.51,-.39))+windTime*3.19);
       float flex = material > 25.5 ? surfacePoint.z : surfacePoint.y;
       if (material > 26.5) {
@@ -1059,8 +1073,8 @@ const LIGHTING_FRAGMENT = `
       float exposure = smoothstep(.03,.93,v);
       float shade = mix(.38,1.21,exposure);
       float straw = smoothstep(.68,.98,fract(texturePoint.x*31.0));
-      leafColor *= mix(vec3(.79,1.04,.91),vec3(1.52,1.11,.61),straw);
-      leafColor = mix(leafColor,vec3(.64,.54,.24),straw*exposure*.49);
+      leafColor *= mix(vec3(.93,.95,.89),vec3(1.31,1.04,.74),straw);
+      leafColor = mix(leafColor,vec3(.58,.47,.23),straw*exposure*.44);
       float incidence = abs(dot(bladeNormal,sun));
       float transmission = pow(max(0.0,dot(sun,-view)),3.0)*(.27+.73*exposure);
       vec3 halfway = normalize(sun+view);
@@ -1100,8 +1114,9 @@ const LIGHTING_FRAGMENT = `
         vec2 light = shadowLight(p,geometryNormal);
         float tip = texturePoint.x>.5 ? texturePoint.y : fract(texturePoint.y*2.0);
         float age = smoothstep(.34,.81,canopy.r);
-        vec3 leafColor = color*mix(vec3(.48,.56,.58),vec3(1.38,1.24,.91),age);
-        leafColor *= .74+.41*tip;
+        vec3 leafColor = color*mix(vec3(.53,.57,.55),vec3(1.29,1.09,.86),age);
+        leafColor *= (.78+.34*tip)*vec3(1.06,.94,.96);
+        leafColor = mix(leafColor,vec3(dot(leafColor,vec3(.25,.62,.13))),.13);
         float incidence = abs(dot(n,sun));
         float transmit = pow(max(0.0,dot(-view,sun)),3.0)*mix(.30,1.0,light.x);
         color = leafColor*(forestFill*mix(.81,1.09,clamp(n.y+.24,0.0,1.0))*light.y
@@ -1116,7 +1131,7 @@ const LIGHTING_FRAGMENT = `
         vec2 light = shadowLight(p,geometryNormal);
         bool birch = tint.r > .36;
         float warp = weathering(p.xz*.19+p.y*.037);
-        bool trunk = abs(texturePoint.z-.5)<.004 && abs(texturePoint.y-.5)<.004;
+        bool trunk = abs(texturePoint.y-.5)<.004;
         float around = trunk ? texturePoint.x*2.0 : p.x+p.z;
         vec2 barkUV = vec2(around+.054*warp,p.y+.043*warp);
         vec3 fibers = texture2D(grain,barkUV*vec2(2.0,.24)).rgb;
@@ -1768,6 +1783,10 @@ function materialTexture(gl,size) {
   return repeatingTexture(gl,size,pixels);
 }
 
+// Four 20x44 luminance cutouts from Poly Haven Island Tree 03 (CC0).
+// Zero marks transparent texels. Keep the samples local for file:// play.
+const leafCutouts = typeof atob==="function" ? atob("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") : null;
+
 function leafTexture(gl,size) {
   const pixels = new Uint8Array(size*size*4);
   for (let i=0;i<pixels.length;i+=4) pixels[i]=140;
@@ -1777,7 +1796,7 @@ function leafTexture(gl,size) {
     const width = w*size, height = h*size, start = (v0*size*size+u0*size)*4;
     const margin = size/64;
     // Keep a transparent gutter at every region edge through linear filtering.
-    function blade(u,v,length,breadth,angle,tone) {
+    function blade(u,v,length,breadth,angle,tone,sample = -1) {
       const cos = Math.cos(angle), sin = Math.sin(angle), radius = Math.hypot(length,breadth);
       const left = Math.max(margin,Math.floor((u-radius)*width));
       const right = Math.min(width-1-margin,Math.floor((u+radius)*width));
@@ -1789,18 +1808,28 @@ function leafTexture(gl,size) {
         const across = (dy*cos-dx*sin)/breadth;
         const edge = pine ? 1 : birch ? .95-.21*along+.07*Math.cos(along*37) : .93+.12*Math.cos(along*12.7);
         const profile = Math.abs(along)**(pine ? 1.68 : birch ? 1.30 : 1.57)+(across/edge)**2;
-        const alpha = Math.round(clamp((1.02-profile)*8,0,1)*255);
+        let alpha = Math.round(clamp((1.02-profile)*8,0,1)*255);
+        let variation = 0;
+        if (sample>=0 && leafCutouts && !pine) {
+          const col = Math.floor((across/edge+1)*10);
+          if (col<0 || col>=20) continue;
+          const row = Math.min(43,Math.floor((1-along)*22));
+          const value = leafCutouts.charCodeAt((sample*44+row)*20+col);
+          if (!value) continue;
+          alpha = 255;
+          variation = (value/255-.49)*.63;
+        }
         const at = start+(y*size+x)*4;
         if (!alpha || alpha<pixels[at+3]) continue;
         const rib = Math.max(0,1-Math.abs(across)*7);
         const veins = pine ? 0 : .034*Math.cos((along-Math.abs(across)*.43)*30);
         const rim = clamp((profile-.57)*2.5,0,1);
-        pixels[at] = Math.round(clamp(tone+rib*.131-across*.087+veins-rim*.145,0,1)*255);
+        pixels[at] = Math.round(clamp(tone+variation+rib*.131-across*.087+veins-rim*.145,0,1)*255);
         pixels[at+3] = alpha;
       }
     }
 
-    const sprays = pine ? 12 : 14, rows = pine ? 22 : birch ? 12 : 11;
+    const sprays = pine ? 12 : birch ? 12 : 13, rows = pine ? 22 : birch ? 12 : 11;
     for (let twig=0;twig<sprays;twig++) {
       const fan = lerp(-1,1,twig/(sprays-1));
       const base = lerp(.035,.18,random()), foot = lerp(.40,.60,random());
@@ -1827,7 +1856,7 @@ function leafTexture(gl,size) {
             *lerp(.68,1.16,random());
           const breadth = length*lerp(pine ? .095 : birch ? .46 : .50,pine ? .19 : birch ? .65 : .71,random());
           const reach = length*lerp(.61,.96,random());
-          blade(x+Math.cos(angle)*reach,y+Math.sin(angle)*reach,length,breadth,angle,value+lerp(-.10,.17,random()));
+          blade(x+Math.cos(angle)*reach,y+Math.sin(angle)*reach,length,breadth,angle,value+lerp(-.10,.17,random()),(twig+row+(side>0 ? 2 : 0))%4);
         }
       }
     }
