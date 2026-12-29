@@ -118,6 +118,8 @@ When changing a versioned script or stylesheet, update its `?v=` value to the fi
 
 ### Forest terrain
 
+Nearby trees use lobed, tapered trunks with wrapped bark coordinates. Medium and distant trees keep simpler silhouettes. Vegetation uses approximate diffuse sky and ground lighting, with mission-specific fill colors when environment lighting is active.
+
 High and Ultra load two local 2048 × 2048 WebP textures when the GPU supports them. Serve the game over HTTP so that WebGL can read the images. If loading fails, the procedural terrain remains available. The same fallback applies when environment mapping uses the remaining texture units on limited hardware. Ground parallax fades out by 14 m. Grass bends beneath the tracks and recovers as nearby tread marks expire.
 
 The ground uses [Forest Ground 04](https://polyhaven.com/a/forest_ground_04) by Rob Tuytel and Rico Cilliers, distributed under [CC0](https://polyhaven.com/license). The diffuse map is in `dist/forest-soil.webp`. The red and green channels of `dist/forest-relief.webp` hold OpenGL normal XY, blue holds roughness and alpha holds displacement. The source tile spans 3.2 m.

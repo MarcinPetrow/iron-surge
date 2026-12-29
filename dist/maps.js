@@ -1375,7 +1375,7 @@ function drawForestTree(mesh,{x,y,z,kind,size,seed,habitat},lod,textured = true)
   if (lod===2) stem(foot,top,trunk,size*.005);
   else {
     const fork = at(pine ? .56 : .48);
-    const sides = lod===0 ? 7 : 4;
+    const sides = 4;
     if (lod===0) {
       // Tapered root collars follow the trunk lean without changing collision geometry.
       for (let i=0;i<4;i++) {
@@ -1383,11 +1383,41 @@ function drawForestTree(mesh,{x,y,z,kind,size,seed,habitat},lod,textured = true)
         stem(at(.068),at(-.016,trunk*(2.25+.46*Math.cos(angle)),angle),
           trunk*.62,trunk*.14,colorScale(timber,.69),3);
       }
-      const flare = at(.12);
-      stem(foot,flare,trunk*1.27,trunk,colorScale(timber,.75),sides);
-      stem(flare,fork,trunk,trunk*.62,timber,sides);
-    } else stem(foot,fork,trunk*1.18,trunk*.62,timber,sides);
-    stem(fork,top,trunk*.62,size*.005,timber,sides);
+      // Share ring positions and normals across the taper. Duplicate the UV seam
+      // so each face spans only one sector, even after 8-bit terrain packing.
+      const sectors = 9;
+      let previous;
+      for (const [center,radius,h] of [[foot,1.34,0],[at(.061),1.08,.061],
+        [at(.19),.91,.19],[fork,.62,pine ? .56 : .48],[top,size*.005/trunk,1]]) {
+        const ring = [];
+        for (let i=0;i<sectors;i++) {
+          const a = bearing+TAU*i/sectors;
+          const ridge = Math.sin(3*a+bend+h*2.7)*.084+Math.cos(5*a+bearing)*.059;
+          const r = trunk*radius*(1+ridge*(h===0 ? 1.8 : 1));
+          const u = Math.cos(a), v = Math.sin(a);
+          ring.push({point:[center[0]+u*r,center[1],center[2]+v*r],
+            normal:normalized([u,.04+(h===0 ? .19 : 0),v])});
+        }
+        if (previous) for (let i=0;i<sectors;i++) {
+          const j = (i+1)%sectors;
+          const face = [previous[i],ring[i],ring[j],previous[j]];
+          const start = mesh.length;
+          mesh.quad(...face.map(v=>v.point),h<.1 ? colorScale(timber,.79) : timber,
+            MATERIAL.bark,face.map(v=>v.normal));
+          let k = start+10;
+          for (const sector of [i,i,i+1,i,i+1,i+1]) {
+            mesh.data[k] = sector/sectors;
+            mesh.data[k+1] = .5;
+            mesh.data[k+2] = .5;
+            k += VERTEX_SIZE;
+          }
+        }
+        previous = ring;
+      }
+    } else {
+      stem(foot,fork,trunk*1.18,trunk*.62,timber,sides);
+      stem(fork,top,trunk*.62,size*.005,timber,sides);
+    }
   }
 
   if (snag) {
@@ -1438,7 +1468,13 @@ function drawForestTree(mesh,{x,y,z,kind,size,seed,habitat},lod,textured = true)
         const reach = spread*lerp(1.09,.29,f)*lerp(.77,1.06,twig());
         const tips = level+lerp(-.055,.031,f)+(twig()-.5)*.033;
         if (lod===0 ? (i+tier)%2===0 : i===0 && tier%2===0) {
-          stem(at(level),at(tips,reach,angle),trunk*lerp(.34,.18,f),size*.003);
+          const radius = trunk*lerp(.34,.18,f);
+          const tip = at(tips,reach,angle);
+          if (lod===0 && tier<3) {
+            const knee = at(tips-.021,reach*.59,angle+.14*Math.sin(seed+i+tier));
+            stem(at(level),knee,radius,radius*.53);
+            stem(knee,tip,radius*.53,size*.003);
+          } else stem(at(level),tip,radius,size*.003);
         }
         crownLobe(mesh,at(tips+.072,reach*.77,angle),spread*lerp(.50,.29,f),height*lerp(.187,.125,f),
           colorScale(tint,lerp(.75,1.10,f)*lerp(.86,1.14,twig())),angle,kind,2,twig);
@@ -1469,10 +1505,16 @@ function drawForestTree(mesh,{x,y,z,kind,size,seed,habitat},lod,textured = true)
     const color = colorScale(tint,lerp(.83,1.13,f)*lerp(.89,1.14,twig()));
     if (lod===0 || i%4===0) {
       const joint = at(level);
-      const elbow = at(lerp(level,tip,.45),reach*.47,angle+.18);
+      const twist = Math.sin(seed+i*2.37);
+      const elbow = at(lerp(level,tip,.43+.09*twist),reach*(.46-.11*twist),angle+.32*twist);
       const radius = trunk*lerp(.51,.21,f);
       stem(joint,elbow,radius,radius*.61);
-      stem(elbow,end,radius*.61,size*.003);
+      if (lod===0 && i<5) {
+        const knuckle = at(lerp(level,tip,.72),reach*.81,angle-.16*twist);
+        stem(elbow,knuckle,radius*.61,radius*.36);
+        stem(knuckle,end,radius*.36,size*.003);
+        stem(knuckle,at(tip-.052,reach*.92,angle+.39),radius*.24,size*.0018);
+      } else stem(elbow,end,radius*.61,size*.003);
       if (lod===0 && i%3===0) {
         const sweep = angle-.55, fork = at(lerp(level,tip,.84),reach*.96,sweep);
         stem(elbow,fork,radius*.45,size*.002);

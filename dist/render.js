@@ -1080,6 +1080,18 @@ const LIGHTING_FRAGMENT = `
           if (fade > fract(dot(floor(gl_FragCoord.xy),vec2(.7548,.5698)))) discard;
         }
       }
+      // Diffuse sky and ground bounce. Keep the low-uniform variant usable.
+      float upper = clamp(.53+.45*n.y,0.0,1.0);
+#ifdef HEMISPHERIC_LIGHTING
+      vec3 soilLight = groundFill;
+      vec3 skyLight = skyFill;
+#else
+      vec3 soilLight = ambient*vec3(.85,.82,.69);
+      vec3 skyLight = ambient*.90+fog*.18;
+#endif
+      vec3 bounce = soilLight*(vec3(.92,1.12,.78)+sunlight*.24*max(sun.y,0.0));
+      vec3 forestFill = mix(bounce,skyLight,upper);
+      forestFill += sunlight*vec3(.046,.068,.024)*(1.0-upper)*max(sun.y,0.0);
       if (leaves) {
         vec4 canopy = texture2D(leafMask,texturePoint.xy);
         float visibility = smoothstep(.36,1.70,length(eye-p));
@@ -1092,7 +1104,7 @@ const LIGHTING_FRAGMENT = `
         leafColor *= .74+.41*tip;
         float incidence = abs(dot(n,sun));
         float transmit = pow(max(0.0,dot(-view,sun)),3.0)*mix(.30,1.0,light.x);
-        color = leafColor*(ambient*mix(.73,1.14,clamp(n.y+.24,0.0,1.0))*light.y
+        color = leafColor*(forestFill*mix(.81,1.09,clamp(n.y+.24,0.0,1.0))*light.y
           + sunlight*(.29+incidence*.60)*mix(.36,1.0,light.x));
         // Thin leaf transmission with less light through dense overlapping leaves.
         float thickness = smoothstep(.16,.88,canopy.r)*(.58+.42*tip);
@@ -1104,20 +1116,33 @@ const LIGHTING_FRAGMENT = `
         vec2 light = shadowLight(p,geometryNormal);
         bool birch = tint.r > .36;
         float warp = weathering(p.xz*.19+p.y*.037);
-        vec2 barkUV = vec2(p.x+p.z+.13*warp,p.y+.052*warp)*(birch ? vec2(1.19,.92) : vec2(3.12,.19));
-        vec3 fibers = texture2D(grain,barkUV).rgb;
-        float relief = texture2D(surfaceDetail,barkUV*vec2(1.25,1.71)).g;
+        bool trunk = abs(texturePoint.z-.5)<.004 && abs(texturePoint.y-.5)<.004;
+        float around = trunk ? texturePoint.x*2.0 : p.x+p.z;
+        vec2 barkUV = vec2(around+.054*warp,p.y+.043*warp);
+        vec3 fibers = texture2D(grain,barkUV*vec2(2.0,.24)).rgb;
+        float relief = texture2D(surfaceDetail,barkUV*vec2(1.0,.36)).g;
+        float nearBark = 1.0-smoothstep(9.0,32.0,depth);
         if (birch) {
-          float scars = noiseAt(vec2(p.x+p.z,p.y)*vec2(.93,4.23));
-          float marks = smoothstep(.63,.80,scars*.82+fibers.g*.25);
-          color = mix(color*(.86+relief*.28),vec3(.064,.061,.055),marks*.83);
+          // Break up repeated lenticels along the trunk without opening the UV seam.
+          float patches = noiseAt(barkUV*vec2(1.5,.37));
+          float scars = noiseAt(vec2(barkUV.x*1.5+p.y*.23,barkUV.y*3.71+patches*.13));
+          float marks = smoothstep(.63,.78,scars*.73+patches*.22+fibers.g*.13);
+          float peel = texture2D(surfaceDetail,barkUV*vec2(.5,.41)).b;
+          color = mix(color*(.82+relief*.28+.21*peel),vec3(.064,.061,.055),marks*.91);
+          n = normalize(n+vec3(0.0,(peel-.5)*nearBark*.57,0.0));
         } else {
+          // Warp the wood grain lengthwise, then sample the adjacent ridge
+          // to tilt the surface normal across the furrow.
+          vec2 uv = vec2(barkUV.y*.105,barkUV.x*.5+.022*relief);
+          float ridge = texture2D(surfaceDetail,uv).b;
+          float slope = texture2D(surfaceDetail,uv+vec2(0.0,.004)).b-ridge;
+          n = normalize(n+vec3(-n.z,0.0,n.x)*slope*nearBark*1.65);
           float grooves = smoothstep(.43,.75,fibers.b*.73+relief*.43);
-          color *= .84+fibers.r*.56-grooves*.49;
+          color *= (.84+fibers.r*.56-grooves*.49)*mix(1.0,.49+ridge,nearBark);
           float moss = smoothstep(.49,.76,warp)*smoothstep(-.25,.84,-dot(n,sun));
           color = mix(color,vec3(.16,.205,.083)*(.59+fibers.r*.74),moss*.62);
         }
-        color *= ambient*mix(.69,1.13,light.y)+sunlight*max(0.0,dot(n,sun))*.83*light.x;
+        color *= forestFill*mix(.69,1.13,light.y)+sunlight*max(0.0,dot(n,sun))*.83*light.x;
         color += vec3(.021,.018,.013)*(.4+fibers.r*.92);
       } else {
         if (grass) {
@@ -1131,7 +1156,7 @@ const LIGHTING_FRAGMENT = `
         float scatter = .24+.58*abs(dot(n,sun));
         float veins = smoothstep(.51,.77,relief*.65+fibers.g*.43);
         color *= .78+fibers.r*.45+veins*.23;
-        color *= ambient*mix(.72,1.17,clamp(n.y+.25,0.0,1.0))*light.y
+        color *= forestFill*mix(.79,1.11,clamp(n.y+.25,0.0,1.0))*light.y
           + sunlight*scatter*mix(.42,1.0,light.x);
         color += tint*vec3(.22,.29,.105)*pow(max(0.0,dot(-view,sun)),3.0)*light.x;
       }

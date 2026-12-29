@@ -116,3 +116,23 @@ test("tread contacts reject distant and expired marks and release grass over tim
     assert.equal(collectGrassContacts(Array(40).fill(tread),driver,marks,pose),GRASS_CONTACTS);
   }`,context);
 });
+
+test("close trunks keep deterministic wrapped bark coordinates after terrain packing", () => {
+  vm.runInContext(`{
+    for (const kind of ["tree","birch","pine","snag"]) {
+      const build = () => {
+        const mesh = new Mesh();
+        drawForestTree(mesh,{x:-10,y:2,z:-3,kind,size:9,seed:42,habitat:"marsh"},0);
+        return packTerrainVertices(mesh.vertices);
+      };
+      const bytes = build();
+      assert.deepEqual(bytes,build());
+      const sectors = new Set();
+      for (let k=0;k<bytes.length;k+=PACKED_TERRAIN_VERTEX_BYTES) {
+        if (bytes[k+15]!==MATERIAL.bark || bytes[k+22]!==128) continue;
+        sectors.add(bytes[k+20]);
+      }
+      assert.ok(sectors.has(0) && sectors.has(255) && sectors.size>=9);
+    }
+  }`,context);
+});
