@@ -136,3 +136,30 @@ test("close trunks keep deterministic wrapped bark coordinates after terrain pac
     }
   }`,context);
 });
+
+test("tree sway is anchored and decorative fallen timber stays still", () => {
+  vm.runInContext(`{
+    const plant = {kind:"birch",x:2,y:4,z:6,habitat:"marsh",size:9,seed:42};
+    for (const lod of [0,1,2]) {
+      const mesh = new Mesh();
+      drawForestTree(mesh,plant,lod);
+      let moving = 0, roots = 0;
+      for (let k=0;k<mesh.length;k+=VERTEX_SIZE) {
+        const weight = mesh.data[k+12];
+        assert.ok(weight>=0 && weight<=1);
+        if (mesh.data[k+1]<=plant.y) {assert.equal(weight,0); roots++;}
+        if (weight>.55) moving++;
+      }
+      assert.ok(roots && moving);
+    }
+    const timber = () => {
+      const mesh = new Mesh();
+      fallenTimber(mesh,{...plant,size:3},{heightAt:()=>4},0);
+      return mesh.vertices;
+    };
+    const vertices = timber();
+    assert.ok(vertices.length>0);
+    assert.deepEqual(vertices,timber());
+    for (let k=0;k<vertices.length;k+=VERTEX_SIZE) assert.equal(vertices[k+12],0);
+  }`,context);
+});

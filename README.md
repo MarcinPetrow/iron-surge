@@ -38,7 +38,7 @@ The gallery uses captures from the running game and editor. [Compare the origina
 
 Choose **Graphics** in the launcher or during gameplay to use the Low, Medium, High, Ultra, or Custom preset. The game saves local graphics preferences.
 
-High and Ultra enable **Volumetric sunlight** and **Ambient occlusion**. In Custom, select these independently. Both require high-precision fragment shaders and WebGL depth textures. Sunlight shafts also require shadows. If the device lacks depth support, the game keeps its regular lighting and fog. Choose **Field** for the stronger color contrast.
+High and Ultra enable **Volumetric sunlight** and **Ambient occlusion**. In Custom, select these independently. Both require high-precision fragment shaders and WebGL depth textures. Sunlight shafts also require shadows. If the device lacks depth support, the game keeps its regular lighting and fog. High and Ultra request a half-float scene with an ACES filmic fit. Unsupported devices keep the standard color buffer. High ambient occlusion adds short screen-space contact shadows up to 32 m. The Field grade lifts shadow detail and reduces foliage saturation.
 
 ## Engine and algorithms
 
@@ -117,6 +117,8 @@ The repository-root HTML pages preserve the game and benchmark entry URLs for st
 When changing a versioned script or stylesheet, update its `?v=` value to the first 12 characters of its SHA-256 hash in each runtime page that references it. Keep the existing script order. [Repository guidelines](AGENTS.md)
 
 ### Forest terrain
+
+The broadleaf atlas combines procedural branchlets with four small luminance and silhouette samples derived from the leaf diffuse and alpha maps of [Island Tree 03](https://polyhaven.com/a/island_tree_03) from Poly Haven ([CC0](https://polyhaven.com/license)). They are embedded in `dist/render.js` so they work offline. Needles remain procedural. A shared gust field drives canopy and grass movement while the shadow pass follows the trees. Fallen branches and moss are decorative and keep the original driving and projectile collision surfaces.
 
 Nearby trees use lobed, tapered trunks with wrapped bark coordinates. Medium and distant trees keep simpler silhouettes. Vegetation uses approximate diffuse sky and ground lighting, with mission-specific fill colors when environment lighting is active.
 

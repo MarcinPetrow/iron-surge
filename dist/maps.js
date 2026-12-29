@@ -662,6 +662,14 @@ function groundAppearance(mission,index,surface,normals,paint) {
       mesh.vertex(offset,point,natural?.color ?? cell.color,nx,ny,nz,cell.material);
       // Earth uses world-space UVs, leaving this attribute available for soil weights.
       if (natural) mesh.data.set(natural.soil,offset+10);
+      // Signed distances interpolate exactly along both edges of a road,
+      // including triangles spanning its full width. Suppress edges at junctions.
+      if (cell.road) {
+        const [cx,cz,w,d] = cell.road;
+        const across = d>w ? point[0]-cx : point[2]-cz;
+        const half = Math.min(w,d)*.5;
+        mesh.data.set([half-across,-100,half+across],offset+10);
+      }
     }
   };
 }
@@ -1564,6 +1572,36 @@ function buildForestTree(mesh,{x,y,z,kind,size,seed,habitat},lod,textured) {
   lobes(at(.91,spread*.12,bearing+.31),spread*.51,height*.25,colorScale(tint,1.09),bearing,cards,random);
 }
 
+// Decorative deadwood stays low enough for tracks to pass over it.
+function fallenTimber(mesh,plant,surface,lod) {
+  const {x,z,size,seed} = plant;
+  const random = randomFrom(seed), angle = random()*TAU;
+  const dx = Math.cos(angle), dz = Math.sin(angle), radius = size*.042;
+  const point = (fraction,side,lift) => {
+    const along = (fraction-.5)*size;
+    const u = x+dx*along-dz*side, v = z+dz*along+dx*side;
+    return [u,surface.heightAt(u,v)+lift,v];
+  };
+  const start = mesh.length;
+  const wood = [.215,.144,.085], moss = [.19,.239,.096];
+  const a = point(0,0,radius*.61), b = point(.55,.07,radius*.57), c = point(1,0,radius*.36);
+  mesh.cylinder(a,b,radius,radius*.82,wood,MATERIAL.bark,lod ? 4 : 7);
+  mesh.cylinder(b,c,radius*.82,radius*.39,wood,MATERIAL.bark,lod ? 4 : 6);
+  if (!lod) {
+    for (let i=0;i<4;i++) {
+      const t = .16+i*.18, side = (i%2 ? -1 : 1)*size*(.07+.10*random());
+      mesh.cylinder(point(t,.04,radius*.54),point(t+.16,side,radius*(.27+random())),
+        radius*.27,.009,wood,MATERIAL.bark,3);
+      mesh.cylinder(point(t-.08,.04,radius*(1.46-t)),point(t+.05,.055,radius*(1.43-t)),
+        radius*.43,radius*.23,colorScale(moss,.78+.41*random()),MATERIAL.foliage,4);
+    }
+  }
+  for (let k=start;k<mesh.length;k+=VERTEX_SIZE) {
+    mesh.data[k+11] = 0;
+    mesh.data[k+12] = 0;
+  }
+}
+
 function scatterLitter(mesh,plant,surface,mission) {
   const random = randomFrom(plant.seed^0x41bfe3);
   const count = plant.kind==="grass" ? 2 : 5;
@@ -1867,6 +1905,15 @@ function scatterFlora(mission,index,surface,clearOf,solids,plantAt) {
     !nearbySolids(solidIndex,x,z).some(({min,max}) =>
       x>min[0]-2.4 && x<max[0]+2.4 && z>min[2]-2.4 && z<max[2]+2.4) &&
     !nearTrunk(x,z,3.8);
+  // Use the same clearance as the forest, with a separate stream for debris.
+  const debris = randomFrom(mapGenerationSeed(mission,0x672c1f));
+  for (let i=0;i<Math.min(800,world*1.6);i++) {
+    const x = (debris()-.5)*world*1.95, z = (debris()-.5)*world*1.95;
+    const seed = Math.floor(debris()*0x7fffffff), size = 1.5+debris()*2.5;
+    if (!clearForest(x,z) || surface.normalAt(x,z,2)[1]<.955 || mission.lava ||
+        (biome && surface.heightAt(x,z)>biome.treeLine)) continue;
+    plantAt({x,z,seed,size,y:surface.heightAt(x,z),kind:"deadwood",habitat:biome?.habitat ?? verge});
+  }
   return new ForestField(mission,surface,clearForest,
     {density:mission.lava ? .32 : .80,habitat:mission.lava ? "ash" : index===1 ? "marsh" : "dry"});
 }
@@ -2187,6 +2234,10 @@ function makeTerrain(mission,index,catalog,editorObjects) {
         ridge ? rock : kind === "pavement" ? colorScale(wall,.77) : ground;
       const shade = (ridge ? .95 : .984)+jitter*(ridge ? .089 : .035);
       const cell = {color:colorScale(color,shade),material:MATERIAL[kind],flat:water};
+      if (kind==="pavement") {
+        const lanes = mission.roads.filter(rect=>insideRect(x,z,rect));
+        if (lanes.length===1) cell.road = lanes[0];
+      }
       cells[j-1][i-1] = cell;
       const tile = tileAt(x,z);
       tile.a ??= i-1;
@@ -2749,6 +2800,12 @@ function makeTerrain(mission,index,catalog,editorObjects) {
     const key = Math.floor(plant.x/plantTileSize)+"/"+Math.floor(plant.z/plantTileSize);
     const tile = plantTiles.get(key) ?? [];
     if (!plantTiles.has(key)) plantTiles.set(key,tile);
+    if (plant.kind==="deadwood") {
+      for (let lod=0;lod<2;lod++) fallenTimber(tile[lod] ??= new Mesh(512),plant,surface,lod);
+      scatterLitter(tile[0],plant,surface,mission);
+      if (plant.seed%3===0) drawUnderstory(tile[0],{...plant,kind:"fern",size:.73},randomFrom(plant.seed));
+      return;
+    }
     const levels = isUnderstory(plant.kind) ? (mission.city && plant.kind==="grass" ? 2 : 1) : 3;
     for (let lod=0;lod<levels;lod++) {
       tile[lod] ??= new Mesh(512);

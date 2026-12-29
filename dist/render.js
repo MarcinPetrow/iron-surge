@@ -299,6 +299,25 @@ const LIGHTING_FRAGMENT = `
     return texture2D(grain, p).r;
   }
 
+  // Weathered bitumen patches and branching fissures, shared by city and field roads.
+  vec3 roadWear(vec2 p,float detail) {
+    vec2 cell = p*vec2(.17,.23);
+    vec2 id = floor(cell);
+    vec2 local = abs(fract(cell)-.5);
+    float seed = noiseAt(id*.37);
+    float grit = noiseAt(p*.87)-.5;
+    float warp = noiseAt(p*.17)-.5;
+    vec2 bounds = local-vec2(.12+.15*seed,.14+.16*seed);
+    float edge = max(bounds.x,bounds.y)+warp*.038+grit*.014;
+    float repair = smoothstep(.56,.64,seed)*(1.0-smoothstep(-.012,.012,edge));
+    float crack = noiseAt(p*.042+warp*.032+grit*.009)-.5;
+    float fork = noiseAt(p*.097+.37+grit*.011)-.51;
+    float split = min(abs(crack),abs(fork)+max(0.0,abs(crack)-.09));
+    float damage = (1.0-smoothstep(.003,.019,split))*smoothstep(.38,.69,noiseAt(p*.073));
+    float tar = (1.0-smoothstep(.003,.013,abs(edge)))*smoothstep(.56,.64,seed);
+    return vec3(repair,tar+damage*(1.0-repair),grit)*detail;
+  }
+
   float boxDistance(vec2 p, vec4 bounds) {
     vec2 d = abs(p-bounds.xy)-bounds.zw;
     return length(max(d,0.0))+min(max(d.x,d.y),0.0);
@@ -517,7 +536,7 @@ const LIGHTING_FRAGMENT = `
       weights *= weights;
       weights /= dot(weights,vec3(1.0));
       vec3 t = texturePoint;
-      vec2 surfaceUV = (kind > .5 && kind < 1.5) || cityWall ? p.xz : t.xz;
+      vec2 surfaceUV = (kind > .5 && kind < 1.5) || cityWall || pavement ? p.xz : t.xz;
       float coarse = noiseAt(surfaceUV * 0.053);
       float fine = noiseAt(surfaceUV * 0.51 + vec2(0.2));
       float roughness = 0.58;
@@ -742,7 +761,7 @@ const LIGHTING_FRAGMENT = `
         float grooves = smoothstep(.42,.72,coarse);
         color *= 1.0-wetMask*(.19+grooves*.11);
         roughness = mix(pavementDryRoughness+grime*pavementGrimeRoughnessGain,pavementWetRoughness,wetMask*.91);
-        float shoulder=clamp(-64.0-t.y,0.0,1.0);
+        float shoulder=t.y< -99.0 ? 0.0 : clamp(-64.0-t.y,0.0,1.0);
         float verge=smoothstep(.03,1.0,shoulder+shoulder*(aggregate.r-.5)*.60*micro);
         color=mix(color,color*vec3(1.23,1.13,.91),verge*.64);
         roughness=mix(roughness,.82,verge*.75);
@@ -907,6 +926,19 @@ const LIGHTING_FRAGMENT = `
         vec3 rubber = texture2D(grain,t.xz*vec2(.71,.37)).rgb;
         color *= .70+coarse*.24+rubber.g*.25+rubber.b*.11;
         roughness = .81;
+      }
+      if ((pavement || asphalt) && micro>.0) {
+        vec3 wear = roadWear(p.xz,micro);
+        color *= 1.0-.24*wear.x-.54*wear.y+.19*wear.z;
+        roughness = clamp(roughness-.11*wear.x+.14*wear.y,.09,.96);
+        if (pavement && t.y< -99.0) {
+          float edge = min(t.x,t.z);
+          float gravel = noiseAt(p.xz*.24)+.52*wear.z;
+          float dust = 1.0-smoothstep(.08,.75,edge-.66*(gravel-.4));
+          color = mix(color,vec3(.29,.238,.163)*(.62+.82*gravel),dust*.86);
+          roughness = mix(roughness,.86,dust);
+          wetMask *= 1.0-.79*dust;
+        }
       }
       if (weatherWetness > 0.0 && (kind < 1.5 || pavement || asphalt || sidewalk || concrete)) {
         float pooling = smoothstep(.27,.75,coarse*.72+fine*.28)*smoothstep(.76,.985,n.y);

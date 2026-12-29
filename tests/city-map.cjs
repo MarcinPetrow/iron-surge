@@ -139,9 +139,20 @@ vm.runInContext(`
   const terrain = makeTerrain(mission,map.profile,null,{});
   const meadow = terrain.grassBlades.makeTile(5,5,10);
   const carpet = terrain.grassField.makeTile(3,3,terrain.grassField.lod.tile);
-  // Expected packed output from the original mesh builder for both grass LODs.
-  assert.equal(hashVertices(meadow.vertices),"df41d9f00363ee9e624b2dbb821068ca96ea053360fed3d3de1a5c1e551d70be");
-  assert.equal(hashVertices(carpet.vertices),"be565b35bbea772a27e6ad27e13391f41f99c13aefc2ed85ead2679673fb40bd");
+  // Height variation changes the bent/straight triangle count. Keep the
+  // phase 5 root locations as a separate invariant, ignoring shared vertices.
+  function rootDigest(bytes) {
+    const roots = new Set();
+    for (let i=0;i<bytes.length;i+=PACKED_TERRAIN_VERTEX_BYTES) {
+      if (bytes[i+21]===0) roots.add(hashVertices(bytes.subarray(i,i+12)));
+    }
+    return hashVertices([...roots].sort().join(""));
+  }
+  assert.equal(rootDigest(meadow.vertices),"c96ba7ceabf90002abf604393855fe2d1710909f06b68b909c908ef6fe810356");
+  assert.equal(rootDigest(carpet.vertices),"fb6d7bb8c2609870129407d1460c97c3ac9eacc7259684224f39365577dd9aea");
+  // Packed phase 6 grass geometry and pigments for both detail levels.
+  assert.equal(hashVertices(meadow.vertices),"f50cdd5e4ace0e34fe9fcabae0d8c9c5e3dd7989126bb85354eda536feb1e53c");
+  assert.equal(hashVertices(carpet.vertices),"42aba0ea6de7cbba1e07b646c8815d22fe9de5d30443392cc7245f5ba20e2d00");
   assert.ok(meadow.count>0);
   assert.equal(terrain.grassBlades.makeTile(7,0,10).count,0);
   {
@@ -193,7 +204,7 @@ vm.runInContext(`
     reference.quad(a,b,c,d,tint,MATERIAL.leaves,[normal,normal,normal,normal]);
     const left = u+1/128, right = u+.5-1/128, bottom = v+1/128, top = v+h-1/128;
     const uv = [[left,bottom],[right,bottom],[right,top],[left,bottom],[right,top],[left,top]];
-    for (const [i,point] of uv.entries()) reference.data.set(point,start+i*VERTEX_SIZE+10);
+    for (const [i,point] of uv.entries()) reference.data.set([...point,0],start+i*VERTEX_SIZE+10);
     leafSpray(packed,a,b,c,d,tint,normal,species);
     assert.deepEqual(packed.vertices,reference.vertices);
   }
@@ -210,7 +221,8 @@ vm.runInContext(`
     // Only the closest deciduous trees have individually folded leaves.
     const folded = vertices.filter((value,offset) => offset%VERTEX_SIZE===9 && value===MATERIAL.foliage);
     const deciduous = grove[0].plants.filter(({kind}) => kind==="tree" || kind==="birch");
-    assert.equal(folded.length,lod===0 ? deciduous.length*3*2*4*3 : 0);
+    const forks = deciduous.reduce((sum,t) => sum+(t.kind==="tree" && t.seed%3===2 ? 4 : 3),0);
+    assert.equal(folded.length,lod===0 ? forks*2*4*3 : 0);
     return vertices.length/(VERTEX_SIZE*3);
   });
   assert.ok(forestDetail[0]>forestDetail[1] && forestDetail[1]>forestDetail[2]);
