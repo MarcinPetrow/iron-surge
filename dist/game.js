@@ -768,6 +768,7 @@ function renderScene(sample) {
   }
   const submitStarted = sample ? performance.now() : 0;
   // The combat batch contains vehicles, scenery and effects. Reflection receivers live in the terrain.
+  renderer.reduceMotion = hudSettings.reduced || !hudSettings.screenEffects;
   renderer.render(mesh, effects, time, particles.live, player,false);
   if (sample) sample.cpu.renderer = performance.now()-submitStarted;
 }

@@ -269,6 +269,12 @@ const LIGHTING_FRAGMENT = `
         waves += rain*(wave(flow,vec2(.73,.68),19.7,.0014,11.4)+wave(flow,vec2(-.83,.56),23.1,.0013,13.7));
       }
     }
+    if (waterDetail > .5) {
+      // Long wind waves and a phase-locked second harmonic sharpen the crests.
+      vec2 wind = vec2(.8,.6);
+      vec3 swell = wave(flow,wind,.72,.126,1.52)+wave(flow,wind,1.44,.028,3.04);
+      waves += swell*smoothstep(.15,2.4,shore)*(1.0-smoothstep(42.0,126.0,range));
+    }
     vec3 normal = normalize(vec3(-waves.x,1.0,-waves.y));
     float incidence = clamp(dot(normal,view),0.0,1.0);
     float fresnel = .024+.976*pow(1.0-incidence,5.0);
@@ -293,6 +299,7 @@ const LIGHTING_FRAGMENT = `
     vec3 color = mix(refracted*mix(.76,1.0,shadow),reflection,fresnel);
     float alignment = max(0.0,dot(normal,normalize(sun+view)));
     float glitter = pow(alignment,94.0)*.34+pow(alignment,22.0)*.069;
+    if (waterDetail > .5) glitter += .65*pow(alignment,370.0);
     color += sunlight*glitter*shadow;
     float wash = noiseAt(flow*.59+vec2(time*.07,-time*.022));
     float shoreBand = 1.0-smoothstep(.12,.65+wash*.56,shore+waves.z*.86);
@@ -657,6 +664,7 @@ const LIGHTING_FRAGMENT = `
         color *= .90+paint.r*.22*micro;
         color = mix(color,vec3(.43,.46,.49),exposed*.58);
         color = mix(color,vec3(.29,.243,.207),dust*.18);
+        wornMetal = exposed*(1.0-dust*.6);
         roughness = armorPaintRoughness+dust*armorDustRoughnessGain-exposed*armorWearRoughnessLoss;
       } else if (solar) {
         vec2 panel = abs(fract(p.xz*vec2(.92,.82))-.5);
@@ -692,11 +700,14 @@ const LIGHTING_FRAGMENT = `
           +texture2D(grain,t.xz*.24).rgb*weights.y+texture2D(grain,t.xy*.24).rgb*weights.z;
         float mineral = texture2D(surfaceDetail,t.zy*.29).g*weights.x
           +texture2D(surfaceDetail,t.xz*.29).g*weights.y+texture2D(surfaceDetail,t.xy*.29).g*weights.z;
-        float stratum = sin(t.y*3.85+rock.r*5.7+t.x*.31+t.z*.24);
+        float outcrop = noiseAt(p.xz*.019+p.y*.007);
+        float stratum = sin(t.y*1.25+rock.r*3.1+t.x*.31+t.z*.24+outcrop*13.0);
         float fissure = (1.0-smoothstep(.14,.40,mineral))*micro;
         float flecks = smoothstep(.63,.87,mineral)*micro;
-        color *= (.79+rock.r*.39+flecks*.28-fissure*.30)*(.87+.15*stratum);
-        roughness = .65+rock.b*.21;
+        color *= (.79+rock.r*.39+flecks*.28-fissure*.30)*(.70+.43*outcrop+.075*stratum);
+        float snow = smoothstep(31.0,56.0,p.y+17.0*(outcrop-.5)+9.0*(coarse-.5))*smoothstep(.34,.79,n.y+.18*(fine-.5));
+        color = mix(color,vec3(.69,.75,.81)*(.89+.11*rock.r),snow);
+        roughness = mix(.65+rock.b*.21,.48,snow);
       } else if (kind < 1.5) {
         if (surfaceColorEnabled) {
           float soilColor=texture2D(surfaceColor,p.xz*.19).a*(255.0/128.0);
@@ -830,7 +841,24 @@ const LIGHTING_FRAGMENT = `
         float weight = (.11+fresnel*.61)*wetMask*planar*mix(.76,1.0,shadow.x);
         color = mix(color,mirror,weight);
       }
-      color += localReflection+sunlight*shine*shadow.x*facing*(.26-roughness*.15);
+      color += localReflection;
+      if (terrainDetail > .5 && (kind < .5 || plated || armor)) {
+        // GGX distribution, Schlick Fresnel and Smith visibility for direct sunlight.
+        float nv = max(.01,dot(n,view));
+        float nh = clamp(dot(n,halfway),0.0,1.0);
+        float r = clamp(roughness,.24,1.0);
+        float a2 = r*r*r*r;
+        float denom = 1.0-nh*nh*(1.0-a2);
+        float distribution = a2/(3.14159*denom*denom);
+        float k = (r+1.0)*(r+1.0)*.125;
+        float visibility = .25/(mix(nv,1.0,k)*mix(facing,1.0,k));
+        vec3 f0 = mix(vec3(.04),vec3(.53,.56,.59),wornMetal);
+        vec3 fresnel = mix(f0,vec3(1.0),pow(1.0-clamp(dot(view,halfway),0.0,1.0),5.0));
+        color *= (1.0-fresnel)*(1.0-.65*wornMetal);
+        color += sunlight*shadow.x*facing*min(vec3(2.0),fresnel*distribution*visibility);
+      } else {
+        color += sunlight*shine*shadow.x*facing*(.26-roughness*.15);
+      }
       if (plated) {
         vec3 reflectedSky = reflect(-view,n);
         float upperSky = smoothstep(-.16,.71,reflectedSky.y);
@@ -980,7 +1008,10 @@ const LIGHTING_FRAGMENT = `
     float range = length(p-eye);
     float haze = fogAmount(range,eye.y,p.y,pockets);
     vec3 hazeLight = reflectionPass < .5 ? floodFog(eye,-view,range)*pockets : vec3(0.0);
-    gl_FragColor = vec4((mix(color,fog,haze*(beacon ? .78 : 1.0))+hazeLight)*exposureScale,1.0);
+    float forwardSun = pow(max(dot(-view,sun),0.0),10.0);
+    vec3 air = fog+sunlight*forwardSun*(.08+.22*(1.0-smoothstep(.2,.6,sun.y)));
+    if (kind < .5) haze *= 1.0-.43*smoothstep(12.0,55.0,p.y);
+    gl_FragColor = vec4((mix(color,air,haze*(beacon ? .78 : 1.0))+hazeLight)*exposureScale,1.0);
   }
 `;
 
@@ -1001,25 +1032,61 @@ const SKY_FRAGMENT = `
   uniform float mirrorSky;
   uniform vec2 zoom;
   uniform sampler2D grain;
-  uniform float time;
+  uniform float time, volumeEnabled;
   varying vec2 screen;
+
+  // Horizontal slices of a moving cloud bank, bounded at 85 and 126 metres.
+  float cloudDensity(vec3 point) {
+    vec2 uv = (point.xz+time*vec2(.91,-.43))*.00145;
+    float height = (point.y-85.0)/41.0;
+    float shape = texture2D(grain,uv+height*.027).r*.68
+      +texture2D(grain,uv*2.85-height*.09).r*.23
+      +texture2D(grain,uv*7.1+height*.16).r*.09;
+    return smoothstep(.44,.67,shape-.44*(height-.45)*(height-.45));
+  }
+
   void main() {
     vec3 ray = normalize(front + right*screen.x/zoom.x + up*screen.y/zoom.y);
     float rise = clamp(ray.y, 0.0, 1.0);
-    float facing = max(dot(ray,sun),0.0);
-    vec3 color = mix(fog,zenith,smoothstep(0.015,0.58,ray.y));
-    color += sunlight * pow(facing,8.0) * (.047 + .055*(1.0-rise));
-    vec2 p = ray.xz / (0.17 + rise) * 0.128 + vec2(time*.00073,-time*.00041);
-    float layer = texture2D(grain,p).r * .63 + texture2D(grain,p*2.24+.15).r*.25
-      + texture2D(grain,p*6.3).r*.09;
-    float clouds = smoothstep(.43,.64,layer)*smoothstep(.015,.115,ray.y);
-    vec3 cloud = mix(fog*.62, sunlight*.42, pow(facing,3.0)*.38 + layer*.17);
-    color = mix(color, cloud + vec3(.20)*(layer-.45), clouds*.73);
-    float sunDisk = smoothstep(.99963,.99984,facing);
-    color += sunlight * (pow(facing,105.0)*.10 + sunDisk*(.51-clouds*.18));
-    float horizon = 1.0-smoothstep(.018,.23,abs(ray.y));
-    vec3 veil = fog * (1.0 + (layer-.44)*.12*smoothstep(.01,.105,ray.y));
-    color = mix(color,veil,horizon);
+    float facing = clamp(dot(ray,sun),0.0,1.0);
+    float sunset = 1.0-smoothstep(.22,.54,sun.y);
+    float path = 1.0/(rise+.14);
+    vec3 opticalDepth = vec3(.07,.14,.29)*path;
+    vec3 transmittance = exp(-opticalDepth);
+    float rayleigh = .375*(1.0+facing*facing);
+    float mie = .013/pow(1.64-1.6*facing,1.5);
+    vec3 color = mix(fog,zenith,smoothstep(.0,.56,rise));
+    color += sunlight*((1.0-transmittance)*rayleigh*.32+transmittance*mie*.68);
+    color += sunlight*sunset*vec3(.38,.16,.07)*exp(-rise*4.0)*(.35+facing);
+    color += sunlight*(.16*pow(facing,165.0)+1.55*smoothstep(.99948,.99987,facing));
+    float layer = .45;
+    if (volumeEnabled > .5 && abs(ray.y) > .025) {
+      float a = (85.0-eye.y)/ray.y;
+      float b = (126.0-eye.y)/ray.y;
+      float entry = max(0.0,min(a,b));
+      float stepSize = (min(1800.0,max(a,b))-entry)/8.0;
+      if (stepSize > 0.0) {
+        float visibility = 1.0;
+        vec3 radiance = vec3(0.0);
+        for (int i=0;i<8;i++) {
+          vec3 point = eye+ray*(entry+(float(i)+.5)*stepSize);
+          float density = cloudDensity(point);
+          float opacity = 1.0-exp(-density*stepSize*.041);
+          float light = clamp(.43+(point.y-105.0)*.014+.64*(density-cloudDensity(point+sun*12.0)),.0,1.0);
+          vec3 lit = fog*.47+sunlight*(.09+light*(.47+.35*pow(facing,8.0)));
+          radiance += visibility*opacity*lit;
+          visibility *= 1.0-opacity;
+        }
+        layer = 1.0-visibility;
+        color = mix(color,color*visibility+radiance,1.0-smoothstep(720.0,1800.0,entry));
+      }
+    } else if (volumeEnabled < .5) {
+      vec2 uv = ray.xz/(.17+rise)*.128+vec2(time*.00073,-time*.00041);
+      layer = texture2D(grain,uv).r;
+      color = mix(color,fog*.64+sunlight*.22,smoothstep(.45,.68,layer)*smoothstep(.0,.17,rise));
+    }
+    vec3 horizon = fog+sunlight*pow(facing,10.0)*(.08+.22*sunset);
+    color = mix(horizon,color,smoothstep(.0,.14,abs(ray.y)));
     if (mirrorSky < .5) color += floodFog(eye,ray,125.0)*(.83+layer*.31);
     gl_FragColor = vec4(color*exposureScale,1.0);
   }
@@ -1218,6 +1285,7 @@ const COMPOSITE_FRAGMENT = `
   uniform sampler2D occlusion, sceneDepth;
   uniform vec2 scenePixel;
   uniform float antiAliasing, bloomStrength;
+  uniform vec3 cameraMotion;
   uniform int colorGrade, toneOperator;
   uniform float aoEnabled, aoNear, aoClipLimit;
 #ifdef HDR_SCENE
@@ -1253,6 +1321,13 @@ const COMPOSITE_FRAGMENT = `
     vec2 uv=screen*.5+.5;
     vec3 rgb=texture2D(source,uv).rgb;
     if (antiAliasing > .5) rgb = smoothEdge(uv,rgb);
+    // Approximate camera flow, leaving the central aiming area sharp.
+    vec2 flow = (cameraMotion.xy+screen*cameraMotion.z)*smoothstep(.26,1.08,length(screen));
+    if (dot(flow,flow) > .25) {
+      vec2 offset = scenePixel*flow*.25;
+      rgb = (rgb*2.0+texture2D(source,uv+offset).rgb+texture2D(source,uv-offset).rgb
+        +texture2D(source,uv+offset*2.0).rgb+texture2D(source,uv-offset*2.0).rgb)/6.0;
+    }
     vec3 color=rgb;
     if (aoEnabled>.5) {
       float d=texture2D(sceneDepth,uv).r;
@@ -1265,7 +1340,8 @@ const COMPOSITE_FRAGMENT = `
     }
     if (colorGrade == 1) {
       float grade=mix(.84,1.07,smoothstep(.045,.64,brightness(rgb)));
-      color*=grade;
+      vec3 balance = mix(vec3(.94,1.01,1.09),vec3(1.09,1.025,.93),smoothstep(.05,.55,brightness(rgb)));
+      color = max(vec3(0.0),color*grade*balance+vec3(.012,.017,.024)*(1.0-smoothstep(.0,.24,brightness(rgb))));
     } else if (colorGrade == 2) {
       // Lift near-black detail without whitening the sky or bloom highlights.
       color*=mix(1.20,1.0,smoothstep(.035,.36,brightness(rgb)));
@@ -1934,7 +2010,7 @@ class Renderer extends Camera {
     this.fragmentPrecision = precision;
     this.scene = this.createSceneProgram();
     this.sky = gpuProgram(gl, SCREEN_VERTEX, SKY_FRAGMENT, ["corner"],
-      [...CAMERA_UNIFORMS,"sun","sunlight","zenith","fog","grain","time","flood[0]","floodHaze","mirrorSky","exposureScale"],precision);
+      [...CAMERA_UNIFORMS,"sun","sunlight","zenith","fog","grain","time","flood[0]","floodHaze","mirrorSky","volumeEnabled","exposureScale"],precision);
     this.particleProgram = gpuProgram(gl,PARTICLE_VERTEX,PARTICLE_FRAGMENT,["point","uv","shade","variation"],
       [...CAMERA_UNIFORMS,"clipNear","viewDistanceScale","grain","fog","mist","time","mirrorClip","exposureScale"],precision);
     this.shadowCapable = high;
@@ -2609,7 +2685,7 @@ class Renderer extends Camera {
   createComposite(hdr = false) {
     const fragment = hdr ? "#define HDR_SCENE 1\n"+COMPOSITE_FRAGMENT : COMPOSITE_FRAGMENT;
     return gpuProgram(this.gl,SCREEN_VERTEX,fragment,["corner"],
-      ["source","glow","scenePixel","antiAliasing","bloomStrength","colorGrade","toneOperator",
+      ["source","glow","scenePixel","antiAliasing","bloomStrength","colorGrade","toneOperator","cameraMotion",
         "occlusion","sceneDepth","aoEnabled","aoNear","aoClipLimit"],this.fragmentPrecision);
   }
 
@@ -2766,6 +2842,7 @@ class Renderer extends Camera {
     gl.uniform2f(composite.uniforms.scenePixel,1/scene.width,1/scene.height);
     gl.uniform1f(composite.uniforms.antiAliasing,Number(this.quality.antiAliasing));
     gl.uniform1f(composite.uniforms.bloomStrength,vertical ? this.quality.bloomStrength : 0);
+    gl.uniform3fv(composite.uniforms.cameraMotion,this.cameraMotion);
     gl.uniform1i(composite.uniforms.colorGrade,COLOR_GRADES[this.quality.colorGrade]);
     if (scene.hdr) gl.uniform1i(composite.uniforms.toneOperator,Number(this.quality.toneMapping==="aces"));
     this.drawScreen(composite);
@@ -2834,8 +2911,22 @@ class Renderer extends Camera {
     }
   }
 
+  updateCameraMotion(time,player) {
+    const previous = this.motionHistory;
+    this.motionHistory = {eye:[...this.eye],front:[...this.front],time,mission:this.mission};
+    this.cameraMotion = [0,0,0];
+    const dt = time-previous?.time;
+    if (!player || this.reduceMotion || this.quality.colorGrade !== "field" ||
+        !(dt>0 && dt<.15) || previous.mission !== this.mission) return;
+    const movement = sub(this.eye,previous.eye), turn = sub(this.front,previous.front);
+    if (Math.hypot(...movement) > 4 || Math.hypot(...turn) > .28) return;
+    const pan = axis => clamp((dot(turn,axis)*2.1+dot(movement,axis)*.28)/dt,-10,10);
+    this.cameraMotion = [pan(this.right),pan(this.up),clamp(dot(movement,this.front)*.38/dt,-10,10)];
+  }
+
   renderFrame(mesh, effects, time, particles, player, dynamicReflectors) {
     if (this.usesPlayerQuality) this.applyRenderQuality(getPlayerRenderQuality());
+    this.updateCameraMotion(time,player);
     const {gl,canvas,shadow,quality} = this;
     const sample = this.profileFrame;
     const dpr = Math.min(window.devicePixelRatio || 1,1.5);
@@ -2997,6 +3088,7 @@ class Renderer extends Camera {
     for (const name of ["eye","right","up","front"]) gl.uniform3fv(sky.uniforms[name],camera[name]);
     gl.uniform4fv(sky.uniforms["flood[0]"],this.floodData);
     gl.uniform1f(sky.uniforms.floodHaze,Number(this.quality.floodHaze));
+    gl.uniform1f(sky.uniforms.volumeEnabled,Number(this.quality.resolutionScale >= 1));
     gl.uniform1f(sky.uniforms.mirrorSky,Number(mirrored));
     gl.uniform1f(sky.uniforms.exposureScale,exposure);
     for (const name of ["sun","zenith"]) gl.uniform3fv(sky.uniforms[name],this[name]);

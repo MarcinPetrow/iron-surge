@@ -281,6 +281,23 @@ function terrainLines(mission,axis) {
   return [...new Set(values)].sort((a,b) => a-b).filter((v,i,list) => i === 0 || v-list[i-1] > .012);
 }
 
+// Domain-warped ridges with branching drainage channels outside the playable square.
+function erodedRidge(x,z,index) {
+  function sample(i,j) {
+    const value = Math.sin(i*127.1+j*311.7+index*59.3)*43758.5453;
+    return value-Math.floor(value);
+  }
+  function noise(u,v) {
+    const i = Math.floor(u), j = Math.floor(v);
+    const a = smoothMotion(u-i), b = smoothMotion(v-j);
+    return lerp(lerp(sample(i,j),sample(i+1,j),a),lerp(sample(i,j+1),sample(i+1,j+1),a),b);
+  }
+  const u = x+22*noise(x/51,z/51), v = z+22*noise(z/46,x/46);
+  const crest = 1-Math.abs(2*noise(u/63,v/63)-1);
+  const drainage = Math.abs(2*noise(u/27,v/27)-1);
+  return 16+49*crest*crest+14*noise(u/15,v/15)-18*(1-smoothMotion(drainage*3));
+}
+
 function gradeTerrain(mission,index) {
   if (mission.city) return (x,z) => mission.relief.reduce((height,[cx,cz,rx,rz,lift]) => {
     const distance = ((x-cx)/rx)**2+((z-cz)/rz)**2;
@@ -341,7 +358,7 @@ function gradeTerrain(mission,index) {
       const a = Math.atan2(z,x);
       const uneven = Math.sin(a*9+2)*15 + Math.cos(a*19)*7;
       const rise = Math.max(0,1-Math.abs(edge-world-39+uneven)/53)*clamp((edge-world)/12,0,1);
-      return graded(x,z)+rise*Math.max(5,23+9*Math.sin(a*5+index)+8*Math.cos(a*13)+5*Math.sin(a*31)+4*Math.sin(x*.18+z*.21));
+      return graded(x,z)+rise*Math.max(5,erodedRidge(x,z,index)+8*Math.sin(a*5+index));
     }
     if (hazard && z >= hazard[0] && z <= hazard[1]) return 0;
     let grade = graded(x,z);
