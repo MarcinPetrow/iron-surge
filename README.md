@@ -8,6 +8,12 @@ Iron Surge is a browser-based 3D tank action game. Command the experimental IS-0
 
 ## Visual demos
 
+Open [Physics & Combat Lab](dist/physics.html) for six deterministic 60 Hz trials. Select a shot, use the replay button to start from zero, or step in either direction. Drag to look around and use WASD and Q/E to fly. The projectile camera follows the scripted flight. The lab synchronizes the primary shot to hit at 0.90 s for each weapon, while the campaign uses weapon-specific ballistics. The live phase switch resets and replays the trial with the phase 12 rig disabled or enabled.
+
+The [phase 11 / 12 comparison](demos/phase-12.html) contains twelve WebGL captures. Phase 11 uses the game files from `eeb7131` with the same test stage as phase 12. Both runs use High at 1280 × 720, with camera shake, TAA and depth of field disabled. The shot definitions in `dist/physics-stage.js` specify the camera, simulation tick, weapon and hit zone. Initial particle and debris seeds are shared. Extra events can change subsequent particles.
+
+Solo missions use spring suspension and individual tread articulation on the IS-09. Vehicle motion, exhaust, mud, projected damage, debris and the chase camera are presentation effects. The normal chassis and aiming geometry remain authoritative for hit detection. Glancing cannon hits can inflict reduced damage and produce one deflected round. Secondary explosions affect presentation and loose debris. They do not apply repeated combat damage. Networked missions retain the existing synchronization and damage rules.
+
 Open [Graphics Lab](dist/graphics.html) from the local server. Drag the divider to compare a frozen moment with and without the ten phase 11 effects. Drag the image to look around, use WASD to move, Q/E to change height or use the on-screen controls. Select a shot to restore its camera and weather. Each effect has a switch and strength control. Low bypasses the entire extension. Both sides use the same High base quality. The frame counter includes the reference redraw when the camera moves.
 
 The [phase 10 / 11 comparison](demos/phase-11.html) contains five 1280 × 720 pairs. Phase 10 uses commit `42baa0a`. Phase 11 uses Cinematic with two temporal samples. Both renders use the same simulation tick, random seeds, weather and camera from `graphics-stage.js`, with camera shake disabled. The live lab keeps accumulating temporal history.

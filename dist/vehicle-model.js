@@ -673,7 +673,7 @@ function enemyPose(unit,time,rig,basis = tankBasis(unit),visual = false) {
   const weapon = [[z,0,-x],[-x*sp,cp,-z*sp],[x*cp,sp,z*cp]];
   const mount = place(turret,turretOrigin,rig.weaponPivot);
   // The rendered recovery has weight; firing and hit queries keep their original pose.
-  const recoil = visual ? vehicleRecoil(time,unit.lastShot,.17)*.12 :
+  const recoil = visual ? vehicleRecoil(time,unit.lastShot,unit.chassis ? .21 : .17)*(unit.chassis ? .31*unit.recoilScale : .12) :
     Math.max(0,1-(time-(unit.lastShot ?? -1))*12)*.12;
   const gun = gunDirection(unit);
   const weaponOrigin = place(weapon,mount,rig.weaponPivot.map(v => -v)).map((v,i) => v-gun[i]*recoil);

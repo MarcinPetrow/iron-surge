@@ -109,6 +109,11 @@ const SCENE_VERTEX = `
     if (material > 23.5 && material < 25.5) {
       position += branchOffset(point,clamp(surfacePoint.z,0.0,1.0));
       if (material > 24.5) position += leafOffset(point,surfacePoint.xy);
+      vec2 radial = point.xz-shockFront.xy;
+      float behind = shockFront.z-length(radial);
+      float flex = clamp(surfacePoint.z,0.0,1.0);
+      float push = smoothstep(-1.5,.1,behind)*exp(-.51*max(behind,0.0))*cos(behind*1.52);
+      position.xz += radial/max(.01,length(radial))*shockFront.w*push*flex*1.36;
     }
     if ((material > 21.5 && material < 22.5) || (material > 25.5 && material < 27.5)) {
       float gust = windField(point);
@@ -2722,8 +2727,10 @@ function combatFrame(camera,particles,player,time) {
   }
   if (player && !reduceMotion && CINEMA.heat) {
     const [dx,dz] = forward(player.angle ?? 0);
-    heat.set(project(player.x-1.6*dx,tankRideHeight(player,time)+1.2,player.z-1.6*dz,.81,
-      CINEMA.heat*(.22+Math.min(.78,Math.abs(player.lastSpeed ?? 0)*.09))),8);
+    const motor = camera.battlefield?.physics?.state(player);
+    const rear = motor && !player.hover ? 3.93 : 1.6;
+    heat.set(project(player.x-rear*dx,tankRideHeight(player,time)+1.2,player.z-rear*dz,motor ? 1.4 : .81,
+      CINEMA.heat*(.22+(motor?.load ?? Math.min(.78,Math.abs(player.lastSpeed ?? 0)*.09)))),8);
   }
   flashes.sort((a,b) => b.weight-a.weight).slice(0,2).forEach(({p,strength},i) => {
     lights.set([p.x,p.y+.74,p.z,strength*2.15*CINEMA.lighting],4*i);

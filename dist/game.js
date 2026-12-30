@@ -328,6 +328,9 @@ function prepareMission(index,room,{mission = missions[index],mapTest = false} =
     session.particles.floor = renderer.surface;
     session.setTerrain(renderer);
     session.battlefield = new LivingBattlefield(renderer,session.particles,session.wrecks,Boolean(room));
+    if (!room && typeof CombatPhysics!=="undefined") {
+      session.physics = new CombatPhysics(session,session.particles,session.wrecks,renderer.surface);
+    }
     if (started!==null) telemetry.event("game.prepare",performance.now()-started,{scene:mission.name,mapTest});
     return true;
   } catch (error) {
@@ -484,7 +487,7 @@ function look(dx, dy) {
 }
 
 function updateCamera(dt) {
-  const response = Math.min(1, dt * 21);
+  const response = session.physics && !renderer.reduceMotion ? 1-Math.exp(-dt*14) : Math.min(1, dt * 21);
   session.cameraAngle += angleDelta(session.lookAngle, session.cameraAngle) * response;
   session.cameraPitch = lerp(session.cameraPitch, session.lookPitch, response);
   const player = cameraPlayer(), cockpit = cockpitView();
@@ -492,6 +495,7 @@ function updateCamera(dt) {
   session.cameraLift = lerp(session.cameraLift,lift,Math.min(1,dt*13));
   renderer.camera(player, session.cameraAngle, cockpit, session.cameraPitch - (cockpit ? .155 : 0),
     (x,y,z) => session.blocked(x,z,.28,y), cockpit ? lift+.66 : session.cameraLift);
+  session.physics?.camera(renderer,player,cockpit);
   sound.listener(renderer.eye,renderer.front,renderer.up);
 }
 
@@ -535,6 +539,7 @@ function presentEffect(type, ...args) {
       session.nextFinisher = session.time+4;
     }
     session.wrecks.burst(unit,session.time,entityLod(unit,renderer.eye,23,65),point,renderer.surface);
+    session.physics?.destroy(unit);
     delete unit.vehicleMeshes;
   } else if (type === "sceneryWreck") session.wrecks.burstScenery(...args);
   else session.particles[type](...args);
@@ -567,6 +572,7 @@ function update(dt) {
     updateAim();
   });
   if (!session.player.drowned) {
+    session.physics?.update(dt);
     session.wrecks.update(dt,renderer.surface,session.particles,renderer.solidIndex);
     updateGroundMarks();
     updateParticles(dt);
@@ -718,7 +724,8 @@ function renderScene(sample) {
       continue;
     }
     if (!followed || !cockpit || renderer.hasShadows) {
-      drawTank(mesh,ally,time,true,followed && !cockpit ? 0 : 1,undefined,renderer.surface);
+      if (session.physics) session.physics.draw(mesh,ally,time,true,followed && !cockpit ? 0 : 1);
+      else drawTank(mesh,ally,time,true,followed && !cockpit ? 0 : 1,undefined,renderer.surface);
     } else drawIS09Guns(mesh,ally,time,false);
   }
   for (const enemy of enemies) {
@@ -734,7 +741,8 @@ function renderScene(sample) {
         const key = "enemyLod"+selectedLod;
         sample.counts[key] = (sample.counts[key] ?? 0)+1;
       }
-      drawTank(mesh,enemy,time,false,selectedLod,undefined,renderer.surface);
+      if (session.physics) session.physics.draw(mesh,enemy,time,false,selectedLod);
+      else drawTank(mesh,enemy,time,false,selectedLod,undefined,renderer.surface);
     } else if (sample) {
       sample.counts.enemyDistanceRejected = (sample.counts.enemyDistanceRejected ?? 0)+1;
     }
@@ -748,6 +756,7 @@ function renderScene(sample) {
   renderer.drawDestructibles(mesh);
   session.wrecks.draw(mesh,renderer.surface,player);
   session.battlefield.draw(mesh);
+  session.physics?.drawWorld(mesh);
   if (targets.every(t => t.hp <= 0)) drawExit(mesh, exit, time);
   for (const pack of supplies) {
     if (pack.used || !near(pack,player,130)) continue;

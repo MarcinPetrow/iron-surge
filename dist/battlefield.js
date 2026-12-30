@@ -162,6 +162,7 @@ class LivingBattlefield {
     const floor = this.baseHeight(x,z);
     if (y-floor>6) return;
     this.shock = {x,z,start:this.time,scale};
+    this.physics?.blast(x,z,scale);
     const material = this.fx.surface(x,z);
     if (material==="water") {
       this.wave(x,z,scale);

@@ -1,0 +1,31 @@
+<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Iron Surge · Faza 12</title>
+<style>
+*{box-sizing:border-box}body{max-width:1360px;margin:auto;padding:3vw;background:#0d1214;color:#edf2f2;font:16px system-ui}
+header,footer,nav{display:flex;align-items:center;gap:7px;flex-wrap:wrap}header,footer{justify-content:space-between}
+h1{font-size:clamp(23px,4vw,36px);letter-spacing:-.05em;margin:0}i{color:#ffb36b}small{font:12px monospace;color:#abc1c7;letter-spacing:.07em}
+nav{margin:22px 0 14px}button{background:#1d282c;color:#eee;font:600 14px system-ui;padding:10px 13px;border:0;border-radius:4px;cursor:pointer}
+button[aria-pressed=true],button:hover{background:#ffb36b;color:#131619}
+main{position:relative;aspect-ratio:16/9;--x:50%;overflow:hidden}img,input,main b{position:absolute;inset:0;width:100%;height:100%;margin:0}
+#after{clip-path:inset(0 0 0 var(--x))}main b{width:2px;left:var(--x);background:white;box-shadow:0 0 5px #111}b:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);background:white;color:#111;padding:6px 9px;border-radius:50%}
+input{opacity:0;cursor:ew-resize;touch-action:pan-y}main:focus-within{outline:2px solid #ffb36b}span{position:absolute;top:10px;background:#0d1115dc;padding:6px 10px;font:700 12px monospace;letter-spacing:.12em}
+footer{margin-top:12px}p{color:#c6d2dc;font-size:15px;line-height:1.55;max-width:80ch}footer button{padding:7px 12px}
+.focus main{position:fixed;inset:0;z-index:5;width:min(100vw,177.7778vh);margin:auto;box-shadow:0 0 0 100vmax #06090d}
+.focus #zoom{position:fixed;bottom:6px;right:6px;z-index:6}
+@media(max-width:480px){footer button{padding:7px 8px;font-size:12px}nav button{font-size:12px;padding:8px}nav{gap:5px}}
+</style><header><a href="./index.html" style="color:#eaae64;text-decoration:none;font-weight:600">← Wszystkie fazy</a><h1>IRON <i>SURGE</i> / PHYSICS &amp; COMBAT</h1><small>WEBGL · HIGH · 1280 × 720</small></header><nav></nav>
+<main><img id="before" alt="Faza 11"><img id="after" alt="Faza 12"><b></b><span style="left:10px">FAZA 11</span><span style="right:10px">FAZA 12</span><input type="range" min="0" max="100" value="50" aria-label="Położenie linii porównania"></main>
+<footer><div><button onclick="slide(100)">Faza 11</button> <button onclick="slide(50)">50 / 50</button> <button onclick="slide(0)">Faza 12</button> <button id="zoom">Powiększ ↗</button></div><small>SOUTHERN FLOODGATES</small></footer><p></p><small>Przesuń linię lub wybierz fazę. High w obu wersjach. TAA i głębia ostrości wyłączone. Ta sama kamera, pogoda i chwila symulacji. Wstrząsy kamery wyłączone.</small>
+<script>
+const frames=[["Detonacja", "1,400 s · Wrak po trafieniu plazmą. Porównaj położenie wieżyczki, wyrzucone elementy i wtórny wybuch.", "images/4e9fc9c4a91ba827.webp", "images/90fa394fc6e3aff1.webp"], ["Rykoszet", "0,983 s · Pocisk kinetyczny uderza pod małym kątem. Obserwuj tor iskier i odbitego pocisku.", "images/474b54f553682a36.webp", "images/109136464c3cf534.webp"], ["Uszkodzenia", "2,300 s · Trzy trafienia w burtę. Na ziemi widać oderwane kawałki osłon.", "images/9433fb595c8c7890.webp", "images/31123d0373c2e59c.webp"], ["Silnik i błoto", "1,500 s · Mokra nawierzchnia przy zachodzie słońca. Sprawdź osad na gąsienicach i spaliny.", "images/fab73651bf18f65c.webp", "images/74ec2f23ca489820.webp"], ["Zawieszenie", "1,500 s · Asymetryczne podjazdy pod lewą i prawą gąsienicą. Porównaj przechył kadłuba.", "images/fa0edf56bc3a1430.webp", "images/70bf48541fabd9f1.webp"], ["Odrzut", "0,567 s · Cztery klatki po strzale z działa impulsowego. Porównaj wysunięcie lufy i kąt kadłuba.", "images/f511f6e01f72ffc1.webp", "images/e0a61ec597763c04.webp"]],q=s=>document.querySelector(s),range=q("input");
+function slide(x){range.value=x;q("main").style.setProperty("--x",x+"%")}
+function zoom(on){document.body.classList.toggle("focus",on);q("#zoom").textContent=on?"Wróć ↙":"Powiększ ↗"}
+q("#zoom").onclick=()=>zoom(!document.body.classList.contains("focus"));
+document.onkeydown=e=>{if(e.key==="Escape")zoom(false)};
+range.oninput=()=>slide(range.value);
+function show(i){
+q("#before").src=frames[i][2];q("#after").src=frames[i][3];
+document.querySelectorAll("nav button").forEach((el,j)=>el.setAttribute("aria-pressed",i===j));
+q("p").textContent=frames[i][1]
+}
+frames.forEach(([name],i)=>{let b=document.createElement("button");b.textContent=name;b.onclick=()=>show(i);q("nav").append(b)});show(0)
+</script></html>

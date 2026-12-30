@@ -407,10 +407,11 @@ function visualTankBasis(tank,time,damage,basis = tankBasis(tank)) {
   const speed = tank.speed ?? tank.lastSpeed ?? 0;
   const drive = clamp(speed/(tank.hover ? 24 : tank.profile ? 10 : 17),-1,1);
   const thrust = tank.speed === undefined ? 0 : clamp((speed-(tank.lastSpeed ?? speed))*.10,-.044,.044);
-  const pitch = drive*(tank.hover ? -.052 : -.026)-thrust-.028*vehicleRecoil(time,tank.lastShot,.24);
+  const pitch = (tank.chassis?.pitch.x ?? 0)+drive*(tank.hover ? -.052 : -.026)-thrust-.028*vehicleRecoil(time,tank.lastShot,.24);
   const roll = damage < 3 ? 0 : damage === 4 ? .065 :
     tank.hover ? .045+.018*Math.sin(time*5.7) : .049;
-  return pitch || roll ? tankBasis(tank,pitch,roll) : basis;
+  const tilt = roll+(tank.chassis?.roll.x ?? 0);
+  return pitch || tilt ? tankBasis(tank,pitch,tilt) : basis;
 }
 
 function vehicleTrackContact(tank,surface,basis) {
@@ -718,7 +719,9 @@ function drawIS09Track(mesh,tank,origin,side,lod,geometry = IS09_TRACK_GEOMETRY,
       mesh.cylinder([side*.392,-.027,pitch*.28],[side*.448,-.027,pitch*.28],.032,.024,
         reinforced ? edge : rim,reinforced ? MATERIAL.trackSteel : track,6);
       if (reinforced) block(side*.394,-.012,-pitch*.22,.084,.038,.080,rim,MATERIAL.trackSteel);
-      rotateTrackVertices(mesh,link,0,linkHeight+shift(z),z,a+Math.atan(2*deflection*z/(axle*axle)));
+      const tilt = tank.chassis && offsets ? Math.atan((shift(z-.10)-shift(z+.10))/.20) :
+        Math.atan(2*deflection*z/(axle*axle));
+      rotateTrackVertices(mesh,link,0,linkHeight+shift(z),z,a+tilt);
     }
   }
   // The articulated shoes ride over a continuous, recessed chain.
@@ -993,7 +996,7 @@ function drawIS09Guns(mesh,tank,time,detail,damage = vehicleDamageState(tank),ba
 
   for (const side of [-1,1]) {
     const fired = side === tank.lastBarrel ? (tank.lastShot ?? -Infinity) : -Infinity;
-    const kick = vehicleRecoil(time,fired,.175)*.24;
+    const kick = vehicleRecoil(time,fired,tank.chassis ? .31 : .175)*(tank.chassis ? .62*tank.recoilScale : .24);
     const point = project(mount.map((value,i) => value+side*IS09_BARREL_OFFSET*right[i]),kick);
     const section = (from,to,color) => sleeve(point,from,to,color);
     const stripedSection = (from,to,start,end) => {
@@ -1070,7 +1073,7 @@ function drawTank(mesh, tank, time, player = false, lod = 0, sections, surface) 
     for (const side of [-1,1]) {
       const x = side*1.235*IS09_HULL_SCALE[0];
       drawIS09Track(mesh,tank,point(x,0,0),side,lod,IS09_TRACK_GEOMETRY,
-        trackWheelOffsets(contact,x,0,IS09_TRACK_GEOMETRY));
+        tank.chassis?.wheels.get(side)?.map(w=>w.x) ?? trackWheelOffsets(contact,x,0,IS09_TRACK_GEOMETRY));
       finishSection();
     }
     mesh.localSurface(start,origin,[cs,0,-sn],vertical,[sn,0,cs]);
@@ -1226,7 +1229,7 @@ function drawTank(mesh, tank, time, player = false, lod = 0, sections, surface) 
     return;
   }
   const base = gunPivot(tank,time,false,hullBasis ?? undefined), dir = gunDirection(tank);
-  const kick = vehicleRecoil(time,tank.lastShot,.17)*.19;
+  const kick = vehicleRecoil(time,tank.lastShot,.17)*(tank.chassis ? .38*tank.recoilScale : .19);
   const barrel = length => base.map((value,i) => value+dir[i]*(length-kick));
   const gunStart = mesh.length, metal = MATERIAL.armor;
   const end = GUN_LENGTH-.17;

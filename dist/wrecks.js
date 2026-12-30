@@ -274,7 +274,7 @@ class Wreckage {
         if (!body || !kick) return;
         // Eject the upper assembly vertically. Plate fragments fan out sideways.
         if (turret) {
-          body.velocity[1] += 4.7*kick;
+          body.velocity[1] += (4.7+3.4*(this.field?.physics?.force ?? 0))*kick;
           body.spin[1] += 4.2*kick;
           body.spin[0] += 1.8*kick;
         } else if (fracture) {
