@@ -53,7 +53,8 @@ test("Combat layers follow fire and increase under critical damage",()=>{
 });
 
 test("Every sound layer has a playable sample and combat loops share a downbeat",()=>{
-  const source = fs.readFileSync(__dirname+"/../dist/audio-bank.js","utf8");
+  const source = ["audio-bank","nature-bank"].map(name=>
+    fs.readFileSync(__dirname+"/../dist/"+name+".js","utf8")).join("\n");
   const banks = vm.runInNewContext(source+"\nAUDIO_BANKS");
   const clips = Object.assign({},...banks.map(b=>b.times));
   const effects = vm.runInNewContext(code+"\nFOLEY");
@@ -61,7 +62,7 @@ test("Every sound layer has a playable sample and combat loops share a downbeat"
     assert.ok(clips[sample]?.[1]>0,sample);
   }
   assert.equal(clips.battle[1],2*clips.drums[1]);
-  assert.ok(["idle","load","track","patrol"].every(key=>clips[key]));
+  assert.ok(["idle","load","track","patrol","canyon","taiga","delta","amber","cinder","rainfall","thunder"].every(key=>clips[key]));
 });
 
 test("Explicit soundtrack choices remain available",()=>{

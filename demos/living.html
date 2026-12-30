@@ -1,0 +1,31 @@
+<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Iron Surge · Faza 17</title>
+<title>Iron Surge · Faza 16 i 17</title><style>
+*{box-sizing:border-box}body{max-width:1360px;margin:auto;padding:3vw;background:#0d1214;color:#edf2f2;font:16px system-ui}
+header,footer,nav{display:flex;align-items:center;gap:7px;flex-wrap:wrap}header,footer{justify-content:space-between}
+h1{font-size:clamp(23px,4vw,36px);letter-spacing:-.05em;margin:0}i{color:#ffb36b}small{font:12px monospace;color:#abc1c7;letter-spacing:.07em}
+nav{margin:22px 0 14px}button{background:#1d282c;color:#eee;font:600 14px system-ui;padding:10px 13px;border:0;border-radius:4px;cursor:pointer}
+button[aria-pressed=true],button:hover{background:#ffb36b;color:#131619}
+main{position:relative;aspect-ratio:16/9;--x:50%;overflow:hidden}img,input,main b{position:absolute;inset:0;width:100%;height:100%;margin:0}
+#after{clip-path:inset(0 0 0 var(--x))}main b{width:2px;left:var(--x);background:white;box-shadow:0 0 5px #111}b:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);background:white;color:#111;padding:6px 9px;border-radius:50%}
+input{opacity:0;cursor:ew-resize;touch-action:pan-y}main:focus-within{outline:2px solid #ffb36b}span{position:absolute;top:10px;background:#0d1115dc;padding:6px 10px;font:700 12px monospace;letter-spacing:.12em}
+footer{margin-top:12px}p{color:#c6d2dc;font-size:15px;line-height:1.55;max-width:80ch}footer button{padding:7px 12px}
+.focus main{position:fixed;inset:0;z-index:5;width:min(100vw,177.7778vh);margin:auto;box-shadow:0 0 0 100vmax #06090d}
+.focus #zoom{position:fixed;bottom:6px;right:6px;z-index:6}
+@media(max-width:480px){footer button{padding:7px 8px;font-size:12px}nav button{font-size:12px;padding:8px}nav{gap:5px}}
+</style><header><a href="./index.html" style="color:#eaae64;text-decoration:none;font-weight:600">← Wszystkie fazy</a><h1>IRON <i>SURGE</i> / LIVING WORLD</h1><small>WEBGL · HIGH · 960 × 540</small></header><nav></nav>
+<main><img id="before" alt="Faza 16"><img id="after" alt="Faza 17"><b></b><span style="left:10px">16 · PRZED</span><span style="right:10px">17 · PO</span><input type="range" min="0" max="100" value="50" aria-label="Położenie linii porównania"></main>
+<footer><div><button onclick="slide(100)">Faza 16</button> <button onclick="slide(50)">50 / 50</button> <button onclick="slide(0)">Faza 17</button> <button id="zoom">Powiększ ↗</button></div><small>SOUTHERN FLOODGATES</small></footer><p></p><small>W obu wersjach ta sama kamera, mapa, biom, czas symulacji i zdarzenia. Faza 16 korzysta z domyślnego światła i pogody biomu. Przesuń linię, aby porównać obie wersje.</small>
+<script>
+const frames=[["Świt", "Jesienny las · 1,50 s. W fazie 17 słońce o 06:33 świeci nisko pomiędzy koronami.", "images/256597c5de8b9086.webp", "images/ebfb8e88ce42ad3c.webp"], ["Ulewa", "Delta · 4,00 s. Burza przyciemnia niebo. Na pancerzu spływają smugi wody, na drodze zbierają się kałuże.", "images/703851d68d7e63a1.webp", "images/4c21fff2920ba93e.webp"], ["Koleiny", "Tajga · 3,00 s. Ten sam przejazd zostawia w śniegu dwa zagłębione ślady z wypchniętymi brzegami.", "images/5bf2b34964555e8b.webp", "images/c8f0fca927fa069a.webp"], ["Pożar", "Jesienny las · 4,80 s. Eksplozja po 0,30 s. W fazie 17 wiatr oraz wilgotność wpływają na kierunek i zasięg ognia.", "images/9215b0346c7df7fe.webp", "images/b88e89aa3b474128.webp"], ["Zmierzch", "Delta · 1,50 s. O 18:24 wilgotna mgła wypełnia brzeg rzeki.", "images/d2f8e9a2e4a3dc91.webp", "images/9dabc422f5d6db4f.webp"], ["Noc", "Jesienny las · 2,00 s. Po prawej ten sam skraj lasu o 22:00, ze świetlikami wśród podszycia.", "images/935be5f4b0068581.webp", "images/2e7d076087a67c06.webp"]],q=s=>document.querySelector(s),range=q("input");
+function slide(x){range.value=x;q("main").style.setProperty("--x",x+"%")}
+function zoom(on){document.body.classList.toggle("focus",on);q("#zoom").textContent=on?"Wróć ↙":"Powiększ ↗"}
+q("#zoom").onclick=()=>zoom(!document.body.classList.contains("focus"));
+document.onkeydown=e=>{if(e.key==="Escape")zoom(false)};
+range.oninput=()=>slide(range.value);
+function show(i){
+q("#before").src=frames[i][2];q("#after").src=frames[i][3];
+document.querySelectorAll("nav button").forEach((el,j)=>el.setAttribute("aria-pressed",i===j));
+q("p").textContent=frames[i][1]
+}
+frames.forEach(([name],i)=>{let b=document.createElement("button");b.textContent=name;b.onclick=()=>show(i);q("nav").append(b)});show(0)
+</script></html>

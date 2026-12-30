@@ -21,20 +21,20 @@ const LIGHT_PROJECTION = `
 
 // Shared by the shadow map, mirrored scenery and main camera. Keep the twig base fixed.
 const CANOPY_WIND = `
-  uniform float windTime;
+  uniform float windTime, windStrength;
   float windField(vec3 point) {
     float wave = dot(point.xz,vec2(.21,.125))-windTime*1.72;
     float envelope = sin(wave*.37+point.z*.08-windTime*.23);
     return (.65+.29*envelope)*sin(wave)+.21*sin(wave*1.91+point.x*.17);
   }
   vec3 branchOffset(vec3 point,float height) {
-    return vec3(.19,0.0,.084)*height*height*windField(point);
+    return windStrength*vec3(.19,0.0,.084)*height*height*windField(point);
   }
   vec3 leafOffset(vec3 point,vec2 uv) {
     float weight = uv.x>.5 ? uv.y : fract(uv.y*2.0);
     float gust = windField(point);
     float flutter = sin(dot(point,vec3(.51,1.31,-.39))+windTime*3.19);
-    return weight*vec3(.108*gust+.032*flutter,.026*flutter,.049*gust);
+    return windStrength*weight*vec3(.108*gust+.032*flutter,.026*flutter,.049*gust);
   }
 `;
 
@@ -125,7 +125,7 @@ const SCENE_VERTEX = `
         gust = gust*.41+flow*.59;
         shadeNormal.xz -= vec2(gust,flutter)*surfacePoint.y*.26;
       }
-      position.xz += vec2(.095+gust*.127, .024+flutter*.069)*flex;
+      position.xz += windStrength*vec2(.095+gust*.127, .024+flutter*.069)*flex;
       vec2 radial = point.xz-shockFront.xy;
       float bend = shockFront.w*(1.0-smoothstep(.22,2.25,abs(length(radial)-shockFront.z)));
       position.xz += radial/max(.01,length(radial))*bend*flex*1.72;
@@ -263,7 +263,9 @@ const LIGHTING_FRAGMENT = `
   uniform float terrainDetail, waterDetail, parallaxStrength;
   uniform float mirrorHeight;
   uniform float cityMap;
-  uniform float landscape;
+  uniform float landscape, rainfall;
+  uniform vec4 wheelRuts[18];
+  uniform int rutCount;
   uniform vec4 liquidBounds, dryRects[4];
   varying vec3 worldPoint, tint, surfaceNormal, texturePoint;
   varying float kind, depth;
@@ -1382,17 +1384,31 @@ const LIGHTING_FRAGMENT = `
       if ((pavement || asphalt || sidewalk || (kind>.5 && kind<1.5)) && n.y>.78) {
         float puddle = smoothstep(.49,.69,noiseAt(p.xz*.054)+noiseAt(p.xz*.28)*.18)*weatherWetness;
         float rings = sin(98.0*length(fract(p.xz*1.9)-.5)-time*17.0);
-        color = mix(color,color*.34+fog*(.23+.6*pow(1.0-abs(view.y),3.0)+rings*.023),puddle);
+        color = mix(color,color*.34+fog*(.23+.6*pow(1.0-abs(view.y),3.0)+rings*.023*rainfall),puddle);
       }
       if ((armor || plated || paint || castArmor) && depth<30.0) {
-        vec2 face = texturePoint.xy+texturePoint.z*vec2(.61,.33);
-        vec2 bead = fract(face*29.0)-.5;
-        float water = (1.0-smoothstep(.08,.22,length(bead)))*step(.57,noiseAt(floor(face*29.0)*.24));
-        color += (sunlight+.28)*water*weatherWetness*.55;
+        float lateral = texturePoint.x+.73*texturePoint.z;
+        float flow = texturePoint.y+time*.34;
+        float streak = noiseAt(vec2(lateral*14.0+noiseAt(texturePoint.xy*3.0)*.62,flow*.82));
+        float film = smoothstep(.57,.84,streak)*weatherWetness*(1.0-abs(n.y));
+        color = mix(color,color*.71+fog*.21,film*(.26+.74*rainfall));
       }
     }
     float pockets = mix(.76,1.30,noiseAt(mistUV));
     if (grass || grassBlade || grassCarpet || (kind>.5 && kind<1.5)) {
+      if (rutCount>0 && depth<50.0) {
+        for (int j=0;j<18;j++) {
+          if (j>=rutCount) break;
+          vec4 rut = wheelRuts[j];
+          vec2 off = p.xz-rut.xy;
+          float width = abs(abs(dot(off,vec2(rut.w,-rut.z)))-1.1);
+          if (width<.39 && abs(dot(off,rut.zw))<.79) {
+            if (grass || grassBlade || grassCarpet) discard;
+            color *= .53+.47*smoothstep(.22,.39,width);
+            break;
+          }
+        }
+      }
       if (charCount>0) {
         float nearest = 10.0;
         for (int i=0;i<8;i++) {
@@ -2823,10 +2839,10 @@ class Renderer extends Camera {
     if (environmentMap) fillUniforms.push("sharpEnvironment","roughEnvironment","environmentRangeLog","probeCenter","probeHalfSize");
     return gpuProgram(this.gl, SCENE_VERTEX, fragment, ["point", "color", "normal", "material","surfacePoint"],
       [...CAMERA_UNIFORMS, ...LIGHT_UNIFORMS, "clipNear", "viewDistanceScale", "grassCenter", "grassDensity", "fog", "mist", "sunlight", "ambient", "shadowMap", "grain", "surfaceDetail", "leafMask",
-        "terrainDetail", "waterDetail", "parallaxStrength", "exposureScale", "weatherWetness", "lowFog", ...fillUniforms,
+        "rainfall","wheelRuts[0]","rutCount","terrainDetail", "waterDetail", "parallaxStrength", "exposureScale", "weatherWetness", "lowFog", ...fillUniforms,
         "surfaceColor", "surfaceColorEnabled","treadMarks[0]","trackPose","trackWidth","markCount","shockFront","craters[0]","impacts[0]","charCenters[0]","charCount",
         ...(soil ? ["soilAlbedo","soilRelief","scannedSoil"] : []),
-        "time", "windTime", "shadowTexel", "shadowsEnabled", "flashPosition", "flashColor", "blastLight[0]", "blastTint[0]", "burnSite[0]", "chaseTarget",
+        "time", "windTime","windStrength", "shadowTexel", "shadowsEnabled", "flashPosition", "flashColor", "blastLight[0]", "blastTint[0]", "burnSite[0]", "chaseTarget",
         "reflectionPass", "reflectionsEnabled", "reflectionMap", "viewportSize", "mirrorHeight",
         "fixture[0]", "glowColor[0]", "fixtureLimit", "headlamp", "lampDir", "headlampStrength", "liquidBounds", "dryRects[0]",
         "flood[0]","floodHaze","cityMap","landscape"], this.fragmentPrecision);
@@ -2925,7 +2941,7 @@ class Renderer extends Camera {
     const wide = window.matchMedia("(pointer: coarse)").matches ? 1024 : 2048;
     const size = Math.min(wide*scale, gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
     this.shadowProgram ??= gpuProgram(gl,SHADOW_VERTEX,SHADOW_FRAGMENT,["point","surfacePoint","material"],
-      [...LIGHT_UNIFORMS,"leafMask","windTime","craters[0]"],"highp");
+      [...LIGHT_UNIFORMS,"leafMask","windTime","windStrength","craters[0]"],"highp");
     const target = this.createRenderTarget(size,size,gl.NEAREST);
     return target ? {...target,...this.shadowProgram} : null;
   }
@@ -3776,7 +3792,8 @@ class Renderer extends Camera {
       gl.useProgram(shadow.program);
       this.lightUniforms(shadow.uniforms);
       gl.uniform4fv(shadow.uniforms["craters[0]"],this.battlefield?.holes ?? EMPTY_HOLES);
-      gl.uniform1f(shadow.uniforms.windTime,time*(this.mission.weather?.wind ?? 1));
+      gl.uniform1f(shadow.uniforms.windStrength,this.battlefield?.world ? Math.min(2.4,Math.abs(this.battlefield.wind)) : 1);
+      gl.uniform1f(shadow.uniforms.windTime,this.battlefield?.world?.windTime ?? time*(this.mission.weather?.wind ?? 1));
       gl.activeTexture(gl.TEXTURE0+4);
       gl.bindTexture(gl.TEXTURE_2D,this.leafMask);
       gl.uniform1i(shadow.uniforms.leafMask,4);
@@ -3968,7 +3985,8 @@ class Renderer extends Camera {
     gl.uniform4fv(uniforms["impacts[0]"],this.battlefield?.ripples ?? EMPTY_RIPPLES);
     this.lightUniforms(uniforms);
     gl.uniform1f(uniforms.time,time);
-    gl.uniform1f(uniforms.windTime,time*(mission.weather?.wind ?? 1));
+    gl.uniform1f(uniforms.windStrength,this.battlefield?.world ? Math.min(2.4,Math.abs(this.battlefield.wind)) : 1);
+    gl.uniform1f(uniforms.windTime,this.battlefield?.world?.windTime ?? time*(mission.weather?.wind ?? 1));
     gl.uniform1f(uniforms.weatherWetness,this.battlefield?.wet ?? mission.weather?.wetness ?? 0);
     const density = .013+.048*(mission.weather?.fog ?? 0)+.017*(1-clamp(this.sun[1]*1.8,0,1));
     gl.uniform1f(uniforms.lowFog,this.quality.volumetricLight && !mission.lava ? density : 0);
@@ -4017,6 +4035,10 @@ class Renderer extends Camera {
     gl.uniform2f(uniforms.viewportSize,width,height);
     gl.uniform1f(uniforms.mirrorHeight,this.mirrorHeight);
     gl.uniform4fv(uniforms.liquidBounds,this.liquidBounds);
+    const living = this.battlefield?.world;
+    gl.uniform1f(uniforms.rainfall,this.battlefield?.rain ?? 0);
+    gl.uniform1i(uniforms.rutCount,living?.count ?? 0);
+    if (living?.count) gl.uniform4fv(uniforms["wheelRuts[0]"],living.prints);
     gl.uniform1f(uniforms.landscape,["taiga","canyon","amber","delta","cinder"].indexOf(this.mission.biome)+1);
     gl.uniform1f(uniforms.cityMap,Number(Boolean(this.mission.city)));
     gl.uniform4fv(uniforms["dryRects[0]"],this.dryRects);
