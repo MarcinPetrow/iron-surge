@@ -208,6 +208,7 @@ function createVisualReferenceBenchmark(renderer,options) {
     renderer.prepare(mission,index,terrain);
     const prepared = performance.now();
     resetActors();
+    burstTick = -1;
     if (firefight) destructibleHealth = renderer.destructibles.map(({hp}) => hp);
     if (shadowMotion) {
       const ground = renderer.surface.heightAt(-8,-14);
@@ -226,14 +227,7 @@ function createVisualReferenceBenchmark(renderer,options) {
       particles.muzzle([-8,sim.player.groundY+2,-17],[0,0,1],WEAPONS[0].color,false,false,"shot");
       particles.update(1/60);
     }
-    if (blastView) {
-      const enemy = sim.enemies[0];
-      sim.damageUnit(enemy,enemy.hp,false);
-      for (let tick=0;tick<13;tick++) {
-        wrecks.update(1/60,renderer.surface,particles,renderer.solidIndex);
-        particles.update(1/60);
-      }
-    }
+    if (blastView && !options.burstPreview) advanceBurst(13);
     seedWeather();
     return {terrain,scene:mission.name,terrainMs:generated-start,prepareMs:prepared-generated,
       terrainStagingBytes:renderer.terrainStagingBytes ?? renderer.staticCount*VERTEX_SIZE*4,
@@ -241,9 +235,34 @@ function createVisualReferenceBenchmark(renderer,options) {
       buildings:definition.objects.filter(({model}) => model==="dam" || model==="hangar" || model==="floodgate" || model==="control-station").length};
   }
 
+  // The benchmark freezes at frame 13. The live effects viewer can rewind
+  // the same seeded actors independently of terrain generation.
+  let burstTick = -1, burstWeapon;
+  function advanceBurst(tick,weapon) {
+    if (burstTick<0 || tick<burstTick || burstWeapon!==weapon) {
+      if (burstTick>=0) resetActors();
+      burstTick = 0;
+      burstWeapon = weapon;
+      const enemy = sim.enemies[0];
+      if (!weapon) sim.damageUnit(enemy,enemy.hp,false);
+      else {
+        const point = [enemy.x,enemy.groundY+1.25,enemy.z-1.6];
+        particles.impact(point,[0,0,-1],"armor",[0,0,1],weapon.color,!weapon.gravity,weapon.effect);
+        particles.weaponImpact(weapon,point,[0,0,-1],weapon.color,"armor");
+      }
+    }
+    while (burstTick<tick) {
+      wrecks.update(1/60,renderer.surface,particles,renderer.solidIndex);
+      particles.update(1/60);
+      burstTick++;
+    }
+  }
+
   function frameAt(index = 0) {
     const start = performance.now();
-    const tick = shadowMotion ? index%VISUAL_SHADOW_MOTION_TICKS :
+    const preview = blastView && options.burstPreview;
+    if (preview) advanceBurst(index,preview.weapon);
+    const tick = preview ? index : shadowMotion ? index%VISUAL_SHADOW_MOTION_TICKS :
       firefight ? index%VISUAL_FIREFIGHT_TICKS : VISUAL_REFERENCE_TICK;
     const time = tick/60;
     if (firefight) {

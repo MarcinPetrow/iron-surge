@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Iron Surge · Efekty specjalne</title>
+  <style>
+    * {box-sizing:border-box}
+    body {background:#080e15;color:#eef8ff;font:15px system-ui;margin:0 auto;width:min(96%,1280px)}
+    h1 {font-size:clamp(18px,3vw,26px);font-style:italic;letter-spacing:.04em}
+    i {color:#ff994e}
+    canvas {width:100%;display:block;background:#131e2a;border-radius:8px}
+    fieldset {border:0;margin:0;padding:0}
+    nav,footer,header {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0}
+    header {justify-content:space-between}
+    button,select {background:#172737;color:white;border:1px solid #37526a;border-radius:5px;font:inherit;padding:8px 14px;cursor:pointer}
+    button[aria-pressed=true],button:hover {background:#6ee5ff;color:#081526}
+    input {accent-color:#6ee5ff;flex:1;min-width:100px}
+    output {font-variant-numeric:tabular-nums;color:#6ee5ff}
+  </style>
+  <script defer src="performance.js?v=ea7fea85c838"></script>
+  <script defer src="world.js?v=134f74f707fb"></script>
+  <script defer src="spatial.js?v=983a7e892e74"></script>
+  <script defer src="maps.js?v=c398e76f7f4b"></script>
+  <script defer src="particles.js?v=ccf0ed7b50b6"></script>
+  <script defer src="render.js?v=3972054f1641"></script>
+  <script defer src="combat.js?v=8b044a3b9fbe"></script>
+  <script defer src="vehicle-model.js?v=68e870221500"></script>
+  <script defer src="wrecks.js?v=ffddc6dfdd96"></script>
+  <script defer src="city-earcut.js?v=0166384a7bc3"></script>
+  <script defer src="city-map.js?v=74220503fd2b"></script>
+  <script defer src="map-definition.js?v=5cc063a907f6"></script>
+  <script defer src="simulation.js?v=8302fe1b8f79"></script>
+  <script defer src="campaign-replay.js?v=3442b1eaa14e"></script>
+  <script defer src="benchmark-workload.js?v=cc936f750bca"></script>
+  <script defer src="hdr-environment.js?v=65817199764a"></script>
+  <script defer src="vfx.js?v=69d549ece3fa"></script>
+</head>
+<body>
+  <header><h1>IRON <i>SURGE</i> / VFX</h1><output id="status">Ładowanie sceny…</output></header>
+  <fieldset disabled>
+    <nav>
+      <button data-weapon="" aria-pressed="true">Detonacja</button>
+      <button data-weapon="4">Plazma</button>
+      <button data-weapon="5">Krio</button>
+      <button data-weapon="2">Granat</button>
+      <button data-weapon="3">Rail</button>
+    </nav>
+    <canvas width="1280" height="720"></canvas>
+    <footer>
+      <button id="pause">Pauza</button>
+      <input id="position" type="range" min="0" max="120" value="0" aria-label="Klatka">
+      <select id="speed" aria-label="Tempo">
+        <option value=".25">0,25×</option><option value=".5" selected>0,5×</option><option value="1">1×</option>
+      </select>
+    </footer>
+  </fieldset>
+</body>
+</html>

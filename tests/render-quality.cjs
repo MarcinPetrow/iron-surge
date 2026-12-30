@@ -515,3 +515,25 @@ test("forest presets opt into filmic HDR while custom and low quality stay optio
     assert.equal(resolveRenderQuality({preset:"custom"}).hdrScene,false);
   }`,context);
 });
+
+test("energy shells expand, slow down and release pooled particles", () => {
+  vm.runInContext(`{
+    const particles = new ParticleSystem({ground:[.3,.3,.3]},100,randomFrom(43));
+    particles.surface = () => "earth";
+    particles.floorAt = () => 0;
+    particles.weaponImpact(WEAPONS[4],[0,2,10],[0,1,0]);
+    const shell = particles.live.find(p => p.type==="shell");
+    const rings = particles.live.filter(p => p.type==="orbit");
+    assert.equal(rings.length,2);
+    assert.ok(dot(rings[0].normal,rings[1].normal)<.9);
+    assert.equal(particles.live.filter(p => p.type==="comet").length,22);
+    const start = particleSize(shell);
+    particles.update(.2);
+    const mid = particleSize(shell);
+    particles.update(.2);
+    assert.ok(particleSize(shell)>mid && particleSize(shell)-mid<mid-start);
+    assert.ok(particleOpacity(shell)<shell.opacity);
+    for (let i=0;i<120;i++) particles.update(1/60);
+    assert.equal(particles.free.length,particles.capacity);
+  }`,context);
+});

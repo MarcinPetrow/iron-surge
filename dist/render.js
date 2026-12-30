@@ -1448,6 +1448,30 @@ const PARTICLE_FRAGMENT = `
       float ring = 1.0-smoothstep(.026,.095,abs(radius-.77+rough));
       float inner = 1.0-smoothstep(.021,.065,abs(radius-.55+rough));
       alpha = ring*.81 + inner*.26;
+    } else if (kind > 14.5) {
+      float beam = exp2(-abs(coord.y)*68.0)*(1.0-smoothstep(.04,1.0,abs(coord.x)));
+      float star = exp2(-abs(coord.x)*84.0-abs(coord.y)*9.0);
+      alpha = beam+star+exp2(-radius*9.0);
+      color = mix(color*1.65,vec3(2.0),min(1.0,beam+star));
+    } else if (kind > 13.5) {
+      // Concentric light fronts with a fragmented trailing arc.
+      float edge = abs(radius-.82);
+      float arc = texture2D(grain,coord*.44+drift).r;
+      float rim = 1.0-smoothstep(.004,.016,edge);
+      float echo = 1.0-smoothstep(.002,.012,abs(radius-.744));
+      alpha = rim+.54*exp2(-edge*32.0)+echo*smoothstep(.34,.66,arc);
+      color = color*1.7+vec3(.55)*rim;
+    } else if (kind > 12.5) {
+      // Reconstruct a hemisphere on the billboard to wrap the turbulent plasma.
+      float z = sqrt(max(0.0,1.0-radius*radius*1.4872));
+      vec2 uv = coord/(.68+z)+drift;
+      float field = texture2D(grain,uv*.36).r*.68+texture2D(grain,uv*.83-time*.13).r*.32;
+      float edge = abs(radius-.82+(field-.5)*.064);
+      float rim = 1.0-smoothstep(.004,.023,edge);
+      float veins = exp2(-abs(field-.54)*46.0);
+      alpha = rim+.76*exp2(-edge*18.0)+
+        (1.0-smoothstep(.78,.83,radius))*(.08+veins*.47+field*.26)*(1.0-z*.74);
+      color = color*1.65+vec3(.85,.76,.62)*rim;
     } else if (kind > 11.5) {
       float lug = 1.0-smoothstep(.15,.43,abs(fract(coord.x*3.1+abs(coord.y)*.19)-.5));
       float edge = (1.0-smoothstep(.67,1.0,abs(coord.x)))*(1.0-smoothstep(.58,1.0,abs(coord.y)));
@@ -3090,7 +3114,11 @@ class Renderer extends Camera {
         cs = Math.cos(p.angle);
         sn = Math.sin(p.angle);
       }
-      if (p.style.advected) {
+      if (p.type==="glint") {
+        cs = 1;
+        sn = 0;
+        height *= .46;
+      } else if (p.style.advected) {
         u = normalized([p.vx,0,p.vz]);
         v = cross([0,1,0],u);
         width *= 1.57;
@@ -3106,7 +3134,7 @@ class Renderer extends Camera {
           sn = b/speed;
         }
         if (p.style.streak) {
-          width += Math.min(.78,speed*.032);
+          width += p.type==="comet" ? Math.min(1.8,speed*.072) : Math.min(.78,speed*.032);
           height = Math.max(size,depthWidth(p,eye));
         } else {
           width *= 1 + Math.min(1.4,speed*.86);

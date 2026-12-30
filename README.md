@@ -8,6 +8,8 @@ Iron Surge is a browser-based 3D tank action game. Command the experimental IS-0
 
 ## Visual demos
 
+Open the [live effects viewer](dist/vfx.html) from a local server to replay a vehicle detonation or four weapon impacts. Pause, scrub the two-second timeline, or switch between quarter, half and full speed. The [VFX comparison](demos/vfx.html) shows matched captures before and after the change.
+
 Open [the comparison gallery](demos/index.html) from a local checkout, or serve the repository root with `python3 -m http.server 8000 --bind 127.0.0.1` and visit [the local gallery](http://127.0.0.1:8000/demos/). The gallery includes all seven development phases. The latest two let you compare three versions of each shot. Keep the shared `demos/images/` folder next to the HTML files. The playable game in `dist/` does not load the gallery assets.
 
 ## The game

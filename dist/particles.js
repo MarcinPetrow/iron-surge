@@ -21,6 +21,10 @@ const FX = Object.freeze({
   ember: {shape:2, glow:true, streak:true, gravity:3.9, drag:1.27, bounce:.24},
   fire: {shape:1, glow:true, growth:.66, lift:1.7},
   ion: {shape:4, glow:true, growth:2.9},
+  shell: {shape:13, glow:true, priority:true, wave:true},
+  orbit: {shape:14, glow:true, surface:true, priority:true, wave:true},
+  glint: {shape:15, glow:true, growth:.45},
+  comet: {shape:2, glow:true, streak:true, drag:2.4, gravity:7, ambient:true},
   shock: {shape:4, glow:true, surface:true, growth:3.7},
   detonation: {shape:8, glow:true, light:true, growth:.4},
   blastWave: {shape:9, glow:true, surface:true, growth:5.2, priority:true},
@@ -342,26 +346,47 @@ class ParticleSystem {
     }
   }
 
+  energyBurst(point, radius, life, color, accent, count) {
+    // Shell and rings share the impact origin, but travel at different speeds.
+    this.add("shell",point,FX_STILL,radius,life,color,.94);
+    this.add("orbit",point,FX_STILL,radius*1.52,life*.86,accent,1,[0,1,0]);
+    if (count>=16) this.add("orbit",point,FX_STILL,radius*1.26,life,accent,.85,[.48,.8,.36]);
+    this.add("glint",point,FX_STILL,radius*1.38,life*.54,color,.95);
+    // Golden-angle spacing avoids clusters of parallel streaks.
+    const start = this.range(0,TAU);
+    for (let i=0;i<count;i++) {
+      const angle = start+i*2.399963;
+      const rise = this.range(-.21,.97), radial = Math.sqrt(1-rise*rise);
+      const speed = radius/life*this.range(2.2,4.6);
+      const velocity = [Math.cos(angle)*radial*speed,rise*speed,Math.sin(angle)*radial*speed];
+      this.add("comet",point,velocity,this.range(.008,.015)*radius,life*this.range(.6,1.3),i%3 ? color : accent);
+    }
+  }
+
   weaponImpact(weapon, point, normal, color = weapon.color, surface) {
     const offset = point.map((v,i) => v+normal[i]*.10);
     const {effect} = weapon;
     const supported = surface!=="water" && surface!=="lava" && surface!=="air";
     if (effect === "grenade") {
+      this.energyBurst(offset,4.5,.51,color,[1,.32,.07],12);
       this.add("flash",offset,[0,.37,0],1.54,.22,color,.97);
       if (supported) this.add("blastWave",offset,FX_STILL,1.03,.47,color,.62,normal);
       this.add("blast",offset,[normal[0],1.8,normal[2]],.92,.55,color,.81);
       if (supported) this.spray("debris",offset,normal,16,12,[.41,.31,.24],1.12);
       this.add("thickSmoke",offset,[0,1.62,0],.79,1.86,[.29,.25,.23],.78);
     } else if (effect === "plasma") {
+      this.energyBurst(offset,6,.68,color,[.09,1,.85],22);
       if (supported) this.add("pulseImpact",offset,FX_STILL,1.06,.53,color,.93,normal);
       this.add("detonation",offset,[0,.8,0],1.95,.28,color,.77);
       if (surface!=="water") this.spray("ember",offset,normal,19,12,color,1.3);
       this.add("vapor",offset,[0,.9,0],.74,1.15,colorScale(color,.55),.72);
     } else if (effect === "cryo") {
+      this.energyBurst(offset,2.9,.78,color,[.45,.95,1],16);
       this.add("smoke",offset,[0,.4,0],.84,1.02,colorScale(color,.78),.81);
       if (surface!=="lava") this.spray("ice",offset,normal,16,9,color,1.1);
       if (supported) this.add("pulseImpact",offset,FX_STILL,.49,.42,color,.68,normal);
     } else if (effect === "rail") {
+      this.add("glint",offset,FX_STILL,3.8,.24,color,1);
       if (supported) {
         this.add("pulseImpact",offset,FX_STILL,.48,.29,color,.91,normal);
         this.spray("spark",offset,normal,9,23,color,.34);
@@ -416,6 +441,8 @@ class ParticleSystem {
         }
       }
     }
+    this.energyBurst(point,(vehicle ? 5.2 : 3.3)*scale,vehicle ? .78 : .58,[1,.28,.045],
+      vehicle ? [.12,.68,1] : [1,.68,.18],vehicle ? 32 : 12);
     this.fires.push({point,scale,age:0,life:large ? 8.8 : 6.6,next:0,
       bursts:large ? [.15,.41,.67] : [.17,.43]});
     if (this.fires.length > 10) this.fires.shift();
@@ -487,11 +514,13 @@ class ParticleSystem {
 }
 
 function particleSize(p) {
+  if (p.style.wave) return p.size*(1-.82*(1-p.age/p.life)**3);
   return p.size * (1 + p.age/p.life*(p.style.growth ?? 0));
 }
 
 function particleOpacity(p) {
   const age = p.age/p.life;
+  if (p.style.wave) return p.opacity*(1-age*age);
   if (p.style.light) return p.opacity*Math.pow(1-age,1.35);
   if (p.style.decalLimit) return p.opacity*(1-clamp((age-.60)/.40,0,1));
   const fadeIn = p.style.shape === 0 ? clamp(.28+age*7,0,1) : 1;
