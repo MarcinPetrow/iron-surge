@@ -237,6 +237,7 @@ function dryCityGroundAt(x,z,crossings,islands) {
 }
 
 function hazardAt(mission,x,z) {
+  if (mission.gaps?.some(rect=>insideRect(x,z,rect))) return true;
   if (mission.city) return mission.cityGeography.wet(x,z) && !dryCityGroundAt(x,z,mission.crossings,mission.islands);
   const strip = mission.hazard;
   if (!strip || z <= strip[0] || z >= strip[1] || Math.abs(x) >= missionRadius(mission)) return false;
@@ -2296,7 +2297,8 @@ function makeTerrain(mission,index,catalog,editorObjects) {
       const [x0,x1,z0,z1] = [xLines[i-1],xLines[i],zLines[j-1],zLines[j]];
       const x = (x0+x1)*.5, z = (z0+z1)*.5;
       const ridge = Math.max(Math.abs(x),Math.abs(z)) > world;
-      const kind = ridge ? "stone" : mission.city ?
+      const deck = mission.breakableBridges && mission.crossings?.some(rect=>insideRect(x,z,rect));
+      const kind = deck ? (mission.lava ? "lava" : "water") : ridge ? "stone" : mission.city ?
         (mission.roads.some(rect => insideRect(x,z,rect)) ? "pavement" : "earth") : mapMaterial(mission,x,z);
       const water = kind === "water" || kind === "lava";
       const color = kind === "water" ? [.115,.27,.322] : kind === "lava" ? [.82,.31,.11] :
@@ -2390,6 +2392,7 @@ function makeTerrain(mission,index,catalog,editorObjects) {
 
   foundation = 0;
   for (const [i,[x,z,w,d]] of (mission.crossings ?? []).entries()) {
+    if (mission.breakableBridges) continue;
     captureEditorAsset("crossing",i);
     beginExhibit("crossing",foundation);
     for (const side of [-1,1]) {

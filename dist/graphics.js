@@ -55,6 +55,32 @@ const LIGHT_RESOLVE_FRAGMENT = `
   uniform vec4 feature;
   uniform vec2 temporal;
   uniform vec3 sources[4], tints[4], lampAxis;
+  uniform vec4 dustCloud[8];
+  uniform vec3 dustLight;
+  uniform int cloudCount;
+  // Integrate an inhomogeneous extinction field, truncated at scene depth.
+  vec3 demolitionDust(vec3 p,vec3 color) {
+    vec3 ray=normalize(p);
+    for (int i=0;i<8;i++) {
+      if (i>=cloudCount) break;
+      vec3 center=dustCloud[i].xyz;
+      float radius=dustCloud[i].w;
+      float along=dot(ray,center);
+      float discriminant=radius*radius-dot(center,center)+along*along;
+      if (discriminant<=0.0) continue;
+      float chord=sqrt(discriminant);
+      float start=max(.0,along-chord), finish=min(length(p),along+chord);
+      if (finish<=start) continue;
+      float density=.0;
+      for (int j=0;j<6;j++) {
+        vec3 q=(ray*mix(start,finish,(float(j)+.5)/6.)-center)/radius;
+        float noise=.68+.32*sin(q.y*8.+q.x*5.)*cos(q.z*9.-q.x*4.);
+        density+=max(.0,1.-dot(q,q))*noise;
+      }
+      color=mix(color,dustLight,1.-exp(-density*(finish-start)*.036));
+    }
+    return color;
+  }
   float depthAt(vec2 uv) {
     return clip.x/max(.00001,clip.y-texture2D(zBuffer,uv).r);
   }
@@ -159,6 +185,7 @@ const LIGHT_RESOLVE_FRAGMENT = `
       if (feature.x>.0) color=reflection(p,n,color);
     }
     if (feature.w>.0) color+=feature.w*scattering(p);
+    if (cloudCount>0) color=demolitionDust(p,color);
     if (temporal.x>.0 && p.z<180.0) {
       vec3 prev=vec3(dot(oldRight,p),dot(oldUp,p),dot(oldFront,p))+eyeDelta;
       vec2 at=.5+.5*(prev.xy*oldZoom/max(.001,prev.z)+oldJitter);
@@ -278,7 +305,7 @@ class GraphicsPipeline {
     this.meter=compile(METER_FRAGMENT,["hdr","previous","rate"]);
     this.resolve=compile(LIGHT_RESOLVE_FRAGMENT,["frame","zBuffer","history","pixel","zoom","clip","jitter",
       "oldJitter","oldZoom","eyeDelta","oldRight","oldUp","oldFront","sunDir","vertical","feature","temporal",
-      "sources[0]","tints[0]","lampAxis"]);
+      "sources[0]","tints[0]","lampAxis","dustCloud[0]","dustLight","cloudCount"]);
     this.film=compile(FILM_FRAGMENT,["image","film","meter","pixel","lens","focal"]);
     this.table=gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
@@ -381,6 +408,14 @@ class GraphicsPipeline {
     gl.uniform3fv(u["sources[0]"],sources.concat(point(r.headlamp)));
     gl.uniform3fv(u["tints[0]"],tints.concat(colorScale([2.4,2.1,1.64],r.headlampStrength)));
     gl.uniform3fv(u.lampAxis,view(r.lampDir));
+    const clouds = r.battlefield?.destruction?.clouds;
+    gl.uniform1i(u.cloudCount,this.depth && clouds ? clouds.length : 0);
+    if (clouds?.length && this.depth) {
+      gl.uniform4fv(u["dustCloud[0]"],clouds.flatMap(c=>[...point(c.pos),
+        c.size*(.49+Math.sqrt(c.age)*1.32)*Math.min(1,(6-c.age)/3)]));
+      const flash = Math.min(1,r.cinema.lights[3]*.053);
+      gl.uniform3fv(u.dustLight,[.68,.56,.45].map((v,i)=>v*(.25+.64*r.mission.sunlight[i])+flash*[.41,.2,.04][i]));
+    }
     r.drawScreen(this.resolve);
     const film=pass(this.film,null,{image:target.texture,film:this.table,meter:meter.texture});
     gl.uniform4fv(film.lens,[this.depth?s.dof:0,s.chroma,s.exposure,s.grade]);

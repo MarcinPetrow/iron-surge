@@ -8,6 +8,12 @@ Iron Surge is a browser-based 3D tank action game. Command the experimental IS-0
 
 ## Visual demos
 
+Open [Destruction Lab](dist/destruction.html) for eight 60 Hz trials. Select a scene, replay it from zero or step with the arrow keys. Click a component to fire, adjust weapon energy and wind, and show structural stress. Drag to turn, fly with WASD and Q/E, or use the on-screen controls. The phase switch replays the same inputs using whole-object or sectional damage.
+
+The [phase 12 / 13 comparison](demos/phase-13.html) uses the phase 12 engine from `187d477` and the phase 13 engine with identical test fixtures, camera poses, weather and ticks. Both use High at 1280 × 720 with TAA, depth of field and camera shake disabled. The fixtures are shared test assets, not original phase 12 levels.
+
+Solo missions use sectional damage on eligible hangars, barricades and water crossings, with material-dependent debris and local AI detours. The support model uses load-bearing sections. It does not simulate continuous structural stress. Network play keeps the previous collision model. Imported city geometry and lava crossings do not gain modular bridges.
+
 Open [Physics & Combat Lab](dist/physics.html) for six deterministic 60 Hz trials. Select a shot, use the replay button to start from zero, or step in either direction. Drag to look around and use WASD and Q/E to fly. The projectile camera follows the scripted flight. The lab synchronizes the primary shot to hit at 0.90 s for each weapon, while the campaign uses weapon-specific ballistics. The live phase switch resets and replays the trial with the phase 12 rig disabled or enabled.
 
 The [phase 11 / 12 comparison](demos/phase-12.html) contains twelve WebGL captures. Phase 11 uses the game files from `eeb7131` with the same test stage as phase 12. Both runs use High at 1280 × 720, with camera shake, TAA and depth of field disabled. The shot definitions in `dist/physics-stage.js` specify the camera, simulation tick, weapon and hit zone. Initial particle and debris seeds are shared. Extra events can change subsequent particles.

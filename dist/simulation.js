@@ -201,7 +201,7 @@ class MissionSimulation {
   blocked(x,z,pad = 0,y = 1) {
     return nearbySolids(this.terrain.solidIndex,x,z).some(solid => {
       const {min,max,prop,footprint} = solid;
-      return (!prop || prop.hp > 0) &&
+      return !solid.deck && (!prop || prop.hp > 0) &&
       x > min[0]-pad && x < max[0]+pad && z > min[2]-pad && z < max[2]+pad && y > min[1]-.08 && y < max[1] &&
       (!footprint || cityNearRing(citySolidSection(solid,y),x,z,pad));
     });
@@ -218,7 +218,7 @@ class MissionSimulation {
       (x-extentX)+2*extentX,(z-extentZ)+2*extentZ);
     for (const solid of solids) {
       const {min,max,footprint} = solid;
-      if (y < min[1]-.08 || y >= max[1]) continue;
+      if (solid.deck || y < min[1]-.08 || y >= max[1]) continue;
       const a = (max[0]-min[0])*.5, b = (max[2]-min[2])*.5;
       const dx = min[0]+a-x, dz = min[2]+b-z;
       if (Math.abs(dx) < extentX+a && Math.abs(dz) < extentZ+b &&
@@ -509,7 +509,7 @@ class MissionSimulation {
       if (amount > 0) this.applyWeaponDamage(shot,unit,structure,amount,origin,true);
     }
     for (const prop of this.terrain.destructibles) {
-      if (prop === hit.prop || prop.hp <= 0) continue;
+      if (prop.component || prop === hit.prop || prop.hp <= 0) continue;
       const point = origin.map((value,i) => clamp(value,prop.min[i],prop.max[i]));
       const amount = blastAt(point);
       if (amount > 0) this.damageScenery(prop,amount);
@@ -525,7 +525,10 @@ class MissionSimulation {
       this.shots.push({...shot,x,y,z,bearing:bounce,velocity:(shot.velocity ?? weapon.speed)*.72,
         power:shot.power*.46,life:.67,traveled:0,nextTrail:0,reflected:true});
     }
-    if (hit.prop) this.damageScenery(hit.prop,shot.power*(weapon.structure ?? 1));
+    if (this.destruction && (hit.prop?.component || weapon.splash)) {
+      this.destruction.hit(hit.point,shot.power*(weapon.structure ?? 1),weapon,hit.prop?.component);
+    }
+    if (hit.prop && !hit.prop.component) this.damageScenery(hit.prop,shot.power*(weapon.structure ?? 1));
     if (weapon.splash) this.splashDamage(shot,hit);
     const {point,normal,surface,decalSurface} = hit;
     // Collision AABBs for legacy scenery are not render surfaces; only exact city prisms can host wall marks.
@@ -703,6 +706,7 @@ class MissionSimulation {
       vx = fx*player.speed;
       vz = fz*player.speed;
     }
+    this.destruction?.ram(player,vx*dt,vz*dt);
     const traveled = this.move(player,vx*dt,vz*dt,true);
     this.updateRide(player,dt,true);
     this.touchDown(player,authoritative);
@@ -765,7 +769,8 @@ class MissionSimulation {
       const orbit = profile.tactic === "orbit" && range < profile.spacing+4;
       const retreat = profile.tactic === "hold" && range < profile.spacing*.75;
       const advance = range > profile.spacing+4 || profile.tactic === "rush" && range > profile.spacing;
-      const path = at+(orbit ? weave*Math.PI*.48 : retreat ? Math.PI : Math.sin(time+unit.x)*.15);
+      let path = at+(orbit ? weave*Math.PI*.48 : retreat ? Math.PI : Math.sin(time+unit.x)*.15);
+      if (this.destruction && advance && !retreat) path = this.destruction.steer(unit,player,path);
       const speed = unit.warning || !(orbit || retreat || advance) ? 0 : profile.speed*mobility*(retreat ? .66 : 1);
       if (!unit.warning) {
         const yaw = angleDelta(path,unit.angle)*Math.min(1,dt*5*mobility);

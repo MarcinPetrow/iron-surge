@@ -298,6 +298,8 @@ function prepareMission(index,room,{mission = missions[index],mapTest = false} =
   if (!mapTest) selected = index;
   cancelAnimationFrame(raf);
   resetInput();
+  const demolition = !room && typeof DestructionEngine!=="undefined";
+  if (demolition) mission = {...mission,gaps:[],breakableBridges:!mission.city && !mission.lava};
   session = new MissionSimulation(index,{mission,playerCount:room?.members.length ?? 1,
     onEffect:room ? presentCoopEffect : presentEffect});
   session.mapTest = mapTest;
@@ -330,6 +332,7 @@ function prepareMission(index,room,{mission = missions[index],mapTest = false} =
     session.battlefield = new LivingBattlefield(renderer,session.particles,session.wrecks,Boolean(room));
     if (!room && typeof CombatPhysics!=="undefined") {
       session.physics = new CombatPhysics(session,session.particles,session.wrecks,renderer.surface);
+      if (demolition) session.destruction = new DestructionEngine(session,renderer,session.particles,session.wrecks);
     }
     if (started!==null) telemetry.event("game.prepare",performance.now()-started,{scene:mission.name,mapTest});
     return true;
@@ -573,6 +576,7 @@ function update(dt) {
   });
   if (!session.player.drowned) {
     session.physics?.update(dt);
+    session.destruction?.update(dt);
     session.wrecks.update(dt,renderer.surface,session.particles,renderer.solidIndex);
     updateGroundMarks();
     updateParticles(dt);
@@ -757,6 +761,7 @@ function renderScene(sample) {
   session.wrecks.draw(mesh,renderer.surface,player);
   session.battlefield.draw(mesh);
   session.physics?.drawWorld(mesh);
+  session.destruction?.draw(mesh);
   if (targets.every(t => t.hp <= 0)) drawExit(mesh, exit, time);
   for (const pack of supplies) {
     if (pack.used || !near(pack,player,130)) continue;
