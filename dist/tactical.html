@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iron Surge · Tactical AI Lab</title>
+<style>
+*{box-sizing:border-box}body{max-width:1530px;margin:auto;padding:2vw 3vw;background:#091114;color:#f0f3ed;font:15px system-ui}
+header,nav,footer,.row,.tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.row,footer{justify-content:space-between}
+h1{font-size:clamp(23px,3vw,40px);margin:2px 0;letter-spacing:-.05em}
+small,output,.stat{font:12px monospace;letter-spacing:.045em;color:#a3b5b9}i,output{color:#ffb265}
+button,select{background:#152227;color:#e5e9e9;border:1px solid #2a3d43;border-radius:6px;cursor:pointer;padding:9px 13px;font:600 14px system-ui}
+button:hover,button[aria-pressed=true],#run{color:#101616;background:#ffb265}nav{margin:18px 0 10px}
+p{margin:9px 0;color:#bdcdd0;line-height:1.55}input{accent-color:#ffb265}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:12px 0}
+article,.controls{background:#101d21;border:1px solid #2c4144;border-radius:9px;overflow:hidden}
+article .row{padding:10px 13px}canvas{display:block;width:100%;cursor:crosshair}
+article b{color:#a7bac5}article+article b{color:#ffbb74}
+.stat{line-height:1.7;color:#d4dcdd;padding:8px 13px;min-height:53px}
+#time{flex:1;min-width:100px}#clock{font-size:16px}
+.controls{margin:14px 0;padding:12px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.controls label{display:flex;align-items:center;gap:6px;font-size:14px}
+#details{color:#a3e3d3}footer{margin-top:14px}
+@media(max-width:780px){main{grid-template-columns:1fr}button,select{padding:8px;font-size:12px}nav{gap:4px}body{font-size:14px}#time{order:6;flex-basis:100%}.controls{gap:8px}}
+</style>
+<header><div><small>IRON SURGE &nbsp; / &nbsp; 18</small><h1>Tactical <i>AI</i> Lab</h1></div><div class="tools"><button id="map">Mapa</button><button id="chase">Za czołgiem</button></div></header>
+<nav id="cases"></nav>
+<p id="caption"></p>
+<div class="tools"><button id="run">▶ Start</button><button id="reset">Od początku</button><button id="step">+1 s</button>
+<select aria-label="Tempo" id="speed"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+<input type="range" min="0" max="600" step="1" id="time" aria-label="Czas"><output id="clock"></output></div>
+<main>
+<article><div class="row"><b>17 &nbsp; / &nbsp; PRZED</b><small>AI KLASYCZNE</small></div><canvas width="1120" height="920" id="old"></canvas><div class="stat" id="a"></div></article>
+<article><div class="row"><b>18 &nbsp; / &nbsp; PO</b><small id="phase"></small></div><canvas width="1120" height="920" id="new"></canvas><div class="stat" id="b"></div></article>
+</main>
+<div class="tools"><label><input id="trails" type="checkbox" checked> Trasy</label><label><input id="cones" type="checkbox" checked> Pole widzenia</label><label><input id="labels" type="checkbox" checked> Decyzje</label><select aria-label="Jednostka" id="unit"></select></div>
+<p id="details"></p>
+<div class="controls">
+<label>Oddział<select id="count"><option>3</option><option>4</option><option>5</option><option selected>6</option><option>7</option><option>8</option></select></label>
+<label>Wykrywanie AI 18<select id="skill"><option value=".8">Łatwe</option><option value="1" selected>Normalne</option><option value="1.22">Trudne</option></select></label>
+<label>Pogoda<select id="weather"><option value="clear">Pogodnie</option><option value="rain">Deszcz</option><option value="storm">Burza</option><option value="mist">Mgła</option></select></label>
+<label>Godzina<input id="hour" type="range" min="0" max="23"><output id="hourOut"></output></label>
+</div>
+<p>Wybierz wóz na mapie lub z listy. Turkus oznacza cel, bursztyn przeciwników, a linia przerywana planowany ruch. Wachlarz pokazuje orientacyjny zasięg obserwacji wybranego wozu. W fazie 17 odpowiada mu okrąg aktywacji. Przeszkody są sprawdzane osobno.</p>
+<p>Obie symulacje mają identyczny teren, skrypt celu i zdarzenia. Cel rejestruje obrażenia bez utraty zdrowia. Każda próba trwa 20 sekund. Zmiana parametrów przelicza obie wersje do bieżącej chwili. Zdarzenia scenariusza nakładają się na wybraną pogodę.</p>
+<footer><small>30 HZ &nbsp; / &nbsp; MISSION SIMULATION</small><button id="save">Zapisz parę PNG</button></footer>
+<script defer src="world.js?v=ae1124355a90"></script>
+<script defer src="spatial.js?v=983a7e892e74"></script>
+<script defer src="maps.js?v=186b18133f5a"></script>
+<script defer src="combat.js?v=f06d334eabad"></script>
+<script defer src="vehicle-model.js?v=e4afbd4f095a"></script>
+<script defer src="simulation.js?v=8b8495cdc744"></script>
+<script defer src="tactics.js?v=b6d4344b77c3"></script>
+<script defer src="tactical-range.js?v=2f9b4724b04f"></script>
+<script defer src="tactical-demo.js?v=84e8ce248ef7"></script>
+</html>

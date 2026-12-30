@@ -6,6 +6,14 @@ Iron Surge is a browser-based 3D tank action game. Command the experimental IS-0
 
 **[▶ Play Iron Surge](https://marcin.petrow.pl/iron-surge/)** · **[Open the Mixed Arsenal benchmark](https://marcin.petrow.pl/iron-surge/benchmark.html?case=VIS-REF&camera=arsenal)** · [Engine and algorithms](#engine-and-algorithms)
 
+## Tactical AI · Phase 18
+
+Open [Tactical AI Lab](dist/tactical.html) or the [six paired snapshots](demos/tactical.html). Click a tank to inspect its role, order, morale and last contact. The map shows actual tracks, dashed planned routes and approximate sensor coverage. Use the chase camera for a simplified WebGL view with the game’s vehicles. The lab supports pause, rewind, one-second increments, playback speed, weather, hour, detection difficulty, team size and paired PNG export.
+
+Solo campaign enemies now share timestamped contacts in squads of up to five. Scouts flank, heavy vehicles advance, support and sniper units maintain distance, and a leader coordinates each squad. A lost contact triggers a search, then expires after 13 seconds. Individual visibility still gates shots. Morale depends on damage, casualties and commander loss. Buildings provide hard cover. Trees and wreck positions provide concealment or rally points without new projectile colliders. Bounded A* routes react to fires, craters, water and bridge gaps. The director alternates pressure and regrouping and allows at most two pairs of reinforcements per mission. Co-op and editor test runs keep the previous planner.
+
+Each comparison runs two MissionSimulation instances at 30 Hz. The phase 17 instance has no planner attached. They share inputs, starting vehicles, geometry and timed events on a flat test range. A scripted target records incoming damage without dying. Difficulty adjusts phase 18 perception only. Gate and Counterattack sample the same engagement at 8 and 14 seconds. Other trials introduce smoke and a direction change, leader loss, a broken crossing or a night storm. These are controlled scenarios, not measurements of campaign win rates.
+
 ## Living World · Phase 17
 
 Open [Living World Lab](dist/living.html) in a WebGL browser or inspect the [six matched comparisons](demos/living.html). Select a shot to restore its camera and clock. Drag to look around. Start or step by one second, change the weather, adjust the cycle speed, wind, ground moisture and fire intensity. Enable sound with the audio button. The drive action starts a fresh pass in the selected biome.
