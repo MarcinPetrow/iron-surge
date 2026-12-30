@@ -14,6 +14,9 @@ const MAP_LIGHTING_PRESETS = {
     sun:[-.67,.39,.63],sunlight:[.26,.32,.46],ambient:[.21,.25,.32]}
 };
 const MAP_WEATHER_PRESETS = {
+  snow:{label:"Snow",wind:.72,wetness:0,fog:.25,tint:[.77,.84,.96]},
+  embers:{label:"Embers",wind:1.2,wetness:0,fog:.24,tint:[.55,.29,.22]},
+  leaves:{label:"Falling leaves",wind:.78,wetness:0,fog:.12,tint:[.71,.46,.24]},
   clear:{label:"Clear",wind:1,wetness:0,fog:0,tint:[.56,.60,.63]},
   rain:{label:"Rain",wind:1.55,wetness:.85,fog:.36,tint:[.39,.46,.51]},
   mist:{label:"Mist",wind:.60,wetness:.42,fog:.75,tint:[.59,.63,.64]},
@@ -221,9 +224,11 @@ function emptyMapDefinition() {
 
 function mapLightingFor(map) {
   const lighting = map.lighting;
-  const preset = lighting && MAP_LIGHTING_PRESETS[lighting.profile];
+  const landscape = landscapeFor(map.biome);
+  const preset = (lighting && MAP_LIGHTING_PRESETS[lighting.profile]) ?? landscape;
   const {sky,fog:baseFog,mist:baseMist,sun,sunlight,ambient} = preset ?? (map.city && map.profile === 0 ? CITY_MAP_LIGHTING : missions[map.profile]);
-  const weather = map.weather && {...MAP_WEATHER_PRESETS[map.weather.profile],...map.weather};
+  const selected = map.weather ?? (landscape && {profile:landscape.weather});
+  const weather = selected ? {...MAP_WEATHER_PRESETS[selected.profile],...selected} : undefined;
   const density = weather?.fog ?? 0;
   const fog = density ? baseFog.map((value,i) => lerp(value,weather.tint[i],density*.60)) : baseFog;
   const mist = density ? [baseMist[0]+density*.013,baseMist[1]+density*.026,baseMist[2]] : baseMist;
@@ -251,6 +256,7 @@ function missionFromMapDefinition(map) {
     ...(map.city && map.profile === 0 ? {
       ground:[.31,.37,.31],rock:[.37,.39,.39]
     } : {}),
+    ...(landscapeFor(map.biome) ? {ground:landscapes[map.biome].ground,rock:landscapes[map.biome].rock} : {}),
     ...mapLightingFor(map), pointLights:mapPointLights(map.objects), reflectionProbe:objects("probe")[0],
     name:map.title, terrainProfile:map.profile, generationSeed:map.seed,
     biome:map.biome,surfacePaint:objects("terrain"),surfaceDecals:objects("decal"),

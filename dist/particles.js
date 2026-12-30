@@ -5,6 +5,9 @@ const FX = Object.freeze({
   plume: {shape:16, growth:1.75, drag:.09, ambient:true},
   flame: {shape:17, glow:true, growth:.16, lift:1.1},
   spray: {shape:0, gravity:18, streak:true, drag:.48, splash:true},
+  snow: {shape:0, drag:.25, ambient:true},
+  leaves: {shape:3, drag:.54, ambient:true},
+  embers: {shape:0, drag:.32, glow:true, ambient:true},
   dust: {shape:0, drag:1.7, lift:.16, growth:1.9, ambient:true},
   smoke: {shape:0, drag:.83, lift:.51, growth:1.4},
   thickSmoke: {shape:0, drag:.62, lift:1.03, growth:1.12, priority:true},
@@ -558,6 +561,8 @@ function particleOpacity(p) {
 }
 
 function weatherParticleRate(weather) {
+  if (weather?.profile==="snow") return 51;
+  if (weather?.profile==="leaves" || weather?.profile==="embers") return 13;
   return weather?.profile === "rain" ? 96 : weather?.profile === "dust" ? 12 : 0;
 }
 
@@ -572,7 +577,13 @@ function spawnWeather(particles,weather,camera,amount,random = particles.random,
     const dy = (rain && incoming ? lerp(.35,1.28,random()) : random()*2-1)*distance/zoom[1];
     const point = eye.map((value,axis) => value+front[axis]*distance+right[axis]*dx+up[axis]*dy);
     if (point[1] < particles.floorAt(point[0],point[2])+.3) continue;
-    if (rain) {
+    if (weather.profile==="snow") {
+      particles.add("snow",point,[wind*1.27,-1.62-random(),-.4],lerp(.044,.094,random()),2.8,[.92,.96,1],.91);
+    } else if (weather.profile==="leaves") {
+      particles.add("leaves",point,[wind*2,-1.72-random(),-.5],.115,3.2,[.94,.26+.35*random(),.04],.94);
+    } else if (weather.profile==="embers") {
+      particles.add("embers",point,[wind,1+random(),-.5],.076,2.4,[1,.255,.035],.88);
+    } else if (rain) {
       particles.add("droplet",point,[1.6*wind,-lerp(11,17,random()),-.6*wind],
         lerp(.018,.034,random()),1.2,color,lerp(.24,.56,random()));
     } else {

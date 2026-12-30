@@ -95,6 +95,13 @@ class LivingBattlefield {
       for (let iz=Math.floor((z-radius)/span);iz<=Math.floor((z+radius)/span);iz++) {
         const key = ix+":"+iz;
         const tile = this.forest.tiles.get(key) ?? this.forest.makeTile(ix,iz,span);
+        let cleared = false;
+        for (const plant of tile.brush ?? []) {
+          if (Math.hypot(plant.x-x,plant.z-z)>radius || this.removed.has(plant.id)) continue;
+          this.removed.add(plant.id);
+          cleared = true;
+        }
+        if (cleared) this.invalidate(key);
         for (const plant of tile.plants) {
           const dx = plant.x-x, dz = plant.z-z, distance = Math.hypot(dx,dz);
           if (distance>radius || this.removed.has(plant.seed)) continue;

@@ -1,0 +1,31 @@
+<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Iron Surge · Z podszyciem</title>
+<style>
+*{box-sizing:border-box}body{max-width:1360px;margin:auto;padding:3vw;background:#0d1214;color:#edf2f2;font:16px system-ui}
+header,footer,nav{display:flex;align-items:center;gap:7px;flex-wrap:wrap}header,footer{justify-content:space-between}
+h1{font-size:clamp(23px,4vw,36px);letter-spacing:-.05em;margin:0}i{color:#ffb36b}small{font:12px monospace;color:#abc1c7;letter-spacing:.07em}
+nav{margin:22px 0 14px}button{background:#1d282c;color:#eee;font:600 14px system-ui;padding:10px 13px;border:0;border-radius:4px;cursor:pointer}
+button[aria-pressed=true],button:hover{background:#ffb36b;color:#131619}
+main{position:relative;aspect-ratio:16/9;--x:50%;overflow:hidden}img,input,main b{position:absolute;inset:0;width:100%;height:100%;margin:0}
+#after{clip-path:inset(0 0 0 var(--x))}main b{width:2px;left:var(--x);background:white;box-shadow:0 0 5px #111}b:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);background:white;color:#111;padding:6px 9px;border-radius:50%}
+input{opacity:0;cursor:ew-resize;touch-action:pan-y}main:focus-within{outline:2px solid #ffb36b}span{position:absolute;top:10px;background:#0d1115dc;padding:6px 10px;font:700 12px monospace;letter-spacing:.12em}
+footer{margin-top:12px}p{color:#c6d2dc;font-size:15px;line-height:1.55;max-width:80ch}footer button{padding:7px 12px}
+.focus main{position:fixed;inset:0;z-index:5;width:min(100vw,177.7778vh);margin:auto;box-shadow:0 0 0 100vmax #06090d}
+.focus #zoom{position:fixed;bottom:6px;right:6px;z-index:6}
+@media(max-width:480px){footer button{padding:7px 8px;font-size:12px}nav button{font-size:12px;padding:8px}nav{gap:5px}}
+</style><header><a href="./index.html" style="color:#eaae64;text-decoration:none;font-weight:600">← Wszystkie fazy</a><h1>IRON <i>SURGE</i> / PODSZYCIE</h1><small>WEBGL · HIGH · 960 × 540</small></header><nav></nav>
+<main><img id="before" alt="Przed zmianą"><img id="after" alt="Z podszyciem"><b></b><span style="left:10px">PRZED</span><span style="right:10px">PO</span><input type="range" min="0" max="100" value="50" aria-label="Położenie linii porównania"></main>
+<footer><div><button onclick="slide(100)">Przed zmianą</button> <button onclick="slide(50)">50 / 50</button> <button onclick="slide(0)">Z podszyciem</button> <button id="zoom">Powiększ ↗</button></div><small>SOUTHERN FLOODGATES</small></footer><p></p><small>Identyczna pozycja kamery, teren, drzewa i oświetlenie. Przesuń linię, aby porównać obie wersje.</small>
+<script>
+const frames=[["Jesienny las", "Leszczyny i paprocie wypełniają przestrzeń pod koronami. Zwróć uwagę na pas roślin przy drodze.", "images/5791afb994f99352.webp", "images/75bc9fb07c6dc972.webp"], ["Delta", "Szerokie liście i duże paprocie pod palmami. Przy samej wodzie pojawiają się trzciny.", "images/d2a6bfb9043449ed.webp", "images/4e65e19ebdc555c1.webp"], ["Tajga", "Niskie, rozłożyste jałowce i paprocie pomiędzy ośnieżonymi drzewami.", "images/3e6dbce5a68ed41c.webp", "images/5ad8895d775d209b.webp"], ["Kanion", "Rozety agaw i kępy szałwii na suchym zboczu.", "images/771e5fbaf89b2e36.webp", "images/b00f2d4dc96cbe0a.webp"], ["Pustkowie", "Rzadkie, ogołocone z liści ciernie i niskie krzewy wśród popiołów.", "images/abd55a0c9afff70c.webp", "images/01a7f25cdb342d9f.webp"]],q=s=>document.querySelector(s),range=q("input");
+function slide(x){range.value=x;q("main").style.setProperty("--x",x+"%")}
+function zoom(on){document.body.classList.toggle("focus",on);q("#zoom").textContent=on?"Wróć ↙":"Powiększ ↗"}
+q("#zoom").onclick=()=>zoom(!document.body.classList.contains("focus"));
+document.onkeydown=e=>{if(e.key==="Escape")zoom(false)};
+range.oninput=()=>slide(range.value);
+function show(i){
+q("#before").src=frames[i][2];q("#after").src=frames[i][3];
+document.querySelectorAll("nav button").forEach((el,j)=>el.setAttribute("aria-pressed",i===j));
+q("p").textContent=frames[i][1]
+}
+frames.forEach(([name],i)=>{let b=document.createElement("button");b.textContent=name;b.onclick=()=>show(i);q("nav").append(b)});show(0)
+</script></html>

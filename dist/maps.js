@@ -307,6 +307,7 @@ function gradeTerrain(mission,index) {
   const {hazard} = mission;
   const world = missionRadius(mission);
   const landforms = terrainFields(index);
+  const landscape = landscapeFor(mission.biome);
   const shoreBlend = z => {
     if (!hazard) return 1;
     const gap = Math.max(hazard[0]-z,z-hazard[1],0);
@@ -346,6 +347,13 @@ function gradeTerrain(mission,index) {
       const ridge = Math.cos((u+v*v*.62)*16.5)*.64+Math.sin(v*8.2)*.36;
       relief += (field.rise+field.fold*ridge)*(1-q)**2;
     }
+    if (landscape) {
+      const wave = Math.sin(.092*x+.064*z+Math.sin(z*.068))*Math.cos(.098*z-.034*x);
+      if (mission.biome==="canyon") relief += 2.6*smoothMotion((wave+.18)*1.6)+.42*Math.sin(x*.29+z*.15);
+      if (mission.biome==="taiga") relief += 1.65*Math.abs(wave);
+      if (mission.biome==="delta") relief = relief*.53+wave*.52;
+      if (mission.biome==="cinder") relief += 2.25*Math.abs(wave)+.34*Math.sin(z*.33-x*.18);
+    }
     return Math.max(.12*shoreBlend(z),level+relief*shoreBlend(z)*(1-best)**2);
   };
   const pads = mission.works.filter(([type]) => type !== "basalt" && type !== "gantry").map(([,x,z,w,,d]) => ({
@@ -359,7 +367,7 @@ function gradeTerrain(mission,index) {
       const a = Math.atan2(z,x);
       const uneven = Math.sin(a*9+2)*15 + Math.cos(a*19)*7;
       const rise = Math.max(0,1-Math.abs(edge-world-39+uneven)/53)*clamp((edge-world)/12,0,1);
-      return graded(x,z)+rise*Math.max(5,erodedRidge(x,z,index)+8*Math.sin(a*5+index));
+      return graded(x,z)+rise*(landscape?.ridge ?? 1)*Math.max(5,erodedRidge(x,z,index)+8*Math.sin(a*5+index));
     }
     if (hazard && z >= hazard[0] && z <= hazard[1]) return 0;
     let grade = graded(x,z);
@@ -468,6 +476,49 @@ class GroundGrid {
   }
 }
 
+// The same ids are serialized by the editor and used by the solo launcher.
+const landscapes = {
+  taiga:{
+    label:"Frostline · Snow taiga",cover:.21,trees:.67,pine:1,birch:0,snag:.035,size:[6,12],ridge:1.55,
+    ground:[.84,.89,.95],rock:[.30,.365,.46],grass:[.50,.57,.59],leaf:[.20,.34,.32],wood:[.21,.17,.13],
+    sky:["#54739c","#e1e9fa"],fog:[.68,.78,.88],mist:[.004,.003,30],
+    sun:[-.72,.37,.59],sunlight:[1,.92,.84],ambient:[.51,.61,.76],weather:"snow"
+  },
+  canyon:{
+    label:"Red Mesa · Sonoran desert",cover:.19,trees:.22,pine:0,birch:0,snag:.08,size:[2.4,5.3],ridge:1.3,
+    ground:[.74,.47,.265],rock:[.62,.27,.15],grass:[.69,.55,.29],leaf:[.28,.42,.225],wood:[.33,.195,.11],
+    sky:["#3374a0","#ffc084"],fog:[.78,.53,.35],mist:[.003,.003,25],
+    sun:[-.71,.56,.43],sunlight:[1,.83,.62],ambient:[.49,.42,.41],weather:"dust"
+  },
+  amber:{
+    label:"Copperwood · Autumn forest",cover:.68,trees:.66,pine:.06,birch:.29,snag:.035,size:[6,10.6],ridge:.9,
+    ground:[.44,.285,.14],rock:[.36,.30,.275],grass:[.61,.425,.145],leaf:[.76,.25,.043],wood:[.22,.15,.09],
+    sky:["#636a88","#ffb976"],fog:[.61,.39,.255],mist:[.005,.004,24],
+    sun:[-.59,.29,.75],sunlight:[1,.715,.42],ambient:[.44,.37,.365],weather:"leaves"
+  },
+  delta:{
+    label:"Monsoon Reach · Tropical delta",cover:.85,trees:.52,pine:0,birch:0,snag:.03,size:[5.5,10],ridge:.65,
+    ground:[.225,.31,.16],rock:[.26,.34,.325],grass:[.23,.49,.125],leaf:[.14,.42,.17],wood:[.28,.19,.12],
+    sky:["#28788e","#cce7db"],fog:[.385,.615,.59],mist:[.005,.005,24],
+    sun:[-.32,.78,.54],sunlight:[.98,.96,.78],ambient:[.37,.52,.52],weather:"mist"
+  },
+  cinder:{
+    label:"Cinder Rift · Volcanic wastes",cover:.105,trees:.19,pine:0,birch:0,snag:1,size:[4,8],ridge:1.45,
+    ground:[.19,.176,.19],rock:[.21,.197,.235],grass:[.36,.265,.17],leaf:[.26,.17,.11],wood:[.115,.098,.092],
+    sky:["#282234","#e3653f"],fog:[.465,.205,.15],mist:[.007,.006,28],
+    sun:[.46,.21,.86],sunlight:[1,.44,.22],ambient:[.36,.31,.395],weather:"embers"
+  }
+};
+const sectorLandscapes = ["canyon","delta","cinder","taiga"];
+const landscapeFor = id=>Object.hasOwn(landscapes,id) ? landscapes[id] : null;
+function landscapeMission(mission,id) {
+  const b = landscapeFor(id);
+  if (!b) return mission;
+  const {ground,rock,sky,fog,mist,sun,sunlight,ambient} = b;
+  return {...mission,biome:id,ground,rock,sky,fog,mist,sun,sunlight,ambient,
+    weather:{...MAP_WEATHER_PRESETS[b.weather],profile:b.weather}};
+}
+
 const vegetationBiomes = {
   meadow:{label:"Meadow",habitat:"meadow",cover:.78,patch:.29,bank:.12,grassLine:43,
     trees:.57,groves:.46,treeLine:28,slope:.86,pine:.17,birch:.25,snag:.035,size:[5.5,11.4]},
@@ -480,6 +531,10 @@ const vegetationBiomes = {
   ash:{label:"Ashland",habitat:"ash",cover:.32,patch:.33,bank:.06,grassLine:48,
     trees:.21,groves:.37,treeLine:39,slope:.83,pine:.10,birch:.01,snag:.82,size:[4.4,8.5]}
 };
+for (const [habitat,b] of Object.entries(landscapes)) {
+  vegetationBiomes[habitat] = {...vegetationBiomes.meadow,...b,habitat,
+    groves:Math.min(.5,b.trees*.83),bank:habitat==="delta" ? .19 : .05,treeLine:habitat==="taiga" ? 37 : 45};
+}
 const vegetationBiome = mission => typeof mission.biome==="string" && Object.hasOwn(vegetationBiomes,mission.biome)
   ? vegetationBiomes[mission.biome] : null;
 
@@ -647,7 +702,7 @@ function groundAppearance(mission,index,surface,normals,paint) {
     const color = ground.map((value,k) => lerp(value,rock[k]*(index===2 ? .86 : 1.03),erosion)*
       (.94+lowland*.09+soil[0]*.115-soil[1]*.11));
     const cover = coverAt(x,z,i,j,distance);
-    const moss = [.214,.269,.134];
+    const moss = landscapeFor(mission.biome)?.grass ?? [.214,.269,.134];
     const tint = color.map((value,k) => lerp(value,moss[k],cover*.24));
     return paintGround(paint,x,z,tint,[cover,soil[1],soil[2]]);
   }));
@@ -994,7 +1049,7 @@ class GrassCoverField {
         const patch = meadowGrowth(x,z);
         const height = lerp(city ? .29 : .24,habitat==="marsh" ? .67 : habitat==="ash" ? .43 : city ? .61 : .55,patch);
         const young = floraPalettes[habitat].grass;
-        const mature = [.47,.395,.171];
+        const mature = landscapeFor(habitat)?.ground ?? [.47,.395,.171];
         const dry = .5+.5*Math.sin(x*.31-z*.15)*Math.cos(z*.18+x*.12);
         const mix = smoothMotion((dry-.39)/.56)*.58+patch*.12;
         const color = young.map((v,k) => lerp(v,mature[k],mix));
@@ -1101,6 +1156,7 @@ function drawBoulder(mesh,surface,x,z,size,stone,random) {
 }
 
 const floraPalettes = {
+  ...landscapes,
   dry: {grass:[.40,.37,.20], leaf:[.29,.32,.185], wood:[.245,.212,.156]},
   marsh: {grass:[.28,.40,.23], leaf:[.224,.358,.211], wood:[.205,.212,.147]},
   heath: {grass:[.33,.39,.22], leaf:[.225,.317,.191], wood:[.231,.224,.164]},
@@ -1458,10 +1514,61 @@ function drawForestTree(mesh,plant,lod,textured = true) {
   }
 }
 
+function desertCactus(mesh,x,y,z,height,random,lod) {
+  const w = height*.048, phase = random()*TAU;
+  const color = colorScale(landscapes.canyon.leaf,.75+random()*.42);
+  const stem = (a,b,r,t)=>mesh.cylinder(a,b,r,t,color,MATERIAL.grass,lod ? 5 : 9);
+  const tip = (a,b,r)=>{
+    stem(a,b,r,r*.86);
+    stem(b,[b[0],b[1]+r,b[2]],r*.86,r*.18);
+  };
+  tip([x,y-.15,z],[x,y+height-w,z],w);
+  for (let i=0;i<2+Number(random()>.65);i++) {
+    const angle = phase+i*2.7;
+    const pos = (r,h)=>[x+Math.cos(angle)*r*w,y+h*height,z+Math.sin(angle)*r*w];
+    const h = .26+.32*random(), reach = 2.45+random()*1.34;
+    stem(pos(0,h),pos(reach-1,h+.02),w*.71,w*.71);
+    stem(pos(reach-1,h+.02),pos(reach,h+.093),w*.76,w*.68);
+    tip(pos(reach,h+.083),pos(reach,h+.2+.17*random()),w*.68);
+  }
+}
+
+function deltaPalm(mesh,x,y,z,height,random,lod) {
+  const phase = random()*TAU, lean = height*(.08+random()*.14);
+  const trunk = t=>[x+lean*Math.sin(t*1.72)*Math.cos(phase),y+height*t,z+lean*Math.sin(t*1.72)*Math.sin(phase)];
+  const steps = lod ? 4 : 11;
+  for (let i=0;i<steps;i++) {
+    const r = height*(.021-.010*i/steps);
+    mesh.cylinder(trunk(i/steps),trunk((i+1)/steps),r,r*.86,
+      colorScale(landscapes.delta.wood,1-.21*(i%2)),MATERIAL.bark,lod ? 4 : 7);
+  }
+  const [u,v,w] = trunk(1);
+  for (let i=0;i<(lod===2 ? 9 : 15);i++) {
+    const angle = phase+2.4*i, c = Math.cos(angle), s = Math.sin(angle);
+    const reach = height*(.22+random()*.11), tilt = .72-i*.089;
+    const color = colorScale(landscapes.delta.leaf,.81+random()*.46);
+    const point = (t,k)=>[u+reach*(c*t-s*k),v+reach*(t*(1.13+tilt)-1.42*t*t-Math.abs(k)*.57),w+reach*(s*t+c*k)];
+    const count = lod===2 ? 3 : lod ? 5 : 9;
+    for (let j=0;j<count;j++) {
+      const t = j/count, end = (j+1)/count, width = .15*Math.sin(Math.PI*(t+end)*.5);
+      for (const sign of [-1,1]) {
+        const a = point(t,0), b = point(end,0), d = point(t+.068,sign*width);
+        const e = point(end+.035,sign*width*.84);
+        mesh.quad(a,b,e,d,color,MATERIAL.foliage);
+        mesh.quad(d,e,b,a,color,MATERIAL.foliage);
+      }
+    }
+  }
+}
+
 function buildForestTree(mesh,{x,y,z,kind,size,seed,habitat},lod,textured) {
   const random = randomFrom(seed);
   const pine = kind==="pine", birch = kind==="birch", snag = kind==="snag";
-  const {wood,leaf} = floraPalettes[habitat];
+  if (!snag && habitat==="canyon") return desertCactus(mesh,x,y,z,size,random,lod);
+  if (!snag && habitat==="delta") return deltaPalm(mesh,x,y,z,forestHeight(kind,size,seed),random,lod);
+  const {wood} = floraPalettes[habitat];
+  const leaf = habitat==="amber" ? (pine ? [.17,.26,.12] :
+    [[.73,.125,.032],[.91,.37,.035],[.87,.57,.095],[.61,.21,.057]][seed%4]) : floraPalettes[habitat].leaf;
   const vigor = random(), bearing = random()*TAU, bend = random()*TAU;
   const height = forestHeight(kind,size,seed)*lerp(.91,1.05,random());
   const lean = size*(pine ? lerp(.024,.081,random()) : lerp(.043,.124,random()));
@@ -1747,6 +1854,117 @@ function forestKind(biome,variant,grove) {
   return variant<pine ? "pine" : variant<pine+biome.birch ? "birch" : "tree";
 }
 
+// Independent from the tree RNG so changes to the understory never move trunks.
+const understoryProfiles = {
+  taiga:{density:.58,height:1.55,forms:["juniper","juniper","bracken"],green:[.13,.32,.25],tip:[.41,.57,.45]},
+  canyon:{density:.39,height:1.45,forms:["agave","sage","agave"],green:[.22,.39,.33],tip:[.64,.58,.28]},
+  amber:{density:.74,height:1.82,forms:["hazel","bracken","bracken"],green:[.34,.40,.105],tip:[.84,.32,.047]},
+  delta:{density:.86,height:2.08,forms:["broadleaf","bracken","broadleaf"],green:[.085,.355,.125],tip:[.35,.61,.12]},
+  cinder:{density:.31,height:1.52,forms:["thorn","thorn","sage"],green:[.147,.117,.103],tip:[.54,.207,.079]},
+  meadow:{density:.51,height:1.46,forms:["hazel","bracken"],green:[.19,.36,.13],tip:[.44,.55,.18]},
+  heath:{density:.55,height:1.51,forms:["juniper","bracken"],green:[.19,.32,.19],tip:[.46,.39,.32]},
+  dry:{density:.38,height:1.38,forms:["agave","sage"],green:[.31,.37,.22],tip:[.58,.44,.18]},
+  marsh:{density:.66,height:1.73,forms:["reed","bracken"],green:[.18,.39,.16],tip:[.47,.56,.27]},
+  ash:{density:.27,height:1.29,forms:["thorn","sage"],green:[.22,.19,.15],tip:[.51,.29,.12]}
+};
+
+function scatterUnderstory(field,ix,iz,span,trees,min,max) {
+  const {surface,profile,mission,paint} = field;
+  const habitat = profile.habitat, spec = understoryProfiles[habitat];
+  const plants = [];
+  if (!spec || !field.understoryClear) return plants;
+  const seed = field.seed^0x367b212^Math.imul(ix,19349663)^Math.imul(iz,73856093);
+  const random = randomFrom(seed), cells = 12;
+  for (let i=0;i<cells*cells;i++) {
+    const x = (ix+(i%cells+.14+.72*random())/cells)*span;
+    const z = (iz+(Math.floor(i/cells)+.14+.72*random())/cells)*span;
+    const chance = random(), variant = random(), size = random(), plantSeed = Math.floor(random()*0x80000000);
+    const patch = Math.sin(x*.31+z*.13+field.groveX)*Math.cos(z*.39-x*.18+field.groveZ);
+    const density = spec.density*clamp(.78+patch*.85,.15,1.32);
+    if (chance>density || !field.understoryClear(x,z) || (paint && chance>paintedCover(paint,x,z,density,true))) continue;
+    if (trees.some(p=>(p.x-x)**2+(p.z-z)**2<.88) || surface.normalAt(x,z,1.2)[1]<.84) continue;
+    const y = surface.heightAt(x,z);
+    if (y>profile.grassLine || !Number.isFinite(y)) continue;
+    const bank = mission.hazard && !mission.lava && liquidDistanceAt(mission,x,z)<7;
+    const form = bank && (habitat==="delta" || habitat==="marsh") ? "reed" :
+      spec.forms[Math.floor(variant*spec.forms.length)];
+    const height = spec.height*(.56+.51*size+.12*patch);
+    plants.push({x,y,z,form,habitat,size:height,seed:plantSeed,id:"low:"+ix+":"+iz+":"+i});
+    min[0] = Math.min(min[0],x-height*1.25);
+    min[1] = Math.min(min[1],y-.2);
+    min[2] = Math.min(min[2],z-height*1.25);
+    max[0] = Math.max(max[0],x+height*1.25);
+    max[1] = Math.max(max[1],y+height*1.4);
+    max[2] = Math.max(max[2],z+height*1.25);
+  }
+  return plants;
+}
+
+function drawBrush(mesh,{x,y,z,form,habitat,size,seed},lod) {
+  const random = randomFrom(seed), phase = random()*TAU;
+  const {green,tip} = understoryProfiles[habitat];
+  const mix = form==="hazel" || form==="sage" ? .2+.73*random() : .28*random();
+  const tint = green.map((v,k)=>lerp(v,tip[k],mix));
+  const woody = form==="juniper" || form==="hazel" || form==="sage" || form==="thorn";
+  const height = size*(form==="sage" ? .68 : form==="bracken" ? .82 : 1);
+  const first = mesh.length;
+  const count = woody ? (lod ? 5 : 10) : form==="reed" ? (lod ? 7 : 16) : lod ? 5 : 9;
+  for (let i=0;i<count;i++) {
+    const angle = phase+2.4*i, c = Math.cos(angle), s = Math.sin(angle);
+    const h = height*(.61+.45*random()), r = size*(.36+.44*random());
+    const point = (t,w,lift)=>[x+c*r*t-s*w*size,y+h*lift,z+s*r*t+c*w*size];
+    const color = colorScale(tint,.79+random()*.48);
+    if (woody) {
+      const dead = form==="thorn", pine = form==="juniper";
+      const top = point(.82,0,1), joint = point(.39,0,.53);
+      if (!lod || dead) {
+        const wood = floraPalettes[habitat].wood;
+        mesh.triangle(point(0,-.024,-.06),point(0,.026,-.06),joint,wood,MATERIAL.grass);
+        mesh.triangle(point(.33,-.011,.46),point(.34,.013,.46),top,wood,MATERIAL.grass);
+        if (dead) {
+          mesh.triangle(point(.3,-.016,.43),joint,point(.43,.19,.81),wood,MATERIAL.grass);
+          mesh.triangle(point(.54,0,.67),point(.61,0,.77),point(.93,-.125,.79),wood,MATERIAL.grass);
+          continue;
+        }
+      }
+      const width = (lod ? .43 : .33)*(.79+.42*random());
+      const normal = normalized([c,.57,s]);
+      leafSpray(mesh,point(.06,-width,.04),point(.06,width,.04),point(1,width,1.08),
+        point(1,-width,1.08),color,normal,pine ? "pine" : "tree",i%2===0);
+      if (!lod) leafSpray(mesh,point(.28,-width,.31),point(.28,width,.31),
+        point(1.23,width,.63),point(1.23,-width,.63),colorScale(color,1.1),normal,pine ? "pine" : "birch");
+    } else if (form==="reed") {
+      const base = i%3*.21;
+      mesh.triangle(point(base,-.024,-.05),point(base,.024,-.05),point(base+.34,0,1),color,MATERIAL.grass);
+      if (!lod && i%3===0) mesh.quad(point(base+.28,-.022,.8),point(base+.28,.022,.8),
+        point(base+.36,.014,1.08),point(base+.36,-.014,1.08),[.48,.275,.093],MATERIAL.grass);
+    } else if (form==="bracken" && !lod) {
+      const axis = (t,w=0)=>point(1.35*t,w,1.06*Math.sin(t*2.36));
+      for (let j=0;j<7;j++) {
+        const t = j/7, width = .17*Math.sin((t+.08)*Math.PI);
+        mesh.quad(axis(t,-.007),axis(t,.007),axis(t+1/7,.006),axis(t+1/7,-.006),tip,MATERIAL.grass);
+        for (const sign of [-1,1]) mesh.triangle(axis(t),axis(t+.155),axis(t+.137,width*sign),
+          colorScale(color,.78+t*.49),MATERIAL.grass);
+      }
+    } else {
+      const spike = form==="agave", w = spike ? .095 : .176;
+      const base = point(0,0,-.04), mid = point(.46,0,.79);
+      const end = point(spike ? .91 : 1.31,0,spike ? 1.05 : .70);
+      for (const sign of [-1,1]) {
+        const edge = point(.48,w*sign,spike ? .66 : .61);
+        mesh.triangle(base,edge,mid,color,MATERIAL.grass);
+        mesh.triangle(mid,edge,end,colorScale(color,1.24),MATERIAL.grass);
+      }
+    }
+  }
+  // Leaf atlas UVs must survive the wind weighting step.
+  for (let k=first;k<mesh.length;k+=VERTEX_SIZE) {
+    const flex = clamp((mesh.data[k+1]-y)/size,0,1);
+    if (mesh.data[k+9]===MATERIAL.leaves) mesh.data[k+12] = flex*.45;
+    else mesh.data[k+11] = flex*flex*(form==="agave" ? .11 : .48);
+  }
+}
+
 const FOREST_TILE_SPAN = 30;
 const FOREST_CELLS = 6;
 const FOREST_TILE_MARGIN = 9;
@@ -1756,6 +1974,8 @@ class ForestField {
   constructor(mission,surface,clear,{density,habitat = "meadow"} = {}) {
     this.surface = surface;
     this.clear = clear;
+    this.mission = mission;
+    this.understoryClear = mission.biome && mission.understory!==false ? clear : null;
     this.radius = missionRadius(mission);
     this.seed = mapGenerationSeed(mission,0x2fb3c75);
     const biome = vegetationBiome(mission);
@@ -1801,7 +2021,7 @@ class ForestField {
       }
       tiles.delete(key);
       tiles.set(key,tile);
-      if (!tile.plants.length) {
+      if (!tile.plants.length && !tile.brush.length) {
         if (stats) empty++;
       } else if (terrainDistanceSquared(tile,center)>rangeSquared) {
         if (stats) distanceRejected++;
@@ -1855,11 +2075,15 @@ class ForestField {
       max[1] = Math.max(max[1],y+forestHeight(kind,size,treeSeed)*1.32+.1);
       max[2] = Math.max(max[2],z+crown);
     }
-    return {key:ix+":"+iz,plants,min,max};
+    const brush = scatterUnderstory(this,ix,iz,span,plants,min,max);
+    return {key:ix+":"+iz,plants,brush,min,max};
   }
 
   mesh(tile,lod,textured = true,mesh = new Mesh(512)) {
     mesh.clear();
+    if (lod<2) for (const plant of tile.brush ?? []) {
+      if (!this.removed?.has(plant.id)) drawBrush(mesh,plant,lod);
+    }
     for (const plant of tile.plants) if (!this.removed?.has(plant.seed)) drawForestTree(mesh,plant,lod,textured);
     return mesh.vertices;
   }
@@ -1984,8 +2208,17 @@ function scatterFlora(mission,index,surface,clearOf,solids,plantAt) {
         (biome && surface.heightAt(x,z)>biome.treeLine)) continue;
     plantAt({x,z,seed,size,y:surface.heightAt(x,z),kind:"deadwood",habitat:biome?.habitat ?? verge});
   }
-  return new ForestField(mission,surface,clearForest,
+  const forest = new ForestField(mission,surface,clearForest,
     {density:mission.lava ? .32 : .80,habitat:mission.lava ? "ash" : index===1 ? "marsh" : "dry"});
+  // Shorter plants can grow closer to a verge than a full tree crown.
+  if (forest.understoryClear) forest.understoryClear = (x,z)=>
+    Math.max(Math.abs(x),Math.abs(z))<world-2 &&
+    (!mission.hazard || liquidDistanceAt(mission,x,z)>(mission.lava ? 3.8 : 1.05)) &&
+    !roads.some(([a,b,w,d])=>Math.abs(x-a)<w*.5+1.6 && Math.abs(z-b)<d*.5+1.6) &&
+    !clearOf.some(([a,b])=>(x-a)**2+(z-b)**2<25) &&
+    !nearbySolids(solidIndex,x,z).some(({min,max})=>
+      x>min[0]-1.6 && x<max[0]+1.6 && z>min[2]-1.6 && z<max[2]+1.6);
+  return forest;
 }
 
 const BREAKABLES = {

@@ -6,6 +6,26 @@ Iron Surge is a browser-based 3D tank action game. Command the experimental IS-0
 
 **[▶ Play Iron Surge](https://marcin.petrow.pl/iron-surge/)** · **[Open the Mixed Arsenal benchmark](https://marcin.petrow.pl/iron-surge/benchmark.html?case=VIS-REF&camera=arsenal)** · [Engine and algorithms](#engine-and-algorithms)
 
+## Landscapes
+
+Use **Landscape** in the solo launcher to override the sector or select **Original terrain**. The browser remembers the choice. Co-op keeps its shared map. Map Editor saves the same landscape IDs under **Biome**. Explicit lighting and weather take precedence over landscape defaults. Choosing a landscape leaves the mission layout, water and lava hazards in place.
+
+| Landscape | ID | Solo default | Features |
+| --- | --- | --- | --- |
+| Red Mesa | `canyon` | Sector 1 | Cacti, sand ripples, dusty ridges |
+| Monsoon Reach | `delta` | Sector 2 | Palms, wet grass, mist, lower relief |
+| Cinder Rift | `cinder` | Sector 3 | Burnt trees, embers, dark volcanic ground |
+| Frostline | `taiga` | Sector 4 | Snow, conifers, cold light and higher ridges |
+| Copperwood | `amber` | Any sector via override | Mixed autumn canopies, falling leaves, warm sunlight |
+
+Fly through [Biome Lab](dist/biomes.html) with WASD, Q/E and pointer drag. Toggle animation, weather, light and resolution. [Landscape atlas](demos/biomes.html) compares two fixed camera poses on the Southern Floodgates benchmark, using the same map layout at 960 × 540 on High. The original view uses the unmodified map profile.
+
+### Understory
+
+Open [the five comparisons](demos/understory.html) or toggle **Krzewy i paprocie** in [Biome Lab](dist/biomes.html). The **Podszycie** camera sits on the forest verge. The original, unthemed map retains its previous vegetation.
+
+The five landscapes and the five vegetation profiles in the editor have their own mid-height plants. Junipers and bracken grow in the taiga, agave and sage in the desert, hazel and ferns in the autumn forest, broad leaves and waterside reeds in the delta, and thorn scrub in volcanic terrain. Plants use a separate seeded stream, share the forest tile cache, simplify at medium range and disappear at the far detail level. They do not block vehicles. Blasts remove plants within their radius for the rest of the mission.
+
 ## Adaptive audio
 
 Open [Audio Lab](demos/audio.html) for a 44-second sequence, directional effects and a vehicle speed control. Both the game and the lab read the same embedded MP3 banks in `dist/audio-bank.js`. Audio starts after user interaction. The loops and one-shot samples are generated original material. Playback, spatialization and mixing use Web Audio.

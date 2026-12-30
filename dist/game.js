@@ -254,6 +254,21 @@ function updateAudio() {
   for (const select of soundtrackSelectors) select.value = sound.soundtrack;
 }
 
+const landscapeChoice = get("landscape");
+for (const [id,b] of Object.entries(landscapes)) {
+  const option = document.createElement("option");
+  option.value = id;
+  option.textContent = b.label;
+  landscapeChoice.append(option);
+}
+const savedLandscape = recall("iron-surge-landscape","sector");
+landscapeChoice.value = savedLandscape==="original" || landscapeFor(savedLandscape) ? savedLandscape : "sector";
+landscapeChoice.onchange = ()=>{
+  save("iron-surge-landscape",landscapeChoice.value);
+  updateMenu();
+};
+const sectorBiome = index=>landscapeChoice.value==="sector" ? sectorLandscapes[index] : landscapeChoice.value;
+
 const missionButtons = missions.map((mission, i) => {
   const button = document.createElement("button");
   button.type = "button";
@@ -273,6 +288,7 @@ const missionButtons = missions.map((mission, i) => {
 function updateMenu() {
   get("progress").textContent = `${completed.size} / ${missions.length} COMPLETED`;
   missionButtons.forEach((button, i) => {
+    button.querySelector(".terrain").textContent = landscapeFor(sectorBiome(i))?.label ?? missions[i].terrain;
     button.setAttribute("aria-pressed", String(selected === i));
     button.setAttribute("aria-label", `${missions[i].name}, ${missions[i].terrain}${completed.has(i) ? ", completed" : ""}`);
     button.querySelector("b").textContent = completed.has(i) ? "✓" : selected === i ? "›" : "";
@@ -289,7 +305,7 @@ function resetInput() {
 
 function startMission(index) {
   coopRoom?.close();
-  if (prepareMission(index)) beginMission();
+  if (prepareMission(index,null,{mission:landscapeMission(missions[index],sectorBiome(index))})) beginMission();
   else {
     get("launcher").hidden = true;
     get("game").hidden = false;

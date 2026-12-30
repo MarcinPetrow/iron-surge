@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iron Surge · Biome Lab</title>
+<style>
+*{box-sizing:border-box}body{max-width:1280px;margin:0 auto;padding:2vw;background:#0b1115;color:#edf2ed;font:15px/1.48 system-ui}
+header,nav,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{padding:10px 0 16px;border-bottom:1px solid #36444a}
+h1{font-size:clamp(20px,3vw,32px);letter-spacing:-.05em;margin:0 auto 0 0}
+i{color:#ffb260;font-weight:950}small,output{font:600 12px monospace;letter-spacing:.04em;color:#78dec9}
+nav,footer{margin:14px 0}button,select{background:#1b292e;color:inherit;padding:12px;border:1px solid #37464b;border-radius:6px;cursor:pointer;font:600 14px system-ui}
+button:hover,select:hover{border-color:#ffae55}nav button{flex:auto}
+button[aria-pressed=true]{background:#ffb260;color:#13191c}
+canvas{display:block;width:100%;aspect-ratio:16/9;background:#152229;cursor:grab;touch-action:none;border-radius:8px}
+p{color:#a7bec0;margin:.5em 0}label{padding:6px}input{accent-color:#ffae55}
+</style>
+  <script defer src="performance.js?v=ea7fea85c838"></script>
+  <script defer src="world.js?v=ae1124355a90"></script>
+  <script defer src="spatial.js?v=983a7e892e74"></script>
+  <script defer src="maps.js?v=186b18133f5a"></script>
+  <script defer src="particles.js?v=e187f0de7fe8"></script>
+  <script defer src="render.js?v=8ee730a8b685"></script>
+  <script defer src="combat.js?v=f06d334eabad"></script>
+  <script defer src="vehicle-model.js?v=e4afbd4f095a"></script>
+  <script defer src="wrecks.js?v=379a8aca991a"></script>
+  <script defer src="city-earcut.js?v=0166384a7bc3"></script>
+  <script defer src="city-map.js?v=74220503fd2b"></script>
+  <script defer src="map-definition.js?v=359ae8f2733f"></script>
+  <script defer src="simulation.js?v=e41edfccb34a"></script>
+  <script defer src="campaign-replay.js?v=3442b1eaa14e"></script>
+  <script defer src="benchmark-workload.js?v=184c7fb0cd7c"></script>
+  <script defer src="hdr-environment.js?v=65817199764a"></script>
+  <script defer src="battlefield.js?v=28c27afe9473"></script>
+  <script defer src="battlefield-range.js?v=68e058866448"></script>
+  <script defer src="graphics.js?v=7501032d8156"></script>
+<header><h1><i>IRON SURGE</i> / Biome Lab</h1><output id="status">Przygotowanie WebGL…</output></header>
+<nav id="choices"></nav>
+<canvas id="scene" width="960" height="540" aria-label="Krajobraz 3D"></canvas>
+<footer><button id="close">Podszycie</button><button id="road">Droga</button><button id="river">Brzeg rzeki</button>
+<select aria-label="Oświetlenie" id="light"><option value="">Światło biomu</option><option value="clear">Dzień</option><option value="sunset">Zachód</option><option value="night">Noc</option></select>
+<label><input id="brush" type="checkbox" checked> Krzewy i paprocie</label>
+<label><input id="weather" type="checkbox" checked> Pogoda</label>
+<button id="play" aria-pressed="false">▶ Animuj</button>
+<select id="resolution" aria-label="Rozdzielczość"><option value="360">360p</option><option value="540" selected>540p</option><option value="720">720p</option></select></footer>
+<small id="zone"></small>
+<p>Przeciągnij, aby rozejrzeć się po mapie. WASD porusza kamerą, Q i E zmieniają wysokość. Wybierz ujęcie, aby wrócić do początkowej pozycji.</p>
+<script>
+window.addEventListener("DOMContentLoaded",async()=>{
+  const el = id=>document.getElementById(id);
+  const canvas = el("scene"), status = el("status");
+  try {
+    const gl = canvas.getContext("webgl",{antialias:true,preserveDrawingBuffer:true});
+    if (!gl) throw Error("Wymagana jest obsługa WebGL.");
+    const r = new Renderer(canvas,gl,{quality:{preset:"high"},drawingSize:{width:960,height:540}});
+    await r.groundReady;
+    r.graphics = new GraphicsPipeline(r);
+    r.graphics.configure("high",{taa:0,dof:0});
+    CINEMA.shake = 0;
+    const names = {original:"Oryginał",taiga:"Tajga",canyon:"Kanion",amber:"Jesień",delta:"Delta",cinder:"Pustkowie"};
+    let id = "amber", current, lab, yaw, pitch, drag, last = 0, dirty = true, playing = false, carry = 0, time = 0;
+    const keys = new Set();
+    function orient() {
+      const front = [Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)];
+      const right = normalized(cross([0,1,0],front));
+      Object.assign(r,{front,right,up:cross(front,right),zoom:[CAMERA_ZOOM*9/16,CAMERA_ZOOM]});
+      dirty = true;
+    }
+    function pose(shore,close = false) {
+      r.eye = close ? [-12,3.65,-33] : shore ? [0,5.5,17] : [-8,5.6,-32];
+      const f = normalized(sub(close ? [-24,2.95,-22] : shore ? [-24,4,38] : [-12,3,-12],r.eye));
+      yaw = Math.atan2(f[0],f[2]);
+      pitch = Math.asin(f[1]);
+      orient();
+    }
+    function environment() {
+      const m = lab.mission;
+      r.setEnvironment({...m,...MAP_LIGHTING_PRESETS[el("light").value],weather:el("weather").checked ? m.weather : undefined});
+      r.graphics.reset();
+      dirty = true;
+    }
+    function build() {
+      lab?.field?.dispose();
+      const m = landscapeMission(missionFromMapDefinition(visualReferenceMap()),id);
+      if (!el("brush").checked) m.understory = false;
+      const old = [r.eye,r.front,r.right,r.up];
+      r.prepare(m,1,makeTerrain(m,1));
+      lab = Object.create(BattlefieldRange.prototype);
+      Object.assign(lab,{renderer:r,mission:m,health:r.destructibles.map(p=>p.hp),mesh:new Mesh(),effects:new Mesh(),events:[],wind:1});
+      lab.reset("forest");
+      [r.eye,r.front,r.right,r.up] = old;
+      environment();
+      const count = weatherParticleRate(m.weather);
+      if (count) spawnWeather(lab.fx,m.weather,r,count*2,randomFrom(1001));
+      current = id;
+      time = carry = 0;
+      el("zone").textContent = landscapes[id]?.label ?? "Southern Floodgates";
+      for (const b of el("choices").children) b.setAttribute("aria-pressed",String(b.value===id));
+    }
+    for (const [key,label] of Object.entries(names)) {
+      const b = document.createElement("button");
+      b.textContent = label;
+      b.value = key;
+      b.onclick = ()=>{id=key;dirty=true;status.textContent="Generowanie terenu…"};
+      el("choices").append(b);
+    }
+    el("close").onclick = ()=>{pose(false,true);current=null};
+    el("brush").onchange = ()=>{current=null;dirty=true};
+    el("road").onclick = ()=>{pose(false);current=null};
+    el("river").onclick = ()=>{pose(true);current=null};
+    el("weather").onchange = el("light").onchange = environment;
+    el("resolution").onchange = ()=>{
+      const height = +el("resolution").value;
+      r.drawingSize = {width:height*16/9,height};
+      dirty = true;
+    };
+    el("play").onclick = ()=>{
+      playing = !playing;
+      el("play").textContent = playing ? "Ⅱ Pauza" : "▶ Animuj";
+      el("play").setAttribute("aria-pressed",String(playing));
+    };
+    window.onkeydown = e=>keys.add(e.key.toLowerCase());
+    window.onkeyup = e=>keys.delete(e.key.toLowerCase());
+    window.onblur = ()=>keys.clear();
+    canvas.onpointerdown = e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]};
+    canvas.onlostpointercapture = ()=>{drag=null};
+    canvas.onpointermove = e=>{
+      if (!drag) return;
+      yaw+=(e.clientX-drag[0])*.004;
+      pitch=clamp(pitch-(e.clientY-drag[1])*.004,-1.45,1.45);
+      drag=[e.clientX,e.clientY];
+      orient();
+    };
+    function frame(now) {
+      try {
+        const dt = Math.min(.09,(now-last)/1000);
+        last = now;
+        if (current!==id) build();
+        const axis = (a,b)=>Number(keys.has(a))-Number(keys.has(b));
+        const x=axis("d","a"),z=axis("w","s"),y=axis("e","q");
+        if (x || y || z) {
+          r.eye = r.eye.map((v,i)=>clamp(v+dt*10*(r.right[i]*x+r.front[i]*z+(i===1?y:0)),-215,215));
+          r.eye[1]=clamp(r.eye[1],r.surface.heightAt(r.eye[0],r.eye[2])+.6,80);
+          dirty = true;
+        }
+        if (playing) {
+          time+=dt;
+          carry+=dt*weatherParticleRate(r.mission.weather);
+          if (carry>=1) {
+            spawnWeather(lab.fx,r.mission.weather,r,Math.floor(carry));
+            carry%=1;
+          }
+          lab.fx.update(dt);
+        }
+        if (dirty || playing) {
+          const {mesh,sim,fx,effects} = lab;
+          mesh.clear();
+          drawTank(mesh,sim.player,time,true,0,undefined,r.surface);
+          for (const enemy of sim.enemies) drawTank(mesh,enemy,time,false,0,undefined,r.surface);
+          r.drawDestructibles(mesh);
+          lab.field.draw(mesh);
+          r.render(mesh,effects,time,r.mission.weather ? fx.live : [],sim.player,false);
+          status.textContent = names[id]+" · "+canvas.width+" × "+canvas.height;
+          dirty = false;
+        }
+        requestAnimationFrame(frame);
+      } catch (e) {status.textContent=e.message;console.error(e)}
+    }
+    pose(false,true);
+    requestAnimationFrame(frame);
+  } catch (e) {status.textContent=e.message;console.error(e)}
+});
+</script>
+</html>

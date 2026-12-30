@@ -263,6 +263,7 @@ const LIGHTING_FRAGMENT = `
   uniform float terrainDetail, waterDetail, parallaxStrength;
   uniform float mirrorHeight;
   uniform float cityMap;
+  uniform float landscape;
   uniform vec4 liquidBounds, dryRects[4];
   varying vec3 worldPoint, tint, surfaceNormal, texturePoint;
   varying float kind, depth;
@@ -1082,6 +1083,24 @@ const LIGHTING_FRAGMENT = `
       vec3 towardFlash = flashPosition.xyz - p;
       float flashRange = max(dot(towardFlash,towardFlash),.20);
       float flash = max(0.0,dot(n,towardFlash*inversesqrt(flashRange))) / (1.0+flashRange*.31);
+      if (landscape>.5 && kind>.5 && kind<1.5) {
+        float variation = .74+.36*coarse+.17*fine;
+        float flatness = smoothstep(.77,.98,geometryNormal.y);
+        if (landscape<1.5) {
+          float frost = smoothstep(.18,.58,flatness*.66+coarse*.34-t.x*.28);
+          color = mix(color,vec3(.82,.90,.99)*variation,frost);
+          roughness = mix(roughness,.67,frost);
+        } else if (landscape<2.5) {
+          float ripples = sin(6.5*p.x+2.7*p.z+8.0*coarse+fine);
+          color = mix(color,tint*variation*(1.0+.069*ripples*flatness),.74);
+        } else if (landscape<3.5) {
+          color = mix(color,vec3(.49,.272,.091)*variation,.37);
+        } else if (landscape<4.5) {
+          color *= vec3(.79,1.08,.91);
+        } else {
+          color = mix(color,tint*variation,.8);
+        }
+      }
       vec3 localLight = flashColor.rgb*flash*flashPosition.w;
       vec3 localReflection = vec3(0.0);
       float sheen = plated ? (oxideSteel ? .13 : .30)+wornMetal*.49 : wetMask*.62+soilSheen+(polymer ? .12 : 0.0);
@@ -1352,6 +1371,10 @@ const LIGHTING_FRAGMENT = `
       color += horizon*vec3(.29,.44,.47)*(.34+.66*fresnel);
     } else if (kind < 6.5 || beacon) {
       color *= 1.23;
+    }
+    if (landscape>.5 && landscape<1.5 && (foliage || leaves)) {
+      float cap = smoothstep(.1,.94,geometryNormal.y+.52*noiseAt(p.xz*.78));
+      color = mix(color,vec3(.71,.81,.94)*(ambient+.51*sunlight),cap*.86);
     }
     vec2 wind = vec2(time*.013,-time*.007);
     vec2 mistUV = mix(eye.xz,p.xz,.59)*vec2(.008,.015)+wind;
@@ -2806,7 +2829,7 @@ class Renderer extends Camera {
         "time", "windTime", "shadowTexel", "shadowsEnabled", "flashPosition", "flashColor", "blastLight[0]", "blastTint[0]", "burnSite[0]", "chaseTarget",
         "reflectionPass", "reflectionsEnabled", "reflectionMap", "viewportSize", "mirrorHeight",
         "fixture[0]", "glowColor[0]", "fixtureLimit", "headlamp", "lampDir", "headlampStrength", "liquidBounds", "dryRects[0]",
-        "flood[0]","floodHaze","cityMap"], this.fragmentPrecision);
+        "flood[0]","floodHaze","cityMap","landscape"], this.fragmentPrecision);
   }
 
   applyRenderQuality(quality) {
@@ -3994,6 +4017,7 @@ class Renderer extends Camera {
     gl.uniform2f(uniforms.viewportSize,width,height);
     gl.uniform1f(uniforms.mirrorHeight,this.mirrorHeight);
     gl.uniform4fv(uniforms.liquidBounds,this.liquidBounds);
+    gl.uniform1f(uniforms.landscape,["taiga","canyon","amber","delta","cinder"].indexOf(this.mission.biome)+1);
     gl.uniform1f(uniforms.cityMap,Number(Boolean(this.mission.city)));
     gl.uniform4fv(uniforms["dryRects[0]"],this.dryRects);
     gl.uniform4fv(uniforms["flood[0]"],this.floodData);

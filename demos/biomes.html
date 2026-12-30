@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iron Surge · Atlas biomów</title>
+<style>
+*{box-sizing:border-box}body{max-width:1260px;margin:0 auto;padding:2vw;background:#091116;color:#eff4f3;font:16px/1.5 system-ui}
+header,footer,nav,label{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #35444a;padding-bottom:15px;justify-content:space-between}
+h1{font-size:clamp(20px,3vw,34px);letter-spacing:-.045em;margin:0}
+i{font-weight:950;color:#ffad57}small{font:600 12px monospace;letter-spacing:.08em;color:#9bb6bf}
+button,select{font:600 15px system-ui;color:#ecf0ee;padding:10px 14px;border:1px solid #344850;background:#16262c;border-radius:6px;cursor:pointer}
+button[aria-pressed=true]{background:#ffb365;color:#11171d}
+nav,footer{margin:18px 0}
+#grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+figure{margin:0;position:relative;cursor:pointer;overflow:hidden;border-radius:6px}
+img{display:block;width:100%;aspect-ratio:16/9}
+figcaption{position:absolute;inset:auto 0 0;padding:38px 16px 13px;background:linear-gradient(transparent,#071016e8);font-size:clamp(14px,2vw,22px);font-weight:750}
+figcaption small{color:#ffb365;margin-right:10px}
+#split{position:relative;aspect-ratio:16/9;--pos:50%}
+#split img,#split b,input{position:absolute;inset:0;width:100%;height:100%;margin:0}
+#left{clip-path:inset(0 calc(100% - var(--pos)) 0 0)}
+#split b{width:3px;left:var(--pos);background:#fff;box-shadow:0 0 7px #000}
+#split b:after{content:"↔";position:absolute;top:50%;transform:translate(-50%,-50%);border-radius:50%;background:#fff;color:#0f1518;padding:6px 11px;font-size:21px}
+input{cursor:ew-resize;opacity:0}
+@media(max-width:640px){#grid{grid-template-columns:1fr}select{max-width:78vw}body{padding:4vw}button,select{font-size:13px}}
+[hidden]{display:none!important}
+</style>
+<header><h1><i>IRON SURGE</i> / Atlas biomów</h1><small>SOUTHERN FLOODGATES · WEBGL</small></header>
+<nav><button id="road">Droga</button><button id="bank">Brzeg rzeki</button><button id="all" style="margin-left:auto">Siatka</button><button id="compare">Suwak</button></nav>
+<section id="grid"></section>
+<section id="pair" hidden>
+<footer><label>A <select id="a"></select></label><label>B <select id="b"></select></label></footer>
+<div id="split"><img id="right" alt="B"><img id="left" alt="A"><b></b><input type="range" min="0" max="100" value="50" aria-label="Linia podziału"></div>
+</section>
+<p id="info">Wybierz zdjęcie, żeby zestawić je z oryginalnym terenem. Oba ujęcia zachowują pozycję kamery i układ mapy.</p>
+<script>
+const frames=[["Oryginał", "images/6249210c9754e68c.webp", "images/9690936758eaa9c7.webp"], ["Śnieżna tajga", "images/ef10ec14252af17a.webp", "images/48a8a1ae639ed2b6.webp"], ["Czerwony kanion", "images/e37f49dc9804a0db.webp", "images/ece8e8a99f7aa06f.webp"], ["Jesienny las", "images/83bcfdecfeba99ac.webp", "images/330f2c65b44af753.webp"], ["Tropikalna delta", "images/eebce8b130593961.webp", "images/f85fda2efc65b42d.webp"], ["Wulkaniczne pustkowie", "images/c07bd044ac36466e.webp", "images/2773dea3e8ead619.webp"]];
+const el=id=>document.getElementById(id);
+let view=1, split=false;
+for (const [i,[name]] of frames.entries()) {
+  for (const id of ["a","b"]) el(id).add(new Option(name,i));
+  const card=document.createElement("figure");
+  card.tabIndex=0;
+  card.setAttribute("role","button");
+  card.innerHTML='<img alt=""><figcaption><small>0'+i+'</small>'+name+'</figcaption>';
+  card.onclick=()=>{el("a").value=0;el("b").value=i||1;split=true;paint();window.scrollTo(0,0)};
+  card.onkeydown=e=>{if(e.key==="Enter")card.click()};
+  el("grid").append(card);
+}
+el("b").value=1;
+function paint(){
+  el("grid").hidden=split;
+  el("pair").hidden=!split;
+  for (const [id,on] of Object.entries({all:!split,compare:split,road:view===1,bank:view===2}))
+    el(id).setAttribute("aria-pressed",on);
+  for (const [i,card] of [...el("grid").children].entries())card.firstChild.src=frames[i][view];
+  el("left").src=frames[el("a").value][view];
+  el("right").src=frames[el("b").value][view];
+}
+el("a").onchange=el("b").onchange=paint;
+el("all").onclick=()=>{split=false;paint()};
+el("compare").onclick=()=>{split=true;paint()};
+el("road").onclick=()=>{view=1;paint()};
+el("bank").onclick=()=>{view=2;paint()};
+document.querySelector("input").oninput=e=>el("split").style.setProperty("--pos",e.target.value+"%");
+paint();
+</script>
+</html>
