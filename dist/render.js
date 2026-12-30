@@ -98,6 +98,7 @@ const SCENE_VERTEX = `
   attribute float material;
   uniform vec3 eye, right, up, front;
   uniform vec2 zoom;
+  uniform vec2 sampleShift;
   ${CANOPY_WIND}
   uniform float clipNear, viewDistanceScale;
   varying vec3 worldPoint, tint, surfaceNormal, texturePoint;
@@ -143,6 +144,7 @@ const SCENE_VERTEX = `
     depth = dot(delta, front);
     gl_Position = vec4(dot(delta,right)*zoom.x, dot(delta,up)*zoom.y,
       depth*(1.0+clipNear*(.00375/viewDistanceScale))-2.0*clipNear, depth);
+    gl_Position.xy += sampleShift*depth;
     worldPoint = position;
     texturePoint = surfacePoint;
     surfaceNormal = shadeNormal;
@@ -230,6 +232,7 @@ const LIGHTING_FRAGMENT = `
   }
 #endif
   uniform vec2 zoom;
+  uniform vec2 sampleShift;
   uniform vec4 flashPosition, flashColor;
   uniform vec4 blastLight[2], burnSite[3];
   ${CRATER_CLIP}
@@ -252,7 +255,7 @@ const LIGHTING_FRAGMENT = `
   uniform vec2 viewportSize;
   uniform vec2 grassCenter;
   uniform float grassDensity;
-  uniform float terrainDetail, waterDetail;
+  uniform float terrainDetail, waterDetail, parallaxStrength;
   uniform float mirrorHeight;
   uniform float cityMap;
   uniform vec4 liquidBounds, dryRects[4];
@@ -398,6 +401,21 @@ const LIGHTING_FRAGMENT = `
     p = turn*p*2.13+vec2(.34,.18);
     field += noiseAt(p)*.29;
     return field+noiseAt(turn*p*2.07)*.17;
+  }
+
+  // Intersect a local height field, interpolating the last two samples.
+  vec2 parallaxUV(vec2 uv,vec2 tangent,float incidence,vec2 scale,float distanceToEye) {
+    if (parallaxStrength<=0.0 || distanceToEye>=20.0) return uv;
+    vec2 delta = tangent*.003*parallaxStrength*(1.0-smoothstep(9.0,20.0,distanceToEye))/max(.28,abs(incidence));
+    float prev = 1.0-texture2D(surfaceDetail,uv*scale).g;
+    for (int i=1;i<=12;i++) {
+      vec2 nextUV = uv-delta;
+      float gap = 1.0-texture2D(surfaceDetail,nextUV*scale).g-float(i)/12.0;
+      if (gap<=0.0) return mix(uv,nextUV,prev/max(.0001,prev-gap));
+      uv = nextUV;
+      prev = gap;
+    }
+    return uv;
   }
 
 #ifdef FOREST_SOIL
@@ -612,6 +630,7 @@ const LIGHTING_FRAGMENT = `
       float micro = 1.0-smoothstep(23.0,104.0,depth);
       float wornMetal = 0.0;
       if (cityWall) {
+        if (t.z>=2.0) t.xy = parallaxUV(t.xy,vec2(dot(view.xz,vec2(n.z,-n.x)),view.y),dot(n,view),vec2(2.0),depth);
         vec2 bay = fract(t.xy);
         float glassTower = step(1.0,t.z)* (1.0-step(2.0,t.z));
         float masonry = step(2.0,t.z);
@@ -743,6 +762,7 @@ const LIGHTING_FRAGMENT = `
         }
       } else if (concrete) {
         vec2 face = abs(n.y) > .64 ? t.xz : (abs(n.x) > abs(n.z) ? t.zy : t.xy);
+        face = parallaxUV(face,abs(n.y)>.64 ? view.xz : (abs(n.x)>abs(n.z) ? view.zy : view.xy),dot(n,view),vec2(.8),depth);
         if (surfaceColorEnabled) {
           float detailColor = texture2D(surfaceColor,face*vec2(.21,.32)).g*(255.0/128.0);
           color *= mix(1.0,detailColor,micro);
@@ -777,6 +797,7 @@ const LIGHTING_FRAGMENT = `
         }
       } else if (facade) {
         vec2 face = abs(n.x) > abs(n.z) ? t.zy : t.xy;
+        face = parallaxUV(face,abs(n.y)>.64 ? view.xz : (abs(n.x)>abs(n.z) ? view.zy : view.xy),dot(n,view),vec2(.8),depth);
         float plate = smoothstep(.42,.493,abs(fract(face.x*.24+.37)-.5));
         float ribAngle = face.x*13.3;
         float rib = .5+.5*cos(ribAngle);
@@ -879,6 +900,9 @@ const LIGHTING_FRAGMENT = `
           soilSheen = seep*.24*(1.0-grassCover*.83);
         }
       } else if (kind < 0.5) {
+        if (weights.x>max(weights.y,weights.z)) t.zy = parallaxUV(t.zy,view.zy,view.x,vec2(.29),depth);
+        else if (weights.y>weights.z) t.xz = parallaxUV(t.xz,view.xz,view.y,vec2(.29),depth);
+        else t.xy = parallaxUV(t.xy,view.xy,view.z,vec2(.29),depth);
         vec3 rock = texture2D(grain,t.zy*.24).rgb*weights.x
           +texture2D(grain,t.xz*.24).rgb*weights.y+texture2D(grain,t.xy*.24).rgb*weights.z;
         float mineral = texture2D(surfaceDetail,t.zy*.29).g*weights.x
@@ -899,7 +923,7 @@ const LIGHTING_FRAGMENT = `
         }
         vec3 grit = texture2D(grain,p.xz*.21).rgb;
         vec4 spread = texture2D(surfaceDetail,p.xz*.076+vec2(.19,.36));
-        vec2 warped = p.xz+vec2(grit.r-.5,grit.b-.5)*1.30;
+        vec2 warped = parallaxUV(p.xz,view.xz,view.y,vec2(.57),depth)+vec2(grit.r-.5,grit.b-.5)*1.30;
         float mineral = texture2D(surfaceDetail,warped*.291).g;
         float aggregate = texture2D(surfaceDetail,p.xz*.91+vec2(.13,.31)).g;
         float grainFade = 1.0-smoothstep(17.0,76.0,depth);
@@ -950,7 +974,7 @@ const LIGHTING_FRAGMENT = `
           vec3 coord = p/3.2;
           vec2 uv = coord.xz;
           if (reflectionPass<.5 && depth<14.0 && weights.y>.65)
-            uv = reliefUV(uv,view,weights.y*(1.0-smoothstep(6.0,14.0,depth)));
+            uv = reliefUV(uv,view,(1.0+1.6*parallaxStrength)*weights.y*(1.0-smoothstep(6.0,14.0,depth)));
           vec4 relief = texture2D(soilRelief,uv);
           vec3 earth = texture2D(soilAlbedo,uv).rgb;
           vec2 topNormal = relief.rg*2.0-1.0;
@@ -1270,6 +1294,7 @@ const LIGHTING_FRAGMENT = `
         bool trunk = abs(texturePoint.y-.5)<.004;
         float around = trunk ? texturePoint.x*2.0 : p.x+p.z;
         vec2 barkUV = vec2(around+.054*warp,p.y+.043*warp);
+        barkUV = parallaxUV(barkUV,vec2(dot(view.xz,vec2(n.z,-n.x)),view.y),dot(n,view),vec2(1.0,.36),depth);
         vec3 fibers = texture2D(grain,barkUV*vec2(2.0,.24)).rgb;
         float relief = texture2D(surfaceDetail,barkUV*vec2(1.0,.36)).g;
         float nearBark = 1.0-smoothstep(9.0,32.0,depth);
@@ -1406,6 +1431,7 @@ const SKY_FRAGMENT = `
   ${INDUSTRIAL_LIGHT}
   uniform float mirrorSky;
   uniform vec2 zoom;
+  uniform vec2 sampleShift;
   uniform sampler2D grain;
   uniform float time, volumeEnabled;
   uniform vec2 storm;
@@ -1422,7 +1448,7 @@ const SKY_FRAGMENT = `
   }
 
   void main() {
-    vec3 ray = normalize(front + right*screen.x/zoom.x + up*screen.y/zoom.y);
+    vec3 ray = normalize(front + right*(screen.x-sampleShift.x)/zoom.x + up*(screen.y-sampleShift.y)/zoom.y);
     float rise = clamp(ray.y, 0.0, 1.0);
     float facing = clamp(dot(ray,sun),0.0,1.0);
     float sunset = 1.0-smoothstep(.22,.54,sun.y);
@@ -1481,6 +1507,7 @@ const PARTICLE_VERTEX = `
   attribute vec2 variation;
   uniform vec3 eye, right, up, front;
   uniform vec2 zoom;
+  uniform vec2 sampleShift;
   uniform float clipNear, viewDistanceScale;
   varying vec2 coord, detail;
   varying vec4 diffuse;
@@ -1492,6 +1519,7 @@ const PARTICLE_VERTEX = `
     viewerDistance = length(delta);
     gl_Position = vec4(dot(delta,right)*zoom.x,dot(delta,up)*zoom.y,
       depth*(1.0+clipNear*(.00375/viewDistanceScale))-2.0*clipNear,depth);
+    gl_Position.xy += sampleShift*depth;
     coord = uv;
     diffuse = shade;
     detail = variation;
@@ -2266,7 +2294,7 @@ function uploadEnvironmentCube(gl,texture,faces) {
   gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
 }
 
-const CAMERA_UNIFORMS = ["eye", "right", "up", "front", "zoom"];
+const CAMERA_UNIFORMS = ["eye", "right", "up", "front", "zoom", "sampleShift"];
 const LIGHT_UNIFORMS = ["sun", "lightRight", "lightUp", "lightCenter", "lightDepthCenter", "shadowReach"];
 
 function addReflectionReceivers(vertices,receivers) {
@@ -2765,7 +2793,7 @@ class Renderer extends Camera {
     if (environmentMap) fillUniforms.push("sharpEnvironment","roughEnvironment","environmentRangeLog","probeCenter","probeHalfSize");
     return gpuProgram(this.gl, SCENE_VERTEX, fragment, ["point", "color", "normal", "material","surfacePoint"],
       [...CAMERA_UNIFORMS, ...LIGHT_UNIFORMS, "clipNear", "viewDistanceScale", "grassCenter", "grassDensity", "fog", "mist", "sunlight", "ambient", "shadowMap", "grain", "surfaceDetail", "leafMask",
-        "terrainDetail", "waterDetail", "exposureScale", "weatherWetness", "lowFog", ...fillUniforms,
+        "terrainDetail", "waterDetail", "parallaxStrength", "exposureScale", "weatherWetness", "lowFog", ...fillUniforms,
         "surfaceColor", "surfaceColorEnabled","treadMarks[0]","trackPose","trackWidth","markCount","shockFront","craters[0]","impacts[0]","charCenters[0]","charCount",
         ...(soil ? ["soilAlbedo","soilRelief","scannedSoil"] : []),
         "time", "windTime", "shadowTexel", "shadowsEnabled", "flashPosition", "flashColor", "blastLight[0]", "blastTint[0]", "burnSite[0]", "chaseTarget",
@@ -3259,6 +3287,7 @@ class Renderer extends Camera {
     gl.uniform3fv(program.uniforms.up,up);
     gl.uniform3fv(program.uniforms.front,front);
     gl.uniform2fv(program.uniforms.zoom,this.zoom);
+    gl.uniform2fv(program.uniforms.sampleShift,mirrored ? [0,0] : this.graphics?.shift ?? [0,0]);
     gl.uniform1f(program.uniforms.clipNear,this.depthNear());
     gl.uniform1f(program.uniforms.viewDistanceScale,this.quality.viewDistanceScale);
     gl.uniform1f(program.uniforms.exposureScale,mirrored ? 1 : this.exposureScale);
@@ -3424,6 +3453,7 @@ class Renderer extends Camera {
     const bloomOn = bloomStrength>0;
     // AO and solar scattering share one depth reconstruction and one RGBA target.
     const aoQuality = Math.max(AMBIENT_OCCLUSION_QUALITY[ambientOcclusion],
+      this.graphics?.enabled && this.graphics.level!=="medium" ? 1 : 0,
       this.quality.volumetricLight && this.shadow ? 2 : 0);
     if (aoQuality && this.canSampleSceneDepth===undefined) {
       this.canSampleSceneDepth = this.fragmentPrecision==="highp" && Boolean(gl.getExtension("WEBGL_depth_texture"));
@@ -3454,7 +3484,7 @@ class Renderer extends Camera {
       if (!scene && sampleDepth) scene = this.createRenderTarget(width,height,gl.LINEAR,true,hdrType);
     }
     if (!scene && sampleDepth) scene = this.createRenderTarget(width,height,gl.LINEAR,"texture");
-    if (!scene && (postProcessing || antiAliasing)) scene = this.createRenderTarget(width,height,gl.LINEAR);
+    if (!scene && (postProcessing || antiAliasing || this.graphics?.enabled)) scene = this.createRenderTarget(width,height,gl.LINEAR);
     if (reuseAO && !scene?.sampledDepth) this.deleteRenderTarget(reuseAO);
     if (!scene) {
       if (reuseBloom) {
@@ -3485,7 +3515,7 @@ class Renderer extends Camera {
     else {
       if (horizontal) this.deleteRenderTarget(horizontal);
       if (vertical) this.deleteRenderTarget(vertical);
-      if (!antiAliasing && colorGrade==="off" && !scene.hdr && !this.post.ao) {
+      if (!this.graphics?.enabled && !antiAliasing && colorGrade==="off" && !scene.hdr && !this.post.ao) {
         this.deleteRenderTarget(scene);
         this.post = null;
       }
@@ -3556,7 +3586,7 @@ class Renderer extends Camera {
       blur(horizontal,scene,1/horizontal.width,0,1);
       blur(vertical,horizontal,0,1/vertical.height,0);
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,this.graphics?.active ? this.graphics.targets[0].fb : null);
     gl.viewport(0,0,scene.width,scene.height);
     gl.useProgram(composite.program);
     gl.activeTexture(gl.TEXTURE0);
@@ -3594,6 +3624,7 @@ class Renderer extends Camera {
     gl.uniform1i(composite.uniforms.colorGrade,COLOR_GRADES[this.quality.colorGrade]);
     if (scene.hdr) gl.uniform1i(composite.uniforms.toneOperator,Number(this.quality.toneMapping==="aces"));
     this.drawScreen(composite);
+    if (this.graphics?.active) this.graphics.finish(scene);
   }
 
   setPointLights(lights = []) {
@@ -3684,7 +3715,8 @@ class Renderer extends Camera {
     if (!width || !height) return;
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
-    if (quality.postProcessing || quality.antiAliasing || quality.hdrScene || quality.ambientOcclusion!=="off" || quality.volumetricLight) this.preparePost(width,height);
+    if (quality.postProcessing || quality.antiAliasing || quality.hdrScene || quality.ambientOcclusion!=="off" || quality.volumetricLight || this.graphics?.enabled) this.preparePost(width,height);
+    this.graphics?.begin(this.post?.scene,time);
     this.markCount = collectGrassContacts(particles,player,this.treadMarks,this.trackPose);
     this.trackWidth = player && !player.hover && player.hp>0 && player.jump?.stage!=="air"
       ? 1.10*(player.vehicle?.scale?.[0] ?? 1) : 0;
@@ -3853,6 +3885,7 @@ class Renderer extends Camera {
     gl.uniform3fv(sky.uniforms.sunlight,mission.sunlight);
     gl.uniform3fv(sky.uniforms.fog,mission.fog);
     gl.uniform2fv(sky.uniforms.zoom,this.zoom);
+    gl.uniform2fv(sky.uniforms.sampleShift,mirrored ? [0,0] : this.graphics?.shift ?? [0,0]);
     gl.uniform1f(sky.uniforms.time,time);
     gl.uniform1i(sky.uniforms.grain,0);
     this.drawScreen(sky);
@@ -3863,6 +3896,7 @@ class Renderer extends Camera {
     gl.uniform4fv(uniforms.chaseTarget,chaseTarget ? [...chaseTarget,1] : [0,0,0,0]);
     for (const name of ["eye","right","up","front"]) gl.uniform3fv(uniforms[name],camera[name]);
     gl.uniform2fv(uniforms.zoom,this.zoom);
+    gl.uniform2fv(uniforms.sampleShift,mirrored ? [0,0] : this.graphics?.shift ?? [0,0]);
     gl.uniform1f(uniforms.clipNear,this.depthNear());
     gl.uniform1f(uniforms.viewDistanceScale,this.quality.viewDistanceScale);
     const [grassX,grassZ] = this.grassFocus ?? [camera.eye[0],camera.eye[2]];
@@ -3889,6 +3923,7 @@ class Renderer extends Camera {
       gl.uniform3fv(uniforms.skyFill,this.skyFill);
       gl.uniform3fv(uniforms.groundFill,this.groundFill);
     }
+    gl.uniform1f(uniforms.parallaxStrength,this.graphics?.active && !mirrored ? this.graphics.settings.parallax : 0);
     gl.uniform1f(uniforms.terrainDetail,Number(this.quality.terrainDetail));
     gl.uniform1f(uniforms.waterDetail,Number(this.quality.waterDetail));
     for (const name of ["fog","mist","sunlight","ambient"]) {

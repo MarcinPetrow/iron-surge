@@ -1,0 +1,31 @@
+<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Iron Surge · Faza 11</title>
+<style>
+*{box-sizing:border-box}body{max-width:1360px;margin:auto;padding:3vw;background:#0d1214;color:#edf2f2;font:16px system-ui}
+header,footer,nav{display:flex;align-items:center;gap:7px;flex-wrap:wrap}header,footer{justify-content:space-between}
+h1{font-size:clamp(23px,4vw,36px);letter-spacing:-.05em;margin:0}i{color:#ffb36b}small{font:12px monospace;color:#abc1c7;letter-spacing:.07em}
+nav{margin:22px 0 14px}button{background:#1d282c;color:#eee;font:600 14px system-ui;padding:10px 13px;border:0;border-radius:4px;cursor:pointer}
+button[aria-pressed=true],button:hover{background:#ffb36b;color:#131619}
+main{position:relative;aspect-ratio:16/9;--x:50%;overflow:hidden}img,input,main b{position:absolute;inset:0;width:100%;height:100%;margin:0}
+#after{clip-path:inset(0 0 0 var(--x))}main b{width:2px;left:var(--x);background:white;box-shadow:0 0 5px #111}b:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);background:white;color:#111;padding:6px 9px;border-radius:50%}
+input{opacity:0;cursor:ew-resize;touch-action:pan-y}main:focus-within{outline:2px solid #ffb36b}span{position:absolute;top:10px;background:#0d1115dc;padding:6px 10px;font:700 12px monospace;letter-spacing:.12em}
+footer{margin-top:12px}p{color:#c6d2dc;font-size:15px;line-height:1.55;max-width:80ch}footer button{padding:7px 12px}
+.focus main{position:fixed;inset:0;z-index:5;width:min(100vw,177.7778vh);margin:auto;box-shadow:0 0 0 100vmax #06090d}
+.focus #zoom{position:fixed;bottom:6px;right:6px;z-index:6}
+@media(max-width:480px){footer button{padding:7px 8px;font-size:12px}nav button{font-size:12px;padding:8px}nav{gap:5px}}
+</style><header><a href="./index.html" style="color:#eaae64;text-decoration:none;font-weight:600">← Wszystkie fazy</a><h1>IRON <i>SURGE</i> / GRAPHICS LAB</h1><small>WEBGL · HIGH · 1280 × 720</small></header><nav></nav>
+<main><img id="before" alt="Faza 10"><img id="after" alt="Faza 11"><b></b><span style="left:10px">FAZA 10</span><span style="right:10px">FAZA 11</span><input type="range" min="0" max="100" value="50" aria-label="Położenie linii porównania"></main>
+<footer><div><button onclick="slide(100)">Faza 10</button> <button onclick="slide(50)">50 / 50</button> <button onclick="slide(0)">Faza 11</button> <button id="zoom">Powiększ ↗</button></div><small>SOUTHERN FLOODGATES</small></footer><p></p><small>Przesuń linię lub wybierz fazę. High kontra High z efektami Cinematic. Ta sama kamera, pogoda i chwila symulacji. Wstrząsy kamery wyłączone.</small>
+<script>
+const frames=[["Mokra droga", "Zachód słońca w deszczu · 0,97 s · Sprawdź odbicie gąsienic oraz czerwonych lamp pod pojazdem.", "images/3c6601c80766c54d.webp", "images/4ef22a8f4b94ed84.webp"], ["Pancerz", "Dzień · 0,97 s · Porównaj krawędzie płyt pancerza i cienie przy kołach.", "images/8e7182bdb3f96c3c.webp", "images/e7066d2000b87a5e.webp"], ["Podszyt", "Dzień · 0,97 s · Sprawdź krawędzie traw, relief kory i światło pod drzewami.", "images/a9e471daac32891e.webp", "images/18a459ed6c943317.webp"], ["Detonacja", "Noc w deszczu · 0,43 s · Porównaj poświatę wokół fali uderzeniowej i widoczność tła.", "images/56db8d0ab0e9a1b0.webp", "images/b2474e90696c49df.webp"], ["Zapora", "Mglisty zachód · 0,97 s · Porównaj dalszy plan i przejścia między światłem a cieniem.", "images/18d8f93c1771705e.webp", "images/7ddf648050f89d9f.webp"]],q=s=>document.querySelector(s),range=q("input");
+function slide(x){range.value=x;q("main").style.setProperty("--x",x+"%")}
+function zoom(on){document.body.classList.toggle("focus",on);q("#zoom").textContent=on?"Wróć ↙":"Powiększ ↗"}
+q("#zoom").onclick=()=>zoom(!document.body.classList.contains("focus"));
+document.onkeydown=e=>{if(e.key==="Escape")zoom(false)};
+range.oninput=()=>slide(range.value);
+function show(i){
+q("#before").src=frames[i][2];q("#after").src=frames[i][3];
+document.querySelectorAll("nav button").forEach((el,j)=>el.setAttribute("aria-pressed",i===j));
+q("p").textContent=frames[i][1]
+}
+frames.forEach(([name],i)=>{let b=document.createElement("button");b.textContent=name;b.onclick=()=>show(i);q("nav").append(b)});show(0)
+</script></html>

@@ -12,7 +12,7 @@
   <script defer src="spatial.js?v=983a7e892e74"></script>
   <script id="map-script" data-sha256="1d96b4e431656cddb2b1d9fc5ad3d8caa7360906803bd4f0b688a4a983721dc8" defer src="maps.js?v=1d96b4e43165"></script>
   <script defer src="particles.js?v=2ac4c796db4e"></script>
-  <script defer src="render.js?v=97b37a36976c"></script>
+  <script defer src="render.js?v=626328888ad3"></script>
   <script defer src="audio.js?v=aaf074c0caf5"></script>
   <script defer src="combat.js?v=f06d334eabad"></script>
   <script defer src="vehicle-model.js?v=3ef203c37155"></script>
@@ -23,7 +23,8 @@
   <script defer src="map-definition.js?v=5cc063a907f6"></script>
   <script defer src="simulation.js?v=8302fe1b8f79"></script>
   <script defer src="battlefield.js?v=923d693adaee"></script>
-  <script defer src="game.js?v=09bf54c53ede"></script>
+  <script defer src="graphics.js?v=6239250a65a7"></script>
+  <script defer src="game.js?v=564e1ca89127"></script>
   <script defer src="coop-state.js?v=c73cee720af4"></script>
   <script defer src="coop-peer.js?v=4e60a74602fa"></script>
   <script defer src="coop.js?v=06d0fb01a059"></script>
@@ -63,6 +64,11 @@
             <option value="low">Low</option><option value="medium">Medium</option>
             <option value="high">High</option><option value="ultra">Ultra</option>
             <option value="custom">Custom</option>
+          </select></label>
+          <label>Graphics FX<select id="render-graphics">
+            <option value="auto">Match quality</option><option value="low">Off</option>
+            <option value="medium">Medium</option><option value="high">High</option>
+            <option value="ultra">Ultra</option><option value="cinematic">Cinematic</option>
           </select></label>
           <div class="render-settings-fields" id="render-custom" hidden>
             <label>Resolution scale<select id="render-resolution">

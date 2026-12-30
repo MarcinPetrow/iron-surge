@@ -45,7 +45,18 @@ function save(key, value) {
   catch { /* Games can still be played with storage disabled. */ }
 }
 
+let graphicsLevel = recall("iron-surge-graphics","auto");
+
 function bindRenderSettings() {
+  const graphics = get("render-graphics");
+  if (graphics) {
+    graphics.value = graphicsLevel;
+    graphics.addEventListener("change",() => {
+      graphicsLevel = graphics.value;
+      save("iron-surge-graphics",graphicsLevel);
+      if (state==="paused" && renderer instanceof Renderer) renderScene();
+    });
+  }
   const preset = get("render-preset"), custom = get("render-custom");
   const resolution = get("render-resolution"), shadows = get("render-shadows");
   const reflections = get("render-reflections"), bloom = get("render-bloom");
@@ -777,6 +788,15 @@ function renderScene(sample) {
   const submitStarted = sample ? performance.now() : 0;
   // The combat batch contains vehicles, scenery and effects. Reflection receivers live in the terrain.
   renderer.reduceMotion = hudSettings.reduced || !hudSettings.screenEffects;
+  if (typeof GraphicsPipeline!=="undefined" && renderer instanceof Renderer) {
+    const pipeline = renderer.graphics ??= new GraphicsPipeline(renderer);
+    const preset = renderer.quality.preset;
+    const level = graphicsLevel==="auto" ? (preset==="custom" ? "low" : preset) : graphicsLevel;
+    if (level!==pipeline.level || pipeline.reduced!==renderer.reduceMotion) {
+      pipeline.reduced = renderer.reduceMotion;
+      pipeline.configure(level,pipeline.reduced ? {taa:0,chroma:0,dof:0} : null);
+    }
+  }
   renderer.render(mesh, effects, time, particles.live, player,false);
   if (sample) sample.cpu.renderer = performance.now()-submitStarted;
 }
