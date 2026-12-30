@@ -744,6 +744,7 @@ class MissionSimulation {
   }
 
   updateEnemies(dt) {
+    this.tactics?.plan();
     const {players,enemies,time} = this;
     for (const unit of enemies) {
       if (unit.hp <= 0) continue;
@@ -760,7 +761,9 @@ class MissionSimulation {
       const {profile,weave} = unit;
       const mobility = this.chilled(unit) ? .52 : 1;
       unit.cooldown -= dt;
-      if (range > profile.range+16) {
+      const order = this.tactics?.units.get(unit);
+      if (order && (!order.sees || this.tactics.phase==="rest")) unit.warning = null;
+      if (order ? !order.target && !order.route.length : range > profile.range+16) {
         unit.warning = null;
         unit.lastSpeed = 0;
         continue;
@@ -771,20 +774,37 @@ class MissionSimulation {
       const retreat = profile.tactic === "hold" && range < profile.spacing*.75;
       const advance = range > profile.spacing+4 || profile.tactic === "rush" && range > profile.spacing;
       let path = at+(orbit ? weave*Math.PI*.48 : retreat ? Math.PI : Math.sin(time+unit.x)*.15);
-      if (this.destruction && advance && !retreat) path = this.destruction.steer(unit,player,path);
-      const speed = unit.warning || !(orbit || retreat || advance) ? 0 : profile.speed*mobility*(retreat ? .66 : 1);
+      if (!order && this.destruction && advance && !retreat) path = this.destruction.steer(unit,player,path);
+      let speed = unit.warning || !(orbit || retreat || advance) ? 0 : profile.speed*mobility*(retreat ? .66 : 1);
+      if (order) {
+        while (order.route.length && near(unit,order.route[0],.85)) order.route.shift();
+        const point = order.route[0];
+        speed = point && !unit.warning ? profile.speed*mobility : 0;
+        path = point ? Math.atan2(point.x-unit.x,point.z-unit.z) : unit.angle;
+        if (Math.abs(angleDelta(path,unit.angle))>1.1) speed = 0;
+      }
       if (!unit.warning) {
         const yaw = angleDelta(path,unit.angle)*Math.min(1,dt*5*mobility);
         unit.angle += yaw;
         if (!unit.hover) unit.trackTurn = (unit.trackTurn ?? 0)+yaw*1.235*IS09_HULL_SCALE[0]*unit.vehicle.scale[0];
       }
       const [fx,fz] = forward(unit.angle);
+      if (order && speed) {
+        const x = unit.x+fx*dt*speed, z = unit.z+fz*dt*speed;
+        if (!this.tactics.safe(unit,x,z) && this.tactics.danger(x,z)>=this.tactics.danger(unit.x,unit.z)) speed = 0;
+      }
       const traveled = speed ? this.move(unit,fx*dt*speed,fz*dt*speed,false) : 0;
       unit.lastSpeed = traveled/dt;
       unit.track = (unit.track ?? 0)+traveled;
       this.updateRide(unit,dt);
       if (range < 40) this.emit("wake",unit,traveled,speed,time);
 
+      if (order && (!order.sees || !this.visibleTo(unit,player) || this.tactics.phase==="rest")) {
+        unit.warning = null;
+        const look = order.target ?? order.goal;
+        if (look) unit.aim += angleDelta(Math.atan2(look.x-unit.x,look.z-unit.z),unit.aim)*Math.min(1,dt*4);
+        continue;
+      }
       if (unit.warning) {
         if (time >= unit.warning.firesAt) {
           this.shoot(unit,true);

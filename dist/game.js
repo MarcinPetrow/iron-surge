@@ -352,6 +352,7 @@ function prepareMission(index,room,{mission = missions[index],mapTest = false} =
     if (!room && !mapTest && typeof LivingWorld!=="undefined" && renderer.setEnvironment) {
       session.world = new LivingWorld(session.battlefield,session.player,{audio:sound});
     }
+    if (!room && !mapTest && typeof TacticalAI!=="undefined") session.tactics = new TacticalAI(session);
     if (!room && typeof CombatPhysics!=="undefined") {
       session.physics = new CombatPhysics(session,session.particles,session.wrecks,renderer.surface);
       if (demolition) session.destruction = new DestructionEngine(session,renderer,session.particles,session.wrecks);

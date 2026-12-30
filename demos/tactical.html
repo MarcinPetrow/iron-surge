@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iron Surge · AI 17 / 18</title>
+<style>
+*{box-sizing:border-box}body{max-width:1450px;margin:auto;padding:2vw 3vw;background:#091114;color:#f0f3ed;font:15px system-ui}
+header,nav,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+h1{font-size:clamp(23px,3vw,40px);margin:2px 0;letter-spacing:-.05em}
+small{font:13px monospace;letter-spacing:.045em;color:#a3b5b9}i,a{color:#ffb265}
+button{background:#152227;color:#e5e9e9;border:1px solid #2a3d43;border-radius:6px;cursor:pointer;padding:9px 13px;font:600 14px system-ui}
+button:hover,button[aria-pressed=true]{color:#101616;background:#ffb265}nav{margin:18px 0 10px}
+p{margin:9px 0;color:#bdcdd0;line-height:1.55}
+section{margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+article{background:#101d21;border:1px solid #2c4144;border-radius:8px;overflow:hidden}
+b,output{display:block;color:#a7bac5;padding:11px 15px}
+article+article b{color:#ffbb74}img{display:block;width:100%}output{color:#edf7f6;font:14px/1.6 monospace}
+h2{font-size:21px;margin:18px 0 4px}footer{margin-top:14px}
+@media(max-width:740px){.grid{grid-template-columns:1fr}button{padding:7px;font-size:12px}}
+</style>
+<header><div><small>IRON SURGE &nbsp; / &nbsp; 17 → 18</small><h1>Tactical <i>AI</i> · porównanie</h1></div><a href="../dist/tactical.html">Otwórz Lab ↗</a></header>
+<nav></nav>
+<main></main>
+<footer><p>Stała kamera, sześć wozów na starcie, ten sam ruch celu i te same zdarzenia. Pomiary od początku próby do wskazanej chwili. Cel rejestruje obrażenia bez utraty zdrowia. Linie ciągłe przedstawiają przebytą trasę, przerywane pokazują plan ruchu. Zaznaczono drugi wóz.</p></footer>
+<script>
+const frames=[["Brama", "Przejazd przez środek poligonu. Obserwuj rozdzielenie skrzydeł.", 8, "Strzały 19   ·   Obrażenia 225   ·   Aktywni 6   ·   Posiłki 0    /    0.9 s · Pierwszy strzał", "Strzały 22   ·   Obrażenia 262   ·   Aktywni 8   ·   Posiłki 2    /    5.4 s · Posiłki na mapie", "images/fd025eb2c32b0e06.webp", "images/834fdca21c49bb95.webp"], ["Zerwany kontakt", "Po 3 s pojawiają się dym i mgła. Cel skręca na wschód.", 7, "Strzały 17   ·   Obrażenia 173   ·   Aktywni 6   ·   Posiłki 0    /    3.0 s · Zasłona dymna", "Strzały 12   ·   Obrażenia 133   ·   Aktywni 6   ·   Posiłki 0    /    6.4 s · kontratak", "images/2d02befac43451b4.webp", "images/2922ce965ce7ca79.webp"], ["Utrata dowódcy", "W 3. sekundzie ginie dowódca, a drugi wóz traci 76% pancerza.", 6, "Strzały 14   ·   Obrażenia 146   ·   Aktywni 5   ·   Posiłki 0    /    3.0 s · Dowódca zniszczony", "Strzały 12   ·   Obrażenia 126   ·   Aktywni 5   ·   Posiłki 0    /    4.3 s · kontratak", "images/e432e9ec34901ac8.webp", "images/694ecceeded50b90.webp"], ["Zerwany most", "Po 2 s przeprawa się zapada. Pożar odcina zachodni objazd.", 9, "Strzały 23   ·   Obrażenia 242   ·   Aktywni 6   ·   Posiłki 0    /    2.0 s · Most zerwany", "Strzały 27   ·   Obrażenia 296   ·   Aktywni 8   ·   Posiłki 2    /    5.4 s · Posiłki na mapie", "images/28effd96510ed95a.webp", "images/a3166dbca0e72848.webp"], ["Kontratak", "Długi kontakt z celem. Obserwuj posiłki na granicy mapy i przerwę w ataku.", 14, "Strzały 34   ·   Obrażenia 410   ·   Aktywni 6   ·   Posiłki 0    /    0.9 s · Pierwszy strzał", "Strzały 32   ·   Obrażenia 368   ·   Aktywni 8   ·   Posiłki 2    /    10.7 s · przegrupowanie", "images/a10f5664444dc41f.webp", "images/40e6e6581892821b.webp"], ["Nocna burza", "Ograniczona widoczność. Porównaj moment pierwszego strzału.", 8, "Strzały 19   ·   Obrażenia 225   ·   Aktywni 6   ·   Posiłki 0    /    0.9 s · Pierwszy strzał", "Strzały 0   ·   Obrażenia 0   ·   Aktywni 6   ·   Posiłki 0    /    Oczekiwanie", "images/f82012cd5984fff3.webp", "images/2fc1e6869fa7ad9f.webp"]];
+function show(k) {
+  document.querySelectorAll("nav button").forEach((b,j)=>b.setAttribute("aria-pressed",j===k));
+  document.querySelectorAll("section").forEach((s,j)=>s.hidden=k!==frames.length && j!==k);
+}
+frames.forEach(([title,caption,t,a,b,before,after])=>{
+  const section=document.createElement("section");
+  section.innerHTML='<h2>'+title+' &nbsp; <small>'+t+' s</small></h2><p>'+caption+'</p><div class="grid">'+
+    [before,after].map((src,i)=>'<article><b>'+(i?'18 &nbsp; / &nbsp; PO':'17 &nbsp; / &nbsp; PRZED')+'</b><img alt="'+title+' · faza '+(17+i)+'" src="'+src+'"><output>'+[a,b][i]+'</output></article>').join("")+'</div>';
+  document.querySelector("main").append(section);
+});
+[...frames.map(f=>f[0]),"Wszystkie"].forEach((name,i)=>{
+  const b=document.createElement("button");
+  b.textContent=name;
+  b.onclick=()=>show(i);
+  document.querySelector("nav").append(b);
+});
+show(0);
+</script></html>
