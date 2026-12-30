@@ -122,6 +122,8 @@ class DestructionEngine {
       this.fx.splash([x,0,z],FX_UP,36,1.38);
     }
     if (cell.chain) this.queue.push({at:this.time+.16+this.random()*.17,chain:cell.chain,center});
+    const cue = cell.deck ? "bridge-fall" : gravity && cell.slab ? "collapse" : material;
+    this.sim.emit("sound",cue,center);
     this.dust(center,glass?.46:cell.slab?2.7:Math.min(2.4,.75+energy*.48));
     this.fx.spray(metal?"spark":glass?"ice":"debris",center,[0,.82,-.6],glass?14:9,
       7*energy,metal?[1,.57,.18]:tint,1.7);
@@ -177,7 +179,7 @@ class DestructionEngine {
         this.queue.push({at:this.time+i*.21,point:[origin[0]+Math.sin(i*3)*2,origin[1]+i*.38,origin[2]+Math.cos(i)*2]});
       }
     }
-    this.sim.emit("sound","explosion",origin);
+    this.sim.emit("sound",electric ? "arc" : ammo ? "ammo" : "fuel",origin);
     this.blast(origin,electric?145:ammo?205:175,electric?8:ammo?11:10);
   }
 

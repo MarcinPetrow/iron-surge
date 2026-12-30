@@ -521,6 +521,7 @@ class MissionSimulation {
     const bounce = hit.unit && !hit.structure && this.physics?.impact(shot,hit);
     if (hit.unit) this.applyWeaponDamage(shot,hit.unit,hit.structure,shot.power*(bounce ? .22 : 1),hit.point);
     if (bounce && !shot.reflected) {
+      this.emit("sound","ricochet",hit.point);
       const [x,y,z] = hit.point.map((v,i)=>v+hit.normal[i]*.12);
       this.shots.push({...shot,x,y,z,bearing:bounce,velocity:(shot.velocity ?? weapon.speed)*.72,
         power:shot.power*.46,life:.67,traveled:0,nextTrail:0,reflected:true});

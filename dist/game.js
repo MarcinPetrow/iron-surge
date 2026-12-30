@@ -134,7 +134,7 @@ const savedMissions = recall("iron-surge-completed", []);
 const completed = new Set(Array.isArray(savedMissions) ? savedMissions.filter(i => Number.isInteger(i) && missions[i]) : []);
 let muted = recall("iron-surge-muted",false) === true;
 let musicOff = recall("iron-surge-music-off",false) === true;
-const sound = new GameAudio(muted,musicOff,recall("iron-surge-soundtrack","drums"));
+const sound = new GameAudio(muted,musicOff,recall("iron-surge-soundtrack","adaptive"));
 let selected = 0;
 let renderer;
 let session;
@@ -219,6 +219,7 @@ function soundBlocked(source) {
 
 function play(effect,source) {
   if (muted || sound.ctx?.state !== "running") return;
+  sound.registerCue(effect,source);
   sound.effect(effect,source,source ? soundBlocked(source) : false);
 }
 
@@ -229,7 +230,9 @@ function updateVehicleAudio() {
   const nearEnemies = enemies.filter(unit => unit.hp > 0 && near(unit,player,65))
     .sort((a,b) => distance(a,player)-distance(b,player)).slice(0,2);
   const danger = nearEnemies[0] ? clamp(1-distance(nearEnemies[0],player)/54,0,1) : 0;
-  sound.intensity = lerp(sound.intensity,danger,.18);
+  const elapsed = session.time-(session.lastAudioUpdate ?? session.time-.075);
+  session.lastAudioUpdate = session.time;
+  sound.situation(clamp(elapsed,0,.5),danger,player.hp,session.targets.every(t=>t.hp<=0));
   sound.vehicles([player,...nearEnemies].map(unit => {
     const position = [unit.x,tankRideHeight(unit,session.time)+.62,unit.z];
     return {id:unit,position,speed:unit === player ? Math.abs(player.speed) : unit.lastSpeed ?? 0,hover:unit.hover,

@@ -13,7 +13,8 @@
   <script id="map-script" data-sha256="3e3acd5889366a018fa179dc0e3cb04f8a5d8668cf12f87cc8b6fffd62304fb1" defer src="maps.js?v=3e3acd588936"></script>
   <script defer src="particles.js?v=2ac4c796db4e"></script>
   <script defer src="render.js?v=890f68b20ba3"></script>
-  <script defer src="audio.js?v=aaf074c0caf5"></script>
+  <script defer src="audio-bank.js?v=acc52c50e027"></script>
+  <script defer src="audio.js?v=8c050434ecd1"></script>
   <script defer src="combat.js?v=f06d334eabad"></script>
   <script defer src="vehicle-model.js?v=e4afbd4f095a"></script>
   <script defer src="wrecks.js?v=379a8aca991a"></script>
@@ -21,13 +22,13 @@
   <script defer src="city-map.js?v=74220503fd2b"></script>
   <script defer src="hdr-environment.js?v=65817199764a"></script>
   <script defer src="map-definition.js?v=5cc063a907f6"></script>
-  <script defer src="simulation.js?v=3d702dc94e58"></script>
+  <script defer src="simulation.js?v=e41edfccb34a"></script>
   <script defer src="battlefield.js?v=be0fbd656ae5"></script>
   <script defer src="graphics.js?v=7501032d8156"></script>
   <script defer src="physics.js?v=e54883c88f79"></script>
   <script defer src="structure-kit.js?v=63524bd16203"></script>
-  <script defer src="destruction.js?v=65b2ea78a8b9"></script>
-  <script defer src="game.js?v=d16d2c581f05"></script>
+  <script defer src="destruction.js?v=0cb32f35809a"></script>
+  <script defer src="game.js?v=aaaa10abb0ac"></script>
   <script defer src="coop-state.js?v=c73cee720af4"></script>
   <script defer src="coop-peer.js?v=4e60a74602fa"></script>
   <script defer src="coop.js?v=06d0fb01a059"></script>
@@ -45,8 +46,9 @@
       <a class="brand" href="./" aria-label="Iron Surge — Main menu"><span class="insignia" aria-hidden="true"><i></i><i></i><i></i></span> IRON<span>SURGE</span></a>
       <div class="sound-options">
         <select class="quiet soundtrack" aria-label="Soundtrack">
-          <option value="drums">War drums</option>
-          <option value="ambient">Tech ambient</option>
+          <option value="adaptive">Adaptive</option>
+          <option value="drums">War ensemble</option>
+          <option value="ambient">Dark strings</option>
         </select>
         <button class="quiet music" type="button" aria-pressed="false"><span>MUSIC ON</span></button>
         <button class="quiet audio" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 9a4.3 4.3 0 0 1 0 6m2.5-8.5a7.8 7.8 0 0 1 0 11"/></svg><span>SOUND ON</span></button>
@@ -499,8 +501,9 @@
         </details>
         <label id="pause-soundtrack" hidden>Soundtrack
           <select class="quiet soundtrack">
-            <option value="drums">War drums</option>
-            <option value="ambient">Tech ambient</option>
+            <option value="adaptive">Adaptive</option>
+            <option value="drums">War ensemble</option>
+            <option value="ambient">Dark strings</option>
           </select>
         </label>
         <button id="dialog-action" class="primary" type="button"></button>

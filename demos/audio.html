@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iron Surge · Heavy Audio Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a1013;color:#f1f3ed;font:16px/1.5 system-ui}main{width:min(94%,820px);margin:5vh auto}header,section,footer{display:flex;flex-wrap:wrap;gap:10px;align-items:center}header,footer{justify-content:space-between}h1{font-size:clamp(22px,5vw,36px);letter-spacing:-.04em;margin:0}i,small{color:#ffb057}small{display:block;font:600 13px monospace;letter-spacing:.1em;margin:26px 0 12px}button{background:#1b292e;color:inherit;padding:13px;border:1px solid #35474c;border-radius:6px;cursor:pointer;font:600 14px system-ui;flex:auto}button:hover{border-color:#fdb668}button[aria-pressed=true],#run{color:#13191c;background:#ffb057}#stop{flex:0 0 104px}article{margin:22px 0;padding:16px 20px;background:#121d21;border:1px solid #304248;border-radius:10px}canvas{width:100%;height:100px;display:block}footer,p{color:#a7bec0;font-size:14px}output{color:#6ef2d4;font:600 15px monospace}input{width:100%;accent-color:#ffb057}label{flex:1;min-width:120px}footer{gap:20px}p{margin-top:22px}
+</style>
+<main>
+<header><h1><i>IRON SURGE</i> / Heavy Audio Lab</h1><button id="stop">■ Stop</button></header>
+<article><header><output id="state">GOTOWY</output><span id="clock">00 s</span></header>
+<canvas height="112" width="720" aria-label="Widmo dźwięku"></canvas>
+<section><button id="run">▶ Przejazd demonstracyjny · 44 s</button></section></article>
+<small>01 / NASTRÓJ</small><section id="moods"></section>
+<small>02 / EFEKTY PRZESTRZENNE</small><section id="fx"></section>
+<small>03 / NAPĘD</small><section><button id="motor">Uruchom silnik</button><label>Prędkość gąsienic<input id="speed" type="range" min="0" max="17" value="0"></label></section>
+<small>04 / MIKS</small><footer>
+<label>Muzyka<input id="music" type="range" min="0" max="150" value="100"></label>
+<label>Efekty<input id="sfx" type="range" min="0" max="150" value="100"></label>
+<label>Lewo ↔ prawo<input id="pan" type="range" min="-12" max="12" value="0"></label>
+</footer>
+<p>Wybierz nastrój albo uruchom przejazd. Strzały i eksplozje podbijają rytm. W trybie ręcznym walka trwa do zmiany nastroju. Przesuń źródło dźwięku, żeby sprawdzić kierunek w słuchawkach.</p>
+</main>
+<script src="../dist/world.js?v=ae1124355a90"></script>
+<script src="../dist/audio-bank.js?v=acc52c50e027"></script>
+  <script src="../dist/audio.js?v=8c050434ecd1"></script>
+<script>
+"use strict";
+const el = id=>document.getElementById(id);
+const audio = new GameAudio(false,false,"adaptive");
+const labels = {patrol:"Patrol",contact:"Kontakt",combat:"Walka",critical:"Krytyczny pancerz",aftermath:"Po walce",extraction:"Ewakuacja"};
+const cues = [[12,"shot",0],[12.35,"steel",4],[14,"rail",-5],[14.2,"ricochet",4],[16.4,"shot",-4],[16.8,"glass",3],[18,"damage",0],[20.7,"plasma",2],[21.5,"arc",-6],[22.6,"shot",0],[23,"collapse",6],[25,"ammo",-6],[26,"shot",0],[27,"fuel",3],[28,"bridge-fall",4]];
+const screen = document.querySelector("canvas").getContext("2d");
+let motor = false, analyser, data, active = false, auto = false, mood = "patrol", last, elapsed, cue;
+function mix() {
+  if (!audio.ctx) return;
+  const t = audio.ctx.currentTime;
+  audio.musicBus.gain.setTargetAtTime(.0023*el("music").value,t,.035);
+  audio.sfx.gain.setTargetAtTime(.0078*el("sfx").value,t,.035);
+}
+function start() {
+  if (active) return;
+  audio.setScene("playing");
+  audio.unlock();
+  if (!audio.ctx) throw Error("Web Audio unavailable");
+  if (!analyser) {
+    analyser = audio.ctx.createAnalyser();
+    analyser.fftSize = 1024;
+    data = new Uint8Array(analyser.frequencyBinCount);
+    audio.master.connect(analyser);
+  }
+  audio.listener([0,2,0],[0,0,1],[0,1,0]);
+  audio.ctx.resume().then(mix);
+  last = audio.ctx.currentTime;
+  elapsed = cue = 0;
+  active = true;
+  mix();
+}
+function stop() {
+  active = auto = motor = false;
+  el("motor").textContent = "Uruchom silnik";
+  audio.vehicles([]);
+  audio.setScene("menu");
+  audio.setMute(true);
+  mood = "patrol";
+  el("state").textContent = "STOP";
+  for (const b of el("moods").children) b.setAttribute("aria-pressed","false");
+  screen.clearRect(0,0,720,112);
+}
+function fire(name,x) {
+  const pos = [x,2,9];
+  audio.registerCue(name,pos);
+  audio.effect(name,pos);
+}
+function button(parent,text,action) {
+  const b = document.createElement("button");
+  b.textContent = text;
+  b.onclick = ()=>{
+    if (!active) audio.muted = false;
+    start();
+    action();
+  };
+  el(parent).append(b);
+}
+for (const [id,label] of Object.entries(labels)) button("moods",label,()=>{
+  auto = false;
+  mood = id;
+  audio.hold = 0;
+  audio.recovery = id==="aftermath" ? 6 : 0;
+  if (id==="combat" || id==="critical") audio.registerCue("shot");
+});
+for (const [name,text] of Object.entries({shot:"Działo",pulse:"Impuls",grenade:"Granat",plasma:"Plazma",cryo:"Krio",rail:"Railgun",ricochet:"Rykoszet",steel:"Stal",glass:"Szkło",brick:"Cegła",concrete:"Beton",wood:"Drewno",collapse:"Zawalenie","bridge-fall":"Most",fuel:"Paliwo",ammo:"Amunicja",arc:"Łuk elektryczny"}))
+  button("fx",text,()=>fire(name,+el("pan").value));
+el("run").onclick = ()=>{
+  if (active) stop();
+  audio.muted = false;
+  start();
+  auto = true;
+};
+el("motor").onclick = ()=>{
+  if (!active) audio.muted = false;
+  start();
+  motor = !motor;
+  el("motor").textContent = motor ? "Wyłącz silnik" : "Uruchom silnik";
+  if (!motor) audio.vehicles([]);
+};
+el("stop").onclick = stop;
+el("music").oninput = el("sfx").oninput = mix;
+setInterval(()=>{
+  if (!active) return;
+  if (motor) audio.vehicles([{id:1,position:[0,1,4],speed:+el("speed").value}]);
+  const t = audio.ctx.currentTime, dt = t-last;
+  elapsed+=dt;
+  last = t;
+  if (auto && elapsed>=44) return stop();
+  if (auto) while (cue<cues.length && elapsed>=cues[cue][0]) {
+    const [,name,x] = cues[cue++];
+    fire(name,x);
+  }
+  if (!auto && (mood==="combat" || mood==="critical")) {
+    audio.hold = 4;
+    audio.pressure = Math.max(.69,audio.pressure);
+  }
+  const danger = auto ? elapsed>=6 && elapsed<29 : mood==="contact";
+  const critical = auto ? elapsed>=18 && elapsed<26 : mood==="critical";
+  audio.situation(dt,danger ? .65 : 0,critical ? 20 : 95,auto ? elapsed>37 : mood==="extraction");
+  el("state").textContent = labels[audio.mood].toUpperCase();
+  el("clock").textContent = Math.floor(elapsed)+" s";
+  for (const b of el("moods").children) b.setAttribute("aria-pressed",String(b.textContent===labels[audio.mood]));
+  analyser.getByteFrequencyData(data);
+  screen.clearRect(0,0,720,112);
+  for (let i=0;i<80;i++) {
+    const h = Math.max(2,data[Math.floor(1.079**i)]*.4);
+    screen.fillStyle = h>70 ? "#ffb057" : "#6ef2d4";
+    screen.fillRect(i*9,108-h,6,h);
+  }
+},50);
+</script>
+</html>

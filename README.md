@@ -6,6 +6,14 @@ Iron Surge is a browser-based 3D tank action game. Command the experimental IS-0
 
 **[▶ Play Iron Surge](https://marcin.petrow.pl/iron-surge/)** · **[Open the Mixed Arsenal benchmark](https://marcin.petrow.pl/iron-surge/benchmark.html?case=VIS-REF&camera=arsenal)** · [Engine and algorithms](#engine-and-algorithms)
 
+## Adaptive audio
+
+Open [Audio Lab](demos/audio.html) for a 44-second sequence, directional effects and a vehicle speed control. Both the game and the lab read the same embedded MP3 banks in `dist/audio-bank.js`. Audio starts after user interaction. The loops and one-shot samples are generated original material. Playback, spatialization and mixing use Web Audio.
+
+Choose **Adaptive** in the launcher or pause menu. Contact introduces distant drums over strings. Nearby fire brings in the battle ensemble and renews a four-second combat hold. Heavy fire and damage at or below 25 HP increase the percussion layer. During extraction the strings rise. **Dark strings** and **War ensemble** lock the mix to one style. Music can be muted independently.
+
+The two combat loops run at 96 BPM and start on the same clock. Offsets and lengths in the bank are in seconds. Engine idle, revs and tracks are independent loops. Effects use slightly varied playback rates and distance filtering. Loud transients briefly reduce music gain.
+
 ## Visual demos
 
 Open [Destruction Lab](dist/destruction.html) for eight 60 Hz trials. Select a scene, replay it from zero or step with the arrow keys. Click a component to fire, adjust weapon energy and wind, and show structural stress. Drag to turn, fly with WASD and Q/E, or use the on-screen controls. The phase switch replays the same inputs using whole-object or sectional damage.
