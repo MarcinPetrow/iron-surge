@@ -38,10 +38,26 @@ const CANOPY_WIND = `
   }
 `;
 
+// Cut soil and low vegetation in both the depth and colour passes.
+const CRATER_CLIP = `
+  uniform vec4 craters[6];
+  bool excavated(vec3 p,float material) {
+    bool soil = material>.5 && material<1.5;
+    bool plant = material>21.5 && material<27.5;
+    if (soil || plant) {
+      for (int i=0;i<6;i++) {
+        if (craters[i].z<=0.0) break;
+        if ((soil || p.y<craters[i].w) && distance(p.xz,craters[i].xy)<craters[i].z*.97) return true;
+      }
+    }
+    return false;
+  }
+`;
+
 const SHADOW_VERTEX = `
   attribute vec3 point, surfacePoint;
   attribute float material;
-  varying vec3 leaf;
+  varying vec3 leaf, caster;
   ${CANOPY_WIND}
   ${LIGHT_PROJECTION}
   void main() {
@@ -51,6 +67,7 @@ const SHADOW_VERTEX = `
       if (material > 24.5) position += leafOffset(point,surfacePoint.xy);
     }
     gl_Position = vec4(lightPosition(position), 1.0);
+    caster = position;
     leaf = vec3(surfacePoint.xy,material);
   }
 `;
@@ -58,8 +75,10 @@ const SHADOW_VERTEX = `
 const SHADOW_FRAGMENT = `
   precision highp float;
   uniform sampler2D leafMask;
-  varying vec3 leaf;
+  varying vec3 leaf, caster;
+  ${CRATER_CLIP}
   void main() {
+    if (excavated(caster,leaf.z)) discard;
     if (leaf.z > 24.5 && leaf.z < 25.5 && texture2D(leafMask,leaf.xy).a < .41) discard;
     float d = gl_FragCoord.z;
     float detail = fract(d * 255.0);
@@ -68,11 +87,13 @@ const SHADOW_FRAGMENT = `
 `;
 
 const GRASS_CONTACTS = 12;
+const EMPTY_HOLES = new Float32Array(24), EMPTY_RIPPLES = new Float32Array(16);
 
 const SCENE_VERTEX = `
   uniform vec4 treadMarks[${GRASS_CONTACTS}], trackPose;
   uniform int markCount;
   uniform float trackWidth;
+  uniform vec4 shockFront;
   attribute vec3 point, color, normal, surfacePoint;
   attribute float material;
   uniform vec3 eye, right, up, front;
@@ -99,6 +120,10 @@ const SCENE_VERTEX = `
         shadeNormal.xz -= vec2(gust,flutter)*surfacePoint.y*.26;
       }
       position.xz += vec2(.095+gust*.127, .024+flutter*.069)*flex;
+      vec2 radial = point.xz-shockFront.xy;
+      float bend = shockFront.w*(1.0-smoothstep(.22,2.25,abs(length(radial)-shockFront.z)));
+      position.xz += radial/max(.01,length(radial))*bend*flex*1.72;
+      position.y -= bend*flex*.66;
       if (material>25.5 && distance(point.xz,eye.xz)<40.0 && (trackWidth>0.0 || markCount>0)) {
         vec2 delta = point.xz-trackPose.xy;
         vec2 across = vec2(trackPose.w,-trackPose.z);
@@ -207,6 +232,9 @@ const LIGHTING_FRAGMENT = `
   uniform vec2 zoom;
   uniform vec4 flashPosition, flashColor;
   uniform vec4 blastLight[2], burnSite[3];
+  ${CRATER_CLIP}
+  uniform vec4 impacts[4], charCenters[8];
+  uniform int charCount;
   uniform vec3 blastTint[2];
   uniform vec4 chaseTarget;
   uniform vec3 fixture[4], glowColor[4];
@@ -422,6 +450,12 @@ const LIGHTING_FRAGMENT = `
       vec3 swell = wave(flow,wind,.72,.126,1.52)+wave(flow,wind,1.44,.028,3.04);
       waves += swell*smoothstep(.15,2.4,shore)*(1.0-smoothstep(42.0,126.0,range));
     }
+    for (int i=0;i<4;i++) {
+      vec2 radial = flow-impacts[i].xy;
+      float d = length(radial);
+      float crest = d-impacts[i].z;
+      waves.xy += radial/max(.1,d)*cos(crest*6.0)*exp(-abs(crest)*1.24)*impacts[i].w*.82;
+    }
     vec3 normal = normalize(vec3(-waves.x,1.0,-waves.y));
     float incidence = clamp(dot(normal,view),0.0,1.0);
     float fresnel = .024+.976*pow(1.0-incidence,5.0);
@@ -543,6 +577,7 @@ const LIGHTING_FRAGMENT = `
     bool castArmor = kind > 18.5 && kind < 19.5;
     bool trackSteel = kind > 19.5 && kind < 20.5;
     bool optics = kind > 20.5 && kind < 21.5;
+    bool grass = kind > 21.5 && kind < 22.5;
     bool grassCarpet = kind > 25.5 && kind < 26.5;
     bool grassBlade = kind > 26.5 && kind < 27.5;
     bool cityWall = kind > 27.5 && kind < 28.5;
@@ -550,10 +585,10 @@ const LIGHTING_FRAGMENT = `
     bool asphalt = kind > 29.5 && kind < 30.5;
     bool sidewalk = kind > 30.5 && kind < 31.5;
     bool cityWater = kind > 31.5 && kind < 32.5;
+    if (excavated(p,kind)) discard;
     bool ceramic = abs(kind-float(${MATERIAL.ceramicArmor})) < .5;
     bool polymer = abs(kind-float(${MATERIAL.industrialPolymer})) < .5;
     bool oxideSteel = abs(kind-float(${MATERIAL.oxidizedSteel})) < .5;
-    bool grass = kind > 21.5 && kind < 22.5;
     bool foliage = kind > 22.5 && kind < 23.5;
     bool bark = kind > 23.5 && kind < 24.5;
     bool leaves = kind > 24.5 && kind < 25.5;
@@ -1290,8 +1325,38 @@ const LIGHTING_FRAGMENT = `
     }
     vec2 wind = vec2(time*.013,-time*.007);
     vec2 mistUV = mix(eye.xz,p.xz,.59)*vec2(.008,.015)+wind;
+    if (weatherWetness>.08) {
+      if ((pavement || asphalt || sidewalk || (kind>.5 && kind<1.5)) && n.y>.78) {
+        float puddle = smoothstep(.49,.69,noiseAt(p.xz*.054)+noiseAt(p.xz*.28)*.18)*weatherWetness;
+        float rings = sin(98.0*length(fract(p.xz*1.9)-.5)-time*17.0);
+        color = mix(color,color*.34+fog*(.23+.6*pow(1.0-abs(view.y),3.0)+rings*.023),puddle);
+      }
+      if ((armor || plated || paint || castArmor) && depth<30.0) {
+        vec2 face = texturePoint.xy+texturePoint.z*vec2(.61,.33);
+        vec2 bead = fract(face*29.0)-.5;
+        float water = (1.0-smoothstep(.08,.22,length(bead)))*step(.57,noiseAt(floor(face*29.0)*.24));
+        color += (sunlight+.28)*water*weatherWetness*.55;
+      }
+    }
     float pockets = mix(.76,1.30,noiseAt(mistUV));
     if (grass || grassBlade || grassCarpet || (kind>.5 && kind<1.5)) {
+      if (charCount>0) {
+        float nearest = 10.0;
+        for (int i=0;i<8;i++) {
+          if (2*i>=charCount) break;
+          vec2 off = p.xz-charCenters[i].xy;
+          nearest = min(nearest,dot(off,off));
+          if (2*i+1<charCount) {
+            off = p.xz-charCenters[i].zw;
+            nearest = min(nearest,dot(off,off));
+          }
+        }
+        if (nearest<5.0) {
+          float soot = 1.0-smoothstep(.35,2.4,nearest+(noiseAt(p.xz*.58)-.5)*2.1);
+          if ((grassBlade || grassCarpet) && soot>.76) discard;
+          color *= mix(vec3(1.0),vec3(.29,.145,.086),soot);
+        }
+      }
       for (int i=0;i<3;i++) {
         vec4 site = burnSite[i];
         if (site.z>0.0) {
@@ -1343,6 +1408,7 @@ const SKY_FRAGMENT = `
   uniform vec2 zoom;
   uniform sampler2D grain;
   uniform float time, volumeEnabled;
+  uniform vec2 storm;
   varying vec2 screen;
 
   // Horizontal slices of a moving cloud bank, bounded at 85 and 126 metres.
@@ -1397,6 +1463,12 @@ const SKY_FRAGMENT = `
     }
     vec3 horizon = fog+sunlight*pow(facing,10.0)*(.08+.22*sunset);
     color = mix(horizon,color,smoothstep(.0,.14,abs(ray.y)));
+    if (storm.x>0.0) {
+      float cloud = texture2D(grain,ray.xz/(.29+abs(ray.y))*.27+time*.012).r;
+      color = mix(color,vec3(.09,.132,.21)*(.43+cloud*.92),storm.x*.88);
+      float bolt = abs(screen.x-.46-.04*sin(screen.y*17.0)-.024*sin(screen.y*51.0)-.009*sin(screen.y*173.0));
+      color += storm.y*(vec3(.37,.55,.88)+vec3(3.0)*exp(-bolt*170.0)*smoothstep(.0,.15,screen.y));
+    }
     if (mirrorSky < .5) color += floodFog(eye,ray,125.0)*(.83+layer*.31);
     gl_FragColor = vec4(color*exposureScale,1.0);
   }
@@ -1469,6 +1541,29 @@ const PARTICLE_FRAGMENT = `
       float ring = 1.0-smoothstep(.026,.095,abs(radius-.77+rough));
       float inner = 1.0-smoothstep(.021,.065,abs(radius-.55+rough));
       alpha = ring*.81 + inner*.26;
+    } else if (kind > 16.5) {
+      vec2 flame = coord*vec2(1.38,.88);
+      float noise = texture2D(grain,flame*.31+drift-vec2(0.0,time*.47)).r;
+      float core = 1.0-smoothstep(.07,.87,length(flame)+(.49-noise)*.66);
+      color = mix(vec3(1.6,.12,.012),vec3(2.2,1.43,.34),core*core);
+      alpha = core;
+    } else if (kind > 15.5) {
+      // March a noisy density volume along the local eye ray through a sphere.
+      if (radius>=1.0) discard;
+      float h = sqrt(1.0-radius*radius);
+      float trans = 1.0;
+      vec3 scatter = vec3(0.0);
+      for (int i=0;i<8;i++) {
+        vec3 q = vec3(coord,h*(.875-float(i)*.25));
+        float a = texture2D(grain,q.xy*.38+q.z*.19+drift).r;
+        float b = texture2D(grain,q.yz*.57+q.x*.14+drift*.64).r;
+        float density = max(0.0,a*.6+b*.4-.32)*(1.0-dot(q,q));
+        float opacity = 1.0-exp(-density*h*2.7);
+        scatter += trans*opacity*(color+vec3(.27,.235,.20)*max(.0,q.y+q.z*.39));
+        trans *= 1.0-opacity;
+      }
+      alpha = 1.0-trans;
+      color = scatter/max(alpha,.001);
     } else if (kind > 14.5) {
       float beam = exp2(-abs(coord.y)*68.0)*(1.0-smoothstep(.04,1.0,abs(coord.x)));
       float star = exp2(-abs(coord.x)*84.0-abs(coord.y)*9.0);
@@ -2626,7 +2721,7 @@ class Renderer extends Camera {
     this.soilUnits = gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)>=10 ? 8 : 5;
     this.scene = this.createSceneProgram();
     this.sky = gpuProgram(gl, SCREEN_VERTEX, SKY_FRAGMENT, ["corner"],
-      [...CAMERA_UNIFORMS,"sun","sunlight","zenith","fog","grain","time","flood[0]","floodHaze","mirrorSky","volumeEnabled","exposureScale"],precision);
+      [...CAMERA_UNIFORMS,"sun","sunlight","zenith","fog","grain","time","flood[0]","floodHaze","mirrorSky","volumeEnabled","exposureScale","storm"],precision);
     this.particleProgram = gpuProgram(gl,PARTICLE_VERTEX,PARTICLE_FRAGMENT,["point","uv","shade","variation"],
       [...CAMERA_UNIFORMS,"clipNear","viewDistanceScale","grain","fog","mist","time","mirrorClip","exposureScale"],precision);
     this.shadowCapable = high;
@@ -2671,7 +2766,7 @@ class Renderer extends Camera {
     return gpuProgram(this.gl, SCENE_VERTEX, fragment, ["point", "color", "normal", "material","surfacePoint"],
       [...CAMERA_UNIFORMS, ...LIGHT_UNIFORMS, "clipNear", "viewDistanceScale", "grassCenter", "grassDensity", "fog", "mist", "sunlight", "ambient", "shadowMap", "grain", "surfaceDetail", "leafMask",
         "terrainDetail", "waterDetail", "exposureScale", "weatherWetness", "lowFog", ...fillUniforms,
-        "surfaceColor", "surfaceColorEnabled","treadMarks[0]","trackPose","trackWidth","markCount",
+        "surfaceColor", "surfaceColorEnabled","treadMarks[0]","trackPose","trackWidth","markCount","shockFront","craters[0]","impacts[0]","charCenters[0]","charCount",
         ...(soil ? ["soilAlbedo","soilRelief","scannedSoil"] : []),
         "time", "windTime", "shadowTexel", "shadowsEnabled", "flashPosition", "flashColor", "blastLight[0]", "blastTint[0]", "burnSite[0]", "chaseTarget",
         "reflectionPass", "reflectionsEnabled", "reflectionMap", "viewportSize", "mirrorHeight",
@@ -2772,7 +2867,7 @@ class Renderer extends Camera {
     const wide = window.matchMedia("(pointer: coarse)").matches ? 1024 : 2048;
     const size = Math.min(wide*scale, gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
     this.shadowProgram ??= gpuProgram(gl,SHADOW_VERTEX,SHADOW_FRAGMENT,["point","surfacePoint","material"],
-      [...LIGHT_UNIFORMS,"leafMask","windTime"],"highp");
+      [...LIGHT_UNIFORMS,"leafMask","windTime","craters[0]"],"highp");
     const target = this.createRenderTarget(size,size,gl.NEAREST);
     return target ? {...target,...this.shadowProgram} : null;
   }
@@ -3237,7 +3332,11 @@ class Renderer extends Camera {
         cs = Math.cos(p.angle);
         sn = Math.sin(p.angle);
       }
-      if (p.type==="glint") {
+      if (p.type==="flame" || p.type==="plume") {
+        cs = 1;
+        sn = 0;
+        if (p.type==="flame") height *= 1.52;
+      } else if (p.type==="glint") {
         cs = 1;
         sn = 0;
         height *= .46;
@@ -3614,6 +3713,7 @@ class Renderer extends Camera {
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       gl.useProgram(shadow.program);
       this.lightUniforms(shadow.uniforms);
+      gl.uniform4fv(shadow.uniforms["craters[0]"],this.battlefield?.holes ?? EMPTY_HOLES);
       gl.uniform1f(shadow.uniforms.windTime,time*(this.mission.weather?.wind ?? 1));
       gl.activeTexture(gl.TEXTURE0+4);
       gl.bindTexture(gl.TEXTURE_2D,this.leafMask);
@@ -3748,6 +3848,8 @@ class Renderer extends Camera {
     gl.uniform1f(sky.uniforms.mirrorSky,Number(mirrored));
     gl.uniform1f(sky.uniforms.exposureScale,exposure);
     for (const name of ["sun","zenith"]) gl.uniform3fv(sky.uniforms[name],this[name]);
+    const rain = this.battlefield?.rain ?? 0, lightning = this.battlefield?.flash ?? 0;
+    gl.uniform2f(sky.uniforms.storm,rain,lightning);
     gl.uniform3fv(sky.uniforms.sunlight,mission.sunlight);
     gl.uniform3fv(sky.uniforms.fog,mission.fog);
     gl.uniform2fv(sky.uniforms.zoom,this.zoom);
@@ -3789,11 +3891,20 @@ class Renderer extends Camera {
     }
     gl.uniform1f(uniforms.terrainDetail,Number(this.quality.terrainDetail));
     gl.uniform1f(uniforms.waterDetail,Number(this.quality.waterDetail));
-    for (const name of ["fog","mist","sunlight","ambient"]) gl.uniform3fv(uniforms[name],mission[name]);
+    for (const name of ["fog","mist","sunlight","ambient"]) {
+      const strength = name==="sunlight" ? 1-rain*.81+lightning*1.4 : name==="ambient" ? 1-rain*.35+lightning*.57 : 1;
+      gl.uniform3fv(uniforms[name],strength===1 ? mission[name] : colorScale(mission[name],strength));
+    }
+    const charCount = Math.min(16,this.battlefield?.scars.length ?? 0);
+    gl.uniform1i(uniforms.charCount,charCount);
+    if (charCount) gl.uniform4fv(uniforms["charCenters[0]"],this.battlefield.char);
+    gl.uniform4fv(uniforms.shockFront,this.battlefield?.pressure ?? [0,0,0,0]);
+    gl.uniform4fv(uniforms["craters[0]"],this.battlefield?.holes ?? EMPTY_HOLES);
+    gl.uniform4fv(uniforms["impacts[0]"],this.battlefield?.ripples ?? EMPTY_RIPPLES);
     this.lightUniforms(uniforms);
     gl.uniform1f(uniforms.time,time);
     gl.uniform1f(uniforms.windTime,time*(mission.weather?.wind ?? 1));
-    gl.uniform1f(uniforms.weatherWetness,mission.weather?.wetness ?? 0);
+    gl.uniform1f(uniforms.weatherWetness,this.battlefield?.wet ?? mission.weather?.wetness ?? 0);
     const density = .013+.048*(mission.weather?.fog ?? 0)+.017*(1-clamp(this.sun[1]*1.8,0,1));
     gl.uniform1f(uniforms.lowFog,this.quality.volumetricLight && !mission.lava ? density : 0);
     gl.uniform1f(uniforms.shadowTexel,shadow ? 1/shadow.width : 0);

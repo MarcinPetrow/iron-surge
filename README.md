@@ -8,11 +8,15 @@ Iron Surge is a browser-based 3D tank action game. Command the experimental IS-0
 
 ## Visual demos
 
+Open [Living Battlefield](dist/battlefield.html) on a local server for seven 12-second scenarios. Click the ground or water to add impacts, change rain and wind, scrub the timeline or replay from the beginning. The [phase 9 vs 10 comparison](demos/phase-10.html) uses the same event coordinates, seed, fixed simulation ticks and camera poses on both builds. The storm clock runs faster in the demo. Capture poses are defined in `dist/battlefield-range.js`.
+
+In WebGL missions, blasts on unobstructed soil can excavate the ground. Solo vehicle contacts follow the new height. Networked sessions preserve the original shared height field. Fire spreads between nearby patches and can ignite hangars. It is an environmental effect and does not change player health. Hangars show partial collapse below 55% health and lose their collision volume when destroyed. Mission-local budgets keep six craters, 20 fallen tree meshes, 112 wreck fragments, 24 active fire sites and 16 recent scorch centres. Fallen forest trunks stay excluded from regenerated tiles until the mission resets. Smoke integrates eight density samples through each moving local volume.
+
 Open the [phase 9 effects lab](dist/vfx.html) from a local server. Choose a vehicle detonation, a ballistic flight or one of four weapon impacts. Each of the ten cinematic additions has a toggle and a 0–150% slider. These controls affect the lab only. Use the same scene, playback speed and resolution when comparing frame rates. Playback starts paused with motion effects disabled if the browser requests reduced motion.
 
 The [phase 8 to 9 comparison](demos/phase-9.html) freezes five pairs at matching camera poses and simulation times, with camera kick suppressed. The flight and plasma shots use controlled inputs. The [earlier VFX comparison](demos/vfx.html) covers phase 7 to 8. In missions, nearby enemy destruction can briefly slow solo play, with a four-second cooldown. Multiplayer timing stays unchanged. Screen distortion and heat shimmer use the WebGL composite pass. The horizontal flare requires bloom.
 
-Open [the comparison gallery](demos/index.html) from a local checkout, or serve the repository root with `python3 -m http.server 8000 --bind 127.0.0.1` and visit [the local gallery](http://127.0.0.1:8000/demos/). The gallery includes all nine development phases. Phases 6 and 7 let you compare three versions of each shot. Keep the shared `demos/images/` folder next to the HTML files. The playable game in `dist/` does not load the gallery assets.
+Open [the comparison gallery](demos/index.html) from a local checkout, or serve the repository root with `python3 -m http.server 8000 --bind 127.0.0.1` and visit [the local gallery](http://127.0.0.1:8000/demos/). The gallery includes all ten development phases. Phases 6 and 7 let you compare three versions of each shot. Keep the shared `demos/images/` folder next to the HTML files. The playable game in `dist/` does not load the gallery assets.
 
 ## The game
 

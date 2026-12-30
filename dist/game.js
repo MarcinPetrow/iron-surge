@@ -316,6 +316,7 @@ function prepareMission(index,room,{mission = missions[index],mapTest = false} =
     } else renderer.prepare(mission,index);
     session.particles.floor = renderer.surface;
     session.setTerrain(renderer);
+    session.battlefield = new LivingBattlefield(renderer,session.particles,session.wrecks,Boolean(room));
     if (started!==null) telemetry.event("game.prepare",performance.now()-started,{scene:mission.name,mapTest});
     return true;
   } catch (error) {
@@ -735,6 +736,7 @@ function renderScene(sample) {
   }
   renderer.drawDestructibles(mesh);
   session.wrecks.draw(mesh,renderer.surface,player);
+  session.battlefield.draw(mesh);
   if (targets.every(t => t.hp <= 0)) drawExit(mesh, exit, time);
   for (const pack of supplies) {
     if (pack.used || !near(pack,player,130)) continue;

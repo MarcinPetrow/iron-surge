@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Iron Surge · Żywe pole bitwy</title>
+  <style>
+    * {box-sizing:border-box}
+    body {background:#0b1215;color:#ecf0ea;font:15px system-ui;margin:0 auto;width:min(95%,1280px);padding:16px 0}
+    h1 {font-size:clamp(17px,3vw,26px);font-style:italic;letter-spacing:.04em;margin:0}
+    i,output {color:#ffaf69}
+    canvas {width:100%;display:block;background:#131e2a;border-radius:8px;cursor:crosshair}
+    fieldset {border:0;margin:0;padding:0;min-width:0}
+    nav,footer,header {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0}
+    header {justify-content:space-between}
+    button,select {background:#182729;color:white;border:1px solid #40565a;border-radius:5px;font:inherit;padding:8px 13px;cursor:pointer}
+    button[aria-pressed=true],button:hover,#play {background:#fbb274;color:#101619;border-color:transparent}
+    input {accent-color:#fbb274;min-width:70px;vertical-align:middle}
+    #position {flex:1}
+    label {white-space:nowrap;margin-right:8px}
+    output {font-variant-numeric:tabular-nums}
+    #stats {color:#98d9cd}
+    p {color:#b4c6c6;font-size:14px;line-height:1.55;margin:.45rem 0}
+    @media(max-width:700px){button,select{padding:7px 9px;font-size:13px}body{font-size:13px}label input{width:95px}}
+  </style>
+  <script defer src="performance.js?v=ea7fea85c838"></script>
+  <script defer src="world.js?v=a7025bdc0c5f"></script>
+  <script defer src="spatial.js?v=983a7e892e74"></script>
+  <script defer src="maps.js?v=1d96b4e43165"></script>
+  <script defer src="particles.js?v=2ac4c796db4e"></script>
+  <script defer src="render.js?v=97b37a36976c"></script>
+  <script defer src="combat.js?v=f06d334eabad"></script>
+  <script defer src="vehicle-model.js?v=3ef203c37155"></script>
+  <script defer src="wrecks.js?v=98d6806a74c5"></script>
+  <script defer src="city-earcut.js?v=0166384a7bc3"></script>
+  <script defer src="city-map.js?v=74220503fd2b"></script>
+  <script defer src="map-definition.js?v=5cc063a907f6"></script>
+  <script defer src="simulation.js?v=8302fe1b8f79"></script>
+  <script defer src="campaign-replay.js?v=3442b1eaa14e"></script>
+  <script defer src="benchmark-workload.js?v=184c7fb0cd7c"></script>
+  <script defer src="hdr-environment.js?v=65817199764a"></script>
+  <script defer src="battlefield.js?v=923d693adaee"></script>
+  <script defer src="battlefield-range.js?v=68e058866448"></script>
+  <script defer src="battlefield-demo.js?v=b2bf7107e09c"></script>
+</head>
+<body>
+  <header><h1>IRON <i>SURGE</i> / ŻYWE POLE BITWY</h1><output id="stats">Ładowanie mapy…</output></header>
+  <fieldset disabled>
+    <nav id="shots"></nav>
+    <canvas width="960" height="540" aria-label="Pole testowe"></canvas>
+    <footer>
+      <button id="play">Odtwórz</button>
+      <button id="reset">Od początku</button>
+      <input id="position" type="range" min="0" max="720" value="0" aria-label="Klatka">
+      <output id="clock">0,00 s</output>
+      <select id="speed" aria-label="Tempo">
+        <option value=".25">0,25×</option><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option>
+      </select>
+    </footer>
+    <footer>
+      <label>Wiatr <input type="range" id="wind" min="-2" max="2" step=".25" value="1"> <output id="windValue">1×</output></label>
+      <label>Deszcz <select id="rain"><option value="auto">Scenariusz</option><option value="0">Bez deszczu</option><option value=".5">Umiarkowany</option><option value="1">Ulewa</option></select></label>
+      <label>Obraz <select id="resolution"><option value="640">360p</option><option value="960" selected>540p</option><option value="1280">720p</option></select></label>
+      <button id="clear">Usuń własne wybuchy</button>
+    </footer>
+    <p>Kliknij ziemię lub wodę, żeby wywołać wybuch. Możesz dodać do 12 trafień. Przewijaj czas i zmieniaj wiatr, żeby sprawdzić, dokąd przeniesie się ogień.</p>
+    <p>Każda scena otwiera się na klatce porównawczej. „Od początku” odtwarza całe 12 sekund. Scena burzy zawiera błyskawice.</p>
+  </fieldset>
+</body>
+</html>

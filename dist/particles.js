@@ -2,6 +2,9 @@
 
 const FX_LIMIT = 760;
 const FX = Object.freeze({
+  plume: {shape:16, growth:1.75, drag:.09, ambient:true},
+  flame: {shape:17, glow:true, growth:.16, lift:1.1},
+  spray: {shape:0, gravity:18, streak:true, drag:.48, splash:true},
   dust: {shape:0, drag:1.7, lift:.16, growth:1.9, ambient:true},
   smoke: {shape:0, drag:.83, lift:.51, growth:1.4},
   thickSmoke: {shape:0, drag:.62, lift:1.03, growth:1.12, priority:true},
@@ -180,6 +183,7 @@ class ParticleSystem {
   }
 
   splash(point, direction, amount, scale) {
+    this.field?.blast(point,scale);
     this.spray("droplet",point,direction,amount,8*scale,FX_WATER,.96);
     const level = this.mission.city ? this.floorAt(point[0],point[2])+.025 : -.075;
     this.add("ripple",[point[0],level,point[2]],[0,0,0],.17*scale,.76,FX_WATER,.49);
@@ -229,6 +233,7 @@ class ParticleSystem {
       const point = [x,this.floorAt(x,z)+(type === "water" || type === "lava" ? .05 : .14),z];
       const drift = [-fx*speed*.75+fz*side*.65, this.range(.28,.68), -fz*speed*.75-fx*side*.65];
       if (type === "water") {
+        if (side===1) this.field?.wave(x,z,strength*.46);
         this.spray("droplet",point,normalized([drift[0],1.2,drift[2]]),unit.hover ? 5 : 4,7.5*strength,FX_WATER,.74);
         const spread = 1.26+strength*1.36, slip = .62+strength*.74;
         const flow = [fz*side*spread-fx*speed*slip,0,-fx*side*spread-fz*speed*slip];
@@ -368,6 +373,9 @@ class ParticleSystem {
     const offset = point.map((v,i) => v+normal[i]*.10);
     const {effect} = weapon;
     const supported = surface!=="water" && surface!=="lava" && surface!=="air";
+    if (surface!=="water" && surface!=="air" && (effect==="grenade" || effect==="plasma")) {
+      this.field?.blast(point,effect==="grenade" ? 1 : .86);
+    }
     if (effect === "grenade") {
       this.energyBurst(offset,4.5,.51,color,[1,.32,.07],12);
       this.add("flash",offset,[0,.37,0],1.54,.22,color,.97);
@@ -397,6 +405,7 @@ class ParticleSystem {
 
   explosion(point, large, vehicle = false) {
     const scale = large ? 1.48 : vehicle ? 1.42 : 1;
+    if (this.field && this.surface(point[0],point[2])!=="water") this.field.blast(point,scale);
     const [x,y,z] = point;
     if (vehicle) this.add("detonation",point,[0,.9,0],4.7*scale,.38,[1,.58,.23],.92);
     else this.add("flash",point,[0,.45,0],2.62*scale,.30,[1,.72,.39],1);
@@ -498,6 +507,7 @@ class ParticleSystem {
       }
       if (p.age >= p.life) this.free.push(this.remove(i));
     }
+    this.field?.update(dt);
     this.fires = this.fires.filter(fire => {
       fire.age += dt;
       if (fire.age >= fire.life) return false;

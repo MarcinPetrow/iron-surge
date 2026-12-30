@@ -1,0 +1,31 @@
+<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Iron Surge · Faza 10</title>
+<style>
+*{box-sizing:border-box}body{max-width:1360px;margin:auto;padding:3vw;background:#0d1214;color:#edf2f2;font:16px system-ui}
+header,footer,nav{display:flex;align-items:center;gap:7px;flex-wrap:wrap}header,footer{justify-content:space-between}
+h1{font-size:clamp(23px,4vw,36px);letter-spacing:-.05em;margin:0}i{color:#ffb36b}small{font:12px monospace;color:#abc1c7;letter-spacing:.07em}
+nav{margin:22px 0 14px}button{background:#1d282c;color:#eee;font:600 14px system-ui;padding:10px 13px;border:0;border-radius:4px;cursor:pointer}
+button[aria-pressed=true],button:hover{background:#ffb36b;color:#131619}
+main{position:relative;aspect-ratio:16/9;--x:50%;overflow:hidden}img,input,main b{position:absolute;inset:0;width:100%;height:100%;margin:0}
+#after{clip-path:inset(0 0 0 var(--x))}main b{width:2px;left:var(--x);background:white;box-shadow:0 0 5px #111}b:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);background:white;color:#111;padding:6px 9px;border-radius:50%}
+input{opacity:0;cursor:ew-resize;touch-action:pan-y}main:focus-within{outline:2px solid #ffb36b}span{position:absolute;top:10px;background:#0d1115dc;padding:6px 10px;font:700 12px monospace;letter-spacing:.12em}
+footer{margin-top:12px}p{color:#c6d2dc;font-size:15px;line-height:1.55;max-width:80ch}footer button{padding:7px 12px}
+.focus main{position:fixed;inset:0;z-index:5;width:min(100vw,177.7778vh);margin:auto;box-shadow:0 0 0 100vmax #06090d}
+.focus #zoom{position:fixed;bottom:6px;right:6px;z-index:6}
+@media(max-width:480px){footer button{padding:7px 8px;font-size:12px}nav button{font-size:12px;padding:8px}nav{gap:5px}}
+</style><header><a href="./index.html" style="color:#eaae64;text-decoration:none;font-weight:600">← Wszystkie fazy</a><h1>IRON <i>SURGE</i> / POLE BITWY 10</h1><small>WEBGL · HIGH · 1280 × 720</small></header><nav></nav>
+<main><img id="before" alt="Faza 9"><img id="after" alt="Faza 10"><b></b><span style="left:10px">FAZA 9</span><span style="right:10px">FAZA 10</span><input type="range" min="0" max="100" value="50" aria-label="Położenie linii porównania"></main>
+<footer><div><button onclick="slide(100)">Faza 9</button> <button onclick="slide(50)">50 / 50</button> <button onclick="slide(0)">Faza 10</button> <button id="zoom">Powiększ ↗</button></div><small>SOUTHERN FLOODGATES</small></footer><p></p><small>Przesuń linię lub wybierz fazę. Kamery są nieruchome. Porównanie pomija wstrząsy i zatrzymuje obie wersje w tym samym momencie symulacji.</small>
+<script>
+const frames=[["Las", "1,75 s · Trafienie w lesie. Porównaj położenie pni, pozostałe kikuty i zasięg ognia.", "images/d7329af900647d79.webp", "images/44d0bdaa4b65d62c.webp"], ["Pożar", "4,42 s · Wiatr przenosi dym i ogień na kolejne fragmenty podszytu.", "images/71a3442878d8833f.webp", "images/08231a14681db3d7.webp"], ["Krater", "10,90 s · Po opadnięciu pyłu widać zagłębienie, kamienie na krawędzi i zwęgloną ziemię.", "images/65a74fde67fd9d50.webp", "images/b5a10bf6f37c5e6c.webp"], ["Hangar", "2,00 s · Uderzenie przed hangarem i uszkodzenie prawej części dachu. W fazie 9 hangar był niezniszczalny.", "images/4e0592f9565c11c5.webp", "images/b4acf2ee7e61b3c9.webp"], ["Woda", "0,58 s · Pojazd przecina zbiornik. Widać fontannę, fale po uderzeniu i kilwater.", "images/73224807f2f1deba.webp", "images/0099d734ca422497.webp"], ["Burza", "3,23 s · Ten sam czołg na tej samej drodze. W fazie 10 przyspieszony front burzowy przynosi opady, błysk i mokrą nawierzchnię.", "images/00563bcce31ecb0b.webp", "images/f55bd28219bb8f71.webp"], ["Wrak", "9,50 s · Pozostałości pojazdu po opadnięciu odłamków i wygaśnięciu głównego ognia.", "images/30c461a181ecd269.webp", "images/5325ef9b4013ed33.webp"]],q=s=>document.querySelector(s),range=q("input");
+function slide(x){range.value=x;q("main").style.setProperty("--x",x+"%")}
+function zoom(on){document.body.classList.toggle("focus",on);q("#zoom").textContent=on?"Wróć ↙":"Powiększ ↗"}
+q("#zoom").onclick=()=>zoom(!document.body.classList.contains("focus"));
+document.onkeydown=e=>{if(e.key==="Escape")zoom(false)};
+range.oninput=()=>slide(range.value);
+function show(i){
+q("#before").src=frames[i][2];q("#after").src=frames[i][3];
+document.querySelectorAll("nav button").forEach((el,j)=>el.setAttribute("aria-pressed",i===j));
+q("p").textContent=frames[i][1]
+}
+frames.forEach(([name],i)=>{let b=document.createElement("button");b.textContent=name;b.onclick=()=>show(i);q("nav").append(b)});show(0)
+</script></html>

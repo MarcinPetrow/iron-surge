@@ -1441,6 +1441,7 @@ class Camera {
   }
 
   setTerrain(terrain) {
+    this.battlefield?.dispose();
     this.ballisticSolids = terrain.ballisticSolids;
     this.solidIndex = indexSolids(this.ballisticSolids);
     this.cover = terrain.markers;
@@ -1458,7 +1459,7 @@ class Camera {
     for (const prop of this.destructibles) {
       if (prop.hp <= 0 || this.editorMoves?.has(prop.editorId)) continue;
       const shadowCaster = this.hasShadows && terrainDistanceSquared(prop,this.eye) < 80**2;
-      if (shadowCaster || boundsInPlanes(prop,planes)) mesh.append(prop.vertices);
+      if (shadowCaster || boundsInPlanes(prop,planes)) mesh.append(this.battlefield?.damaged.get(prop) ?? prop.vertices);
     }
   }
 

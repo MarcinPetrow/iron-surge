@@ -1859,7 +1859,7 @@ class ForestField {
 
   mesh(tile,lod,textured = true,mesh = new Mesh(512)) {
     mesh.clear();
-    for (const plant of tile.plants) drawForestTree(mesh,plant,lod,textured);
+    for (const plant of tile.plants) if (!this.removed?.has(plant.seed)) drawForestTree(mesh,plant,lod,textured);
     return mesh.vertices;
   }
 }
@@ -1988,7 +1988,7 @@ function scatterFlora(mission,index,surface,clearOf,solids,plantAt) {
 }
 
 const BREAKABLES = {
-  container:["Container",86], wreck:["Wreck",67], silo:["Storage Tank",160],
+  hangar:["Hangar",320], container:["Container",86], wreck:["Wreck",67], silo:["Storage Tank",160],
   pylon:["Pylon",93], antenna:["Antenna",112], transformer:["Transformer",107],
   solar:["Collector",52], bastion:["Barricade",143], crate:["Equipment Crate",38]
 };
@@ -2229,7 +2229,7 @@ function makeTerrain(mission,index,catalog,editorObjects) {
   const startScenery = (type,x,z,height) => {
     const record = BREAKABLES[type];
     if (!record) return;
-    active = {name:record[0],hp:record[1],x,z,height,groundY:foundation,parts:[],mesh:new Mesh(1024)};
+    active = {name:record[0],hp:record[1],maxHp:record[1],x,z,height,groundY:foundation,parts:[],mesh:new Mesh(1024)};
     if (editorAsset) {
       active.editorId = editorAsset.id;
       editorAsset.prop = active;

@@ -351,6 +351,10 @@ class Wreckage {
     body.spin = inverseMoment(body,force);
     const angular = Math.hypot(...body.spin);
     if (angular > 5.4) body.spin = colorScale(body.spin,5.4/angular);
+    if (this.field && this.parts.length>=112) {
+      const oldest = this.parts.findIndex(p => p.settled);
+      this.parts.splice(Math.max(0,oldest),1);
+    }
     this.parts.push(body);
     return body;
   }
@@ -371,13 +375,13 @@ class Wreckage {
     for (const part of this.parts) {
       if (part.settled) {
         part.rest += dt;
-        part.sink = clamp((part.rest-part.hold)/part.sinkTime,0,1);
+        part.sink = this.field ? 0 : clamp((part.rest-part.hold)/part.sinkTime,0,1);
         if (part.sink === 1) continue;
         const amount = part.sink;
         part.y = part.restY-part.sinkDepth*amount*(.55+.45*amount);
       }
       part.smokeIn -= dt;
-      if (part.smokeIn <= 0 && part.sink < .78) {
+      if (part.smokeIn <= 0 && part.sink < .78 && part.rest<9) {
         this.smoke(part,particles,surface);
         part.smokeIn = part.smokeRate*(part.settled ? this.range(.46,.71) : this.range(.29,.46));
       }
