@@ -349,6 +349,9 @@ function prepareMission(index,room,{mission = missions[index],mapTest = false} =
     session.particles.floor = renderer.surface;
     session.setTerrain(renderer);
     session.battlefield = new LivingBattlefield(renderer,session.particles,session.wrecks,Boolean(room));
+    if (!room && !mapTest && typeof LivingWorld!=="undefined" && renderer.setEnvironment) {
+      session.world = new LivingWorld(session.battlefield,session.player,{audio:sound});
+    }
     if (!room && typeof CombatPhysics!=="undefined") {
       session.physics = new CombatPhysics(session,session.particles,session.wrecks,renderer.surface);
       if (demolition) session.destruction = new DestructionEngine(session,renderer,session.particles,session.wrecks);
@@ -576,7 +579,7 @@ function updateGroundMarks() {
 
 function updateParticles(dt) {
   const {particles,mission} = session;
-  const rate = weatherParticleRate(mission.weather);
+  const rate = session.world ? 0 : weatherParticleRate(mission.weather);
   if (rate) {
     session.weatherCarry += dt*rate;
     const count = Math.floor(session.weatherCarry);

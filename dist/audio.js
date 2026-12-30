@@ -2,6 +2,7 @@
 
 // [sample, gain, playback speed, delay in seconds]. Effects share recorded layers.
 const FOLEY = {
+  thunder:[["thunder",.91,1]],
   shot:[["gun",1,1],["latch",.32,.93,.32]],
   pulse:[["gun",.69,1.3],["arc",.51,.85]],
   grenade:[["burst",.65,.71],["rocket",.29,.87]],
@@ -193,6 +194,20 @@ class GameAudio {
     this.sync();
   }
 
+  ambience(biome,wind,rain) {
+    if (!this.clips.rainfall || this.mode!=="playing" || this.muted) return;
+    if (!this.clips[biome]) biome = "amber";
+    const now = this.ctx.currentTime;
+    this.habitat ??= new Map();
+    for (const key of [biome,"rainfall"]) {
+      if (!this.habitat.has(key)) this.habitat.set(key,this.loop(key,this.sfx,now));
+    }
+    for (const [key,layer] of this.habitat) {
+      const volume = key==="rainfall" ? rain*.76 : key===biome ? (.29+wind*.14)*(1-rain*.47) : 0;
+      layer.gain.setTargetAtTime(volume,now,.45);
+    }
+  }
+
   sync() {
     if (!this.ctx) return;
     const {ctx} = this;
@@ -201,6 +216,9 @@ class GameAudio {
     const music = running && !this.muted && !this.musicOff && (playing || this.mode === "menu");
     this.master.gain.setTargetAtTime(this.muted ? 0 : .77,ctx.currentTime,.035);
     this.musicBus.gain.setTargetAtTime(music ? (playing ? .23 : .16) : 0,ctx.currentTime,.1);
+    if (!playing || this.muted) {
+      for (const layer of this.habitat?.values() ?? []) layer.gain.setTargetAtTime(0,ctx.currentTime,.07);
+    }
     if (!playing || this.muted) for (const engine of this.engines) engine.bus.gain.setTargetAtTime(0,ctx.currentTime,.05);
   }
 

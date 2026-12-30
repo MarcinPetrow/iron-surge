@@ -54,6 +54,10 @@ class LivingBattlefield {
   }
 
   depth(x,z) {
+    return this.depthInCrater(x,z) || this.world?.rutDepth(x,z) || 0;
+  }
+
+  depthInCrater(x,z) {
     for (const c of this.craters) {
       const d = (x-c.x)**2+(z-c.z)**2;
       if (d<c.r*c.r*1.12) return this.profile(Math.sqrt(d)/c.r,c.r);
@@ -88,7 +92,7 @@ class LivingBattlefield {
     this.craters.forEach((c,i) => this.holes.set([c.x,c.z,c.r,this.baseHeight(c.x,c.z)+3.3],4*i));
   }
 
-  topple(x,z,radius) {
+  topple(x,z,radius,vehicle=false) {
     if (!this.forest) return;
     const span = FOREST_TILE_SPAN;
     for (let ix=Math.floor((x-radius)/span);ix<=Math.floor((x+radius)/span);ix++) {
@@ -104,7 +108,7 @@ class LivingBattlefield {
         if (cleared) this.invalidate(key);
         for (const plant of tile.plants) {
           const dx = plant.x-x, dz = plant.z-z, distance = Math.hypot(dx,dz);
-          if (distance>radius || this.removed.has(plant.seed)) continue;
+          if ((vehicle && plant.size>6.7) || distance>radius || this.removed.has(plant.seed)) continue;
           this.removed.add(plant.seed);
           this.invalidate(key);
           const mesh = new Mesh();
@@ -145,14 +149,14 @@ class LivingBattlefield {
   }
 
   ignite(x,z,generation = 0) {
-    if (this.rain>.7 || this.fires.length>=24 || this.fx.surface(x,z)!=="earth" ||
+    if ((this.world && this.world.fuel<.045) || this.rain>.7 || this.fires.length>=24 || this.fx.surface(x,z)!=="earth" ||
         this.scars.some(p => Math.hypot(x-p.x,z-p.z)<1.55)) return;
     const tree = this.trees.find(t => Math.hypot(x-t.plant.x,z-t.plant.z)<2);
     const fire = {x,z,y:this.surface.heightAt(x,z),age:0,generation,height:tree ? 2.8 : 1.35,
       next:0,spread:.72+this.random()*.6,life:5+this.random()*4};
     this.fires.push(fire);
     this.scars.push(fire);
-    if (this.scars.length>64) this.scars.shift();
+    if (!this.world && this.scars.length>64) this.scars.shift();
   }
 
   wave(x,z,strength) {
@@ -168,6 +172,7 @@ class LivingBattlefield {
   blast([x,y,z],scale) {
     const floor = this.baseHeight(x,z);
     if (y-floor>6) return;
+    this.world?.startle(x,y,z);
     this.shock = {x,z,start:this.time,scale};
     this.physics?.blast(x,z,scale);
     const material = this.fx.surface(x,z);
@@ -230,13 +235,16 @@ class LivingBattlefield {
 
   update(dt) {
     this.time += dt;
-    const phase = this.fastWeather ? this.time : this.time%108;
-    const swell = this.fastWeather ? phase/2.5 : Math.min((phase-27)/18,(92-phase)/18);
-    this.rain = this.stormOverride ?? clamp(swell,0,1);
-    if (this.fx.mission.lava) this.rain = 0;
-    this.wet = Math.max(this.fx.mission.weather?.wetness ?? 0,clamp(this.wet+dt*(this.rain*.48-.04),0,1));
+    if (this.world) this.world.update(dt);
+    else {
+      const phase = this.fastWeather ? this.time : this.time%108;
+      const swell = this.fastWeather ? phase/2.5 : Math.min((phase-27)/18,(92-phase)/18);
+      this.rain = this.stormOverride ?? clamp(swell,0,1);
+      if (this.fx.mission.lava) this.rain = 0;
+      this.wet = Math.max(this.fx.mission.weather?.wetness ?? 0,clamp(this.wet+dt*(this.rain*.48-.04),0,1));
+    }
     const strike = (this.time+3.1)%6.3;
-    this.flash = this.renderer.reduceMotion ? 0 : this.rain*Math.max(0,1-strike*4.4);
+    this.flash = this.renderer.reduceMotion ? 0 : (this.world?.storm ?? this.rain)*Math.max(0,1-strike*4.4);
     this.rainCarry += dt*this.rain*172;
     const drops = Math.floor(this.rainCarry);
     this.rainCarry -= drops;
@@ -257,10 +265,11 @@ class LivingBattlefield {
     }
     this.fires = this.fires.filter(f => f.age<f.life);
     for (const f of this.fires) {
-      f.age += dt*(1+this.rain*3);
-      if (f.age>=f.spread && f.generation<3 && this.rain<.55) {
+      const fuel = this.world?.fuel ?? 1;
+      f.age += dt*(1+this.rain*3+Math.max(0,1-fuel)*1.7);
+      if (f.age>=f.spread && f.generation<(this.world ? Math.floor(fuel*(4+Math.abs(this.wind)*2)) : 3) && this.rain<.55) {
         f.spread = Infinity;
-        const angle = (this.random()-.5)*(Math.abs(this.wind)<.1 ? TAU : 1.94)+(this.wind<0 ? Math.PI : 0);
+        const angle = (this.random()-.5)*(Math.abs(this.wind)<.1 ? TAU : 1.94/(this.world ? .65+Math.abs(this.wind) : 1))+(this.wind<0 ? Math.PI : 0);
         const x = f.x+Math.cos(angle)*2.46, z = f.z+Math.sin(angle)*2.46;
         this.ignite(x,z,f.generation+1);
         if (!f.wall) {
@@ -272,7 +281,7 @@ class LivingBattlefield {
       }
       if (f.age<f.next) continue;
       f.next = f.age+.14+this.random()*.09;
-      const h = f.height*clamp(f.life-f.age+.1,.05,1);
+      const h = f.height*(this.world ? .45+fuel : 1)*clamp(f.life-f.age+.1,.05,1);
       const point = [f.x+this.random()-.5,f.y+.43,f.z+this.random()-.5];
       this.fx.add("flame",point,[this.wind*.76,h*1.65,-.26],h*(.41+this.random()*.31),.69,[1,.29,.035],.98);
       if (this.random()<.54) this.fx.add("plume",[f.x,f.y+h*.95,f.z],[this.wind*1.72,1.67,-.38],
@@ -282,6 +291,7 @@ class LivingBattlefield {
   }
 
   draw(mesh) {
+    this.world?.draw(mesh);
     for (const c of this.craters) mesh.append(c.vertices);
     for (const t of this.trees) {
       if (!near(t.plant,{x:this.renderer.eye[0],z:this.renderer.eye[2]},105)) continue;
@@ -292,9 +302,15 @@ class LivingBattlefield {
     }
     // Two burn centres per vec4. Keep shader work bounded in long missions.
     this.char.fill(0);
-    const start = Math.max(0,this.scars.length-16);
-    for (let i=start;i<this.scars.length;i++) {
-      const f = this.scars[i];
+    let sites = this.scars;
+    if (this.world && sites.length>16) {
+      const [x,,z] = this.renderer.eye;
+      const distance = p => (p.x-x)**2+(p.z-z)**2;
+      sites = sites.slice().sort((a,b)=>distance(a)-distance(b)).slice(0,16);
+    }
+    const start = Math.max(0,sites.length-16);
+    for (let i=start;i<sites.length;i++) {
+      const f = sites[i];
       this.char.set([f.x,f.z],2*(i-start));
     }
   }

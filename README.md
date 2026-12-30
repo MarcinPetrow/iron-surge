@@ -6,6 +6,16 @@ Iron Surge is a browser-based 3D tank action game. Command the experimental IS-0
 
 **[▶ Play Iron Surge](https://marcin.petrow.pl/iron-surge/)** · **[Open the Mixed Arsenal benchmark](https://marcin.petrow.pl/iron-surge/benchmark.html?case=VIS-REF&camera=arsenal)** · [Engine and algorithms](#engine-and-algorithms)
 
+## Living World · Phase 17
+
+Open [Living World Lab](dist/living.html) in a WebGL browser or inspect the [six matched comparisons](demos/living.html). Select a shot to restore its camera and clock. Drag to look around. Start or step by one second, change the weather, adjust the cycle speed, wind, ground moisture and fire intensity. Enable sound with the audio button. The drive action starts a fresh pass in the selected biome.
+
+In solo WebGL missions the sun and shadows move over a roughly nine-minute day. Weather changes smoothly between clear skies, mist, rain and thunderstorms. Lava maps stay dry. Wind moves foliage and carries fire through dry vegetation. The five habitat recordings mix with rain, thunder and branch breaks. Explosions scatter a flock. Insects and fireflies appear in the autumn forest and delta.
+
+The tracked player crushes brush and small trees. Snow, sand and wet earth change contact height along the tracks. The mission retains cleared plants and burn locations until restart. The renderer shows the nearest 16 burn centres and the simulation retains the last 1,800 paired track samples. Editor previews and co-op retain the previous simulation.
+
+The comparisons use the same Southern Floodgates map, biome, camera, inputs and fixed simulation ticks at 60 Hz. Both renders use High at 960 × 540 with camera shake, TAA and depth of field off. Phase 16 uses the original biome lighting and weather. Phase 17 uses the hour and weather specified in the six presets in `dist/living-stage.js`.
+
 ## Landscapes
 
 Use **Landscape** in the solo launcher to override the sector or select **Original terrain**. The browser remembers the choice. Co-op keeps its shared map. Map Editor saves the same landscape IDs under **Biome**. Explicit lighting and weather take precedence over landscape defaults. Choosing a landscape leaves the mission layout, water and lava hazards in place.

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Iron Surge · Living World Lab</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1530px;padding:2.6vw;background:#091112;color:#edf3ee;font:15px system-ui}
+header,nav,footer,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,footer,.row{justify-content:space-between}
+h1{font-size:clamp(23px,3vw,42px);letter-spacing:-.05em;margin:4px 0 8px}i,output{color:#ffb26a}
+small,output{font:12px monospace;letter-spacing:.04em}
+small,footer{color:#adc3c2}
+nav{margin:19px 0 14px}
+button,select{font:600 14px system-ui;border:1px solid #364344;border-radius:6px;color:#e3eae9;background:#192628;padding:10px 12px;cursor:pointer}
+button:hover,button[aria-pressed=true],#run{color:#0a1416;background:#ffb26a}
+main{display:grid;grid-template-columns:minmax(0,1fr) 278px;gap:16px}
+canvas{display:block;width:100%;aspect-ratio:16/9;touch-action:none;cursor:grab;background:#111b20;border-radius:8px}
+aside{background:#121f21;padding:18px;border-radius:10px}
+label{display:block;margin:14px 0 0}
+input{display:block;accent-color:#ffb26a;width:100%;margin:7px 0}
+select{max-width:158px}
+article{min-width:0}footer{margin-top:14px}
+#stats{line-height:1.75;color:#94e4be}
+p{font-size:13px;color:#b1c2c1;line-height:1.5}
+@media(max-width:900px){main{grid-template-columns:1fr}button{padding:9px;font-size:13px}nav{gap:5px}}
+</style>
+</head>
+<body>
+<header><div><small>IRON SURGE &nbsp; / &nbsp; 17</small><h1>Living <i>World</i> Lab</h1></div><small id="stats" role="status">Przygotowuję teren…</small></header>
+<nav id="views"></nav>
+<main>
+<article>
+<canvas id="live" width="960" height="540" aria-label="Widok 3D"></canvas>
+<footer><div class="row"><button id="run">▶ Start</button><button id="step">+1 s</button><button id="reset">Reset</button><button id="audio">Dźwięk</button></div><button id="full">Pełny ekran</button></footer>
+<nav><button id="drive">Przejazd przez las</button><button id="blast">Eksplozja</button><button id="burn">Podpal las</button><button id="birds">Spłosz ptaki</button></nav>
+<p>Przeciągnij obraz, żeby obrócić kamerę. Wybierz ujęcie, aby odtworzyć kadr porównania. Reset przywraca ustawienia ujęcia. Przejazd przenosi kamerę na skraj lasu w wybranym biomie i rozpoczyna nową symulację.</p>
+</article>
+<aside>
+<div class="row">Biom<select id="biome" aria-label="Biom"><option value="amber">Jesienny las</option><option value="delta">Delta</option><option value="taiga">Tajga</option><option value="canyon">Kanion</option><option value="cinder">Popielisko</option></select></div>
+<label class="row">Pogoda<select id="weather"><option value="auto">Automatyczna</option><option value="clear">Pogodnie</option><option value="mist">Mgła</option><option value="rain">Deszcz</option><option value="storm">Burza</option></select></label>
+<div id="knobs"></div>
+<p>Pogoda zmienia się płynnie. Włącz symulację lub dodaj sekundę, aby zobaczyć przejście. Wilgotne podłoże spowalnia pożary.</p>
+</aside>
+</main>
+  <script defer src="performance.js?v=ea7fea85c838"></script>
+  <script defer src="world.js?v=ae1124355a90"></script>
+  <script defer src="spatial.js?v=983a7e892e74"></script>
+  <script defer src="maps.js?v=186b18133f5a"></script>
+  <script defer src="particles.js?v=e187f0de7fe8"></script>
+  <script defer src="render.js?v=0ed570404d76"></script>
+  <script defer src="combat.js?v=f06d334eabad"></script>
+  <script defer src="vehicle-model.js?v=e4afbd4f095a"></script>
+  <script defer src="wrecks.js?v=379a8aca991a"></script>
+  <script defer src="city-earcut.js?v=0166384a7bc3"></script>
+  <script defer src="city-map.js?v=74220503fd2b"></script>
+  <script defer src="map-definition.js?v=359ae8f2733f"></script>
+  <script defer src="simulation.js?v=e41edfccb34a"></script>
+  <script defer src="campaign-replay.js?v=3442b1eaa14e"></script>
+  <script defer src="benchmark-workload.js?v=184c7fb0cd7c"></script>
+  <script defer src="hdr-environment.js?v=65817199764a"></script>
+  <script defer src="battlefield.js?v=fa6d37b1a127"></script>
+  <script defer src="battlefield-range.js?v=68e058866448"></script>
+  <script defer src="graphics.js?v=7501032d8156"></script>
+  <script defer src="structure-kit.js?v=63524bd16203"></script>
+  <script defer src="destruction.js?v=0cb32f35809a"></script>
+  <script defer src="destruction-stage.js?v=42f1b397a301"></script>
+  <script defer src="audio-bank.js?v=acc52c50e027"></script>
+  <script defer src="nature-bank.js?v=1fb1bab23822"></script>
+  <script defer src="audio.js?v=18001943bc05"></script>
+  <script defer src="living-world.js?v=ff8f4eff5d55"></script>
+  <script defer src="living-stage.js?v=23eb90c27b39"></script>
+  <script defer src="living-demo.js?v=52428fc5445d"></script>
+</body></html>
