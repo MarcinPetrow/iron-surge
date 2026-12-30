@@ -237,9 +237,16 @@ function createVisualReferenceBenchmark(renderer,options) {
 
   // The benchmark freezes at frame 13. The live effects viewer can rewind
   // the same seeded actors independently of terrain generation.
-  let burstTick = -1, burstWeapon;
+  let burstTick = -1, burstWeapon, revision, flight;
+  function previewHit(weapon,point) {
+    particles.impact(point,[0,0,-1],"armor",[0,0,1],weapon.color,!weapon.gravity,weapon.effect);
+    particles.weaponImpact(weapon,point,[0,0,-1],weapon.color,"armor");
+  }
   function advanceBurst(tick,weapon) {
-    if (burstTick<0 || tick<burstTick || burstWeapon!==weapon) {
+    const preview = options.burstPreview;
+    if (burstTick<0 || tick<burstTick || burstWeapon!==weapon || revision!==preview?.revision) {
+      revision = preview?.revision;
+      flight = null;
       if (burstTick>=0) resetActors();
       burstTick = 0;
       burstWeapon = weapon;
@@ -247,14 +254,30 @@ function createVisualReferenceBenchmark(renderer,options) {
       if (!weapon) sim.damageUnit(enemy,enemy.hp,false);
       else {
         const point = [enemy.x,enemy.groundY+1.25,enemy.z-1.6];
-        particles.impact(point,[0,0,-1],"armor",[0,0,1],weapon.color,!weapon.gravity,weapon.effect);
-        particles.weaponImpact(weapon,point,[0,0,-1],weapon.color,"armor");
+        if (preview?.flight) {
+          const velocity = [12,weapon.gravity*.375,-3];
+          const origin = point.map((v,i) => v-(i===1 ? 0 : velocity[i]*.75));
+          flight = {origin,point,velocity};
+          particles.muzzle(origin,normalized(velocity),weapon.color,false,false,weapon.effect);
+        } else previewHit(weapon,point);
       }
     }
     while (burstTick<tick) {
+      if (flight && burstTick===45) previewHit(weapon,flight.point);
       wrecks.update(1/60,renderer.surface,particles,renderer.solidIndex);
       particles.update(1/60);
       burstTick++;
+    }
+    if (flight) {
+      sim.shots.length = 0;
+      if (tick<45) {
+        const t = tick/60, {origin,velocity} = flight;
+        const motion = velocity.slice();
+        motion[1] -= t*weapon.gravity;
+        const [x,y,z] = origin.map((v,i) => v+t*(velocity[i]+motion[i])*.5);
+        const speed = Math.hypot(...velocity);
+        sim.shots.push({x,y,z,motion,bearing:normalized(motion),weapon,color:weapon.color,velocity:speed,traveled:t*speed});
+      }
     }
   }
 

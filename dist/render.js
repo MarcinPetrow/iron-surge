@@ -206,6 +206,8 @@ const LIGHTING_FRAGMENT = `
 #endif
   uniform vec2 zoom;
   uniform vec4 flashPosition, flashColor;
+  uniform vec4 blastLight[2], burnSite[3];
+  uniform vec3 blastTint[2];
   uniform vec4 chaseTarget;
   uniform vec3 fixture[4], glowColor[4];
   uniform float weatherWetness, headlampStrength, lowFog;
@@ -1289,6 +1291,25 @@ const LIGHTING_FRAGMENT = `
     vec2 wind = vec2(time*.013,-time*.007);
     vec2 mistUV = mix(eye.xz,p.xz,.59)*vec2(.008,.015)+wind;
     float pockets = mix(.76,1.30,noiseAt(mistUV));
+    if (grass || grassBlade || grassCarpet || (kind>.5 && kind<1.5)) {
+      for (int i=0;i<3;i++) {
+        vec4 site = burnSite[i];
+        if (site.z>0.0) {
+          float d = length(p.xz-site.xy)/site.z;
+          float charred = (1.0-smoothstep(.57,1.0,d))*site.w;
+          color = mix(color,color*vec3(.21,.105,.065),charred);
+        }
+      }
+    }
+    // Apply the transient lights to vegetation as well as solid surfaces.
+    for (int i=0;i<2;i++) {
+      if (blastLight[i].w>0.0) {
+        vec3 delta = blastLight[i].xyz-p;
+        float d2 = dot(delta,delta);
+        float diffuse = .23+.77*max(dot(n,delta*inversesqrt(d2+.01)),0.0);
+        color += (color+.095)*blastTint[i]*blastLight[i].w*diffuse/(1.0+.12*d2);
+      }
+    }
     float range = length(p-eye);
     float haze = fogAmount(range,eye.y,p.y,pockets);
     vec3 hazeLight = reflectionPass < .5 ? floodFog(eye,-view,range)*pockets : vec3(0.0);
@@ -1646,6 +1667,14 @@ const COMPOSITE_FRAGMENT = `
   uniform vec2 scenePixel;
   uniform float antiAliasing, bloomStrength;
   uniform vec3 cameraMotion;
+  uniform vec4 frontWave, hotAir[3], impulse, streak;
+  vec2 shimmer(vec2 uv,vec4 area,vec2 aspect) {
+    vec2 p = (uv-area.xy)*aspect;
+    if (area.w<=0.0 || length(p)>area.z) return vec2(0.0);
+    float fade = 1.0-smoothstep(.1,1.0,length(p)/area.z);
+    float phase = p.y*155.0-impulse.z*13.0+sin(p.x*97.0+impulse.z*5.0);
+    return vec2(sin(phase),.44*cos(phase*1.63))*fade*area.w*scenePixel*3.1;
+  }
   uniform int colorGrade, toneOperator;
   uniform float aoEnabled, aoNear, aoClipLimit;
   uniform vec3 shaftColor;
@@ -1719,7 +1748,17 @@ const COMPOSITE_FRAGMENT = `
     return mix(center,neighborhood,.70);
   }
   void main() {
-    vec2 uv=screen*.5+.5;
+    vec2 uv=screen*.5+.5+impulse.xy;
+    vec2 aspect=vec2(scenePixel.y/scenePixel.x,1.0);
+    if (frontWave.w>0.0) {
+      vec2 radial=(uv-frontWave.xy)*aspect;
+      float r=length(radial);
+      float band=(r-frontWave.z)/max(.009,frontWave.z*.19);
+      float push=band*exp2(-band*band*1.9);
+      uv+=radial/max(.001,r)/aspect*push*frontWave.w*.053;
+    }
+    for (int i=0;i<3;i++) uv+=shimmer(uv,hotAir[i],aspect);
+    uv=clamp(uv,vec2(0.0),vec2(1.0));
     vec3 rgb=texture2D(source,uv).rgb;
     if (antiAliasing > .5) rgb = smoothEdge(uv,rgb);
     // Approximate camera flow, leaving the central aiming area sharp.
@@ -1759,6 +1798,17 @@ const COMPOSITE_FRAGMENT = `
       vec3 light=texture2D(glow,uv).rgb;
       color+=sqrt(light)*.16*bloomStrength;
       color+=light*.16*bloomStrength;
+      if (streak.w>0.0 && abs(uv.y-streak.y)<streak.z) {
+        vec3 rays=vec3(0.0);
+        for (int i=1;i<=5;i++) {
+          vec2 offset=vec2(float(i*i)*.005,0.0);
+          rays+=(texture2D(glow,uv-offset).rgb+texture2D(glow,uv+offset).rgb)/(1.0+float(i));
+        }
+        vec2 delta=abs(uv-streak.xy)*aspect;
+        float line=exp2(-delta.y*190.0-delta.x*5.0);
+        float fade=1.0-smoothstep(.0,streak.z,delta.y);
+        color+=(rays*.19*fade+vec3(1.0,.62,.27)*line*.85)*bloomStrength*streak.w;
+      }
     }
 #ifdef HDR_SCENE
     // The field palette was authored in display space. Keep dark values
@@ -2489,6 +2539,79 @@ async function loadGroundMaps(gl) {
   }
 }
 
+// Keep a fixed uniform budget even when many vehicles detonate together.
+function combatFrame(camera,particles,player,time) {
+  const {eye,front,right,up,zoom,reduceMotion} = camera;
+  const lights = new Float32Array(8), colors = new Float32Array(6), burns = new Float32Array(12);
+  const heat = new Float32Array(12), impulse = [0,0,time,0];
+  const empty = [0,0,0,0];
+  let wave = empty, streak = empty, score = 0, flareScore = 0, heatScore = 0;
+  const flashes = [], sites = [];
+  const project = (x,y,z,r,amount) => {
+    const delta = [x-eye[0],y-eye[1],z-eye[2]], depth = dot(delta,front);
+    if (depth<.55 || depth>100) return empty;
+    return [.5+.5*zoom[0]*dot(delta,right)/depth,.5+.5*zoom[1]*dot(delta,up)/depth,
+      Math.min(.68,r*.5*zoom[1]/depth),amount];
+  };
+  for (const p of particles) {
+    const {x,y,z,type,age,life,size} = p;
+    if (type==="scorch") sites.push(p);
+    if (type==="shell" || type==="afterglow") {
+      const strength = particleOpacity(p)*size;
+      const distance = Math.hypot(x-eye[0],y-eye[1],z-eye[2]);
+      const weight = strength/(4+distance);
+      flashes.push({p,strength,weight});
+      if (type==="shell" && !reduceMotion && weight>score) {
+        const projected = project(x,y,z,particleSize(p)*.82,particleOpacity(p)*CINEMA.distortion);
+        if (projected!==empty) {
+          wave = projected;
+          score = weight;
+        }
+      }
+      if (!reduceMotion && age<.45) {
+        const kick = .007*strength/(3+distance)*Math.exp(-age*7)*CINEMA.shake;
+        const side = dot([x-eye[0],y-eye[1],z-eye[2]],right)/Math.max(1,distance);
+        impulse[0] += kick*(.38+side*2)*Math.cos(age*77);
+        impulse[1] += kick*1.9*Math.sin(age*56);
+      }
+    }
+    if (p.style.light || type==="afterglow" || type==="shell") {
+      const power = particleOpacity(p)*size;
+      if (power>flareScore) {
+        const center = project(x,y,z,Math.max(size,1),Math.min(1.4,power*.3)*CINEMA.flare);
+        if (center!==empty && Math.abs(center[0]-.5)<.51 && Math.abs(center[1]-.5)<.51) {
+          streak = center;
+          flareScore = power;
+        }
+      }
+    }
+    if (!reduceMotion && CINEMA.heat) {
+      if (type==="fire" || type==="blast" || type==="afterglow") {
+        const zone = project(x,y+size*.87,z,size*1.55,CINEMA.heat*(1-age/life));
+        if (zone[2]*zone[3]>heatScore) {
+          heat.set(zone);
+          heatScore = zone[2]*zone[3];
+        }
+      } else if (type==="cannonFlash" || type==="pulseFlash" || type==="muzzle") {
+        heat.set(project(x,y+.28,z,.94,CINEMA.heat*(1-age/life)),4);
+      }
+    }
+  }
+  if (player && !reduceMotion && CINEMA.heat) {
+    const [dx,dz] = forward(player.angle ?? 0);
+    heat.set(project(player.x-1.6*dx,tankRideHeight(player,time)+1.2,player.z-1.6*dz,.81,
+      CINEMA.heat*(.22+Math.min(.78,Math.abs(player.lastSpeed ?? 0)*.09))),8);
+  }
+  flashes.sort((a,b) => b.weight-a.weight).slice(0,2).forEach(({p,strength},i) => {
+    lights.set([p.x,p.y+.74,p.z,strength*2.15*CINEMA.lighting],4*i);
+    colors.set(p.color,3*i);
+  });
+  sites.sort((a,b) => a.age-b.age).slice(0,3).forEach((p,i) => {
+    burns.set([p.x,p.z,p.size*2.1*CINEMA.ground,particleOpacity(p)*1.5],4*i);
+  });
+  return {lights,colors,burns,heat,impulse,wave,streak};
+}
+
 class Renderer extends Camera {
   constructor(canvas, gl, {indexedTerrain,drawingSize,prefetchGrass,quality} = {}) {
     super(canvas);
@@ -2550,7 +2673,7 @@ class Renderer extends Camera {
         "terrainDetail", "waterDetail", "exposureScale", "weatherWetness", "lowFog", ...fillUniforms,
         "surfaceColor", "surfaceColorEnabled","treadMarks[0]","trackPose","trackWidth","markCount",
         ...(soil ? ["soilAlbedo","soilRelief","scannedSoil"] : []),
-        "time", "windTime", "shadowTexel", "shadowsEnabled", "flashPosition", "flashColor", "chaseTarget",
+        "time", "windTime", "shadowTexel", "shadowsEnabled", "flashPosition", "flashColor", "blastLight[0]", "blastTint[0]", "burnSite[0]", "chaseTarget",
         "reflectionPass", "reflectionsEnabled", "reflectionMap", "viewportSize", "mirrorHeight",
         "fixture[0]", "glowColor[0]", "fixtureLimit", "headlamp", "lampDir", "headlampStrength", "liquidBounds", "dryRects[0]",
         "flood[0]","floodHaze","cityMap"], this.fragmentPrecision);
@@ -3192,7 +3315,7 @@ class Renderer extends Camera {
   createComposite(hdr = false) {
     const fragment = hdr ? "#define HDR_SCENE 1\n"+COMPOSITE_FRAGMENT : COMPOSITE_FRAGMENT;
     return gpuProgram(this.gl,SCREEN_VERTEX,fragment,["corner"],
-      ["source","glow","scenePixel","antiAliasing","bloomStrength","colorGrade","toneOperator","cameraMotion",
+      ["source","glow","scenePixel","antiAliasing","bloomStrength","colorGrade","toneOperator","cameraMotion","frontWave","hotAir[0]","impulse","streak",
         "occlusion","sceneDepth","projectionScale","aoEnabled","aoNear","aoClipLimit","shaftColor","aoPixel"],this.fragmentPrecision);
   }
 
@@ -3365,6 +3488,10 @@ class Renderer extends Camera {
     gl.uniform1f(composite.uniforms.antiAliasing,Number(this.quality.antiAliasing));
     gl.uniform1f(composite.uniforms.bloomStrength,vertical ? this.quality.bloomStrength : 0);
     gl.uniform3fv(composite.uniforms.cameraMotion,this.cameraMotion);
+    gl.uniform4fv(composite.uniforms.frontWave,this.cinema.wave);
+    gl.uniform4fv(composite.uniforms["hotAir[0]"],this.cinema.heat);
+    gl.uniform4fv(composite.uniforms.impulse,this.cinema.impulse);
+    gl.uniform4fv(composite.uniforms.streak,this.cinema.streak);
     gl.uniform1i(composite.uniforms.colorGrade,COLOR_GRADES[this.quality.colorGrade]);
     if (scene.hdr) gl.uniform1i(composite.uniforms.toneOperator,Number(this.quality.toneMapping==="aces"));
     this.drawScreen(composite);
@@ -3449,6 +3576,7 @@ class Renderer extends Camera {
   renderFrame(mesh, effects, time, particles, player, dynamicReflectors) {
     if (this.usesPlayerQuality) this.applyRenderQuality(getPlayerRenderQuality());
     this.updateCameraMotion(time,player);
+    this.cinema = combatFrame(this,particles,player,time);
     const {gl,canvas,shadow,quality} = this;
     const sample = this.profileFrame;
     const dpr = Math.min(window.devicePixelRatio || 1,1.5);
@@ -3723,6 +3851,9 @@ class Renderer extends Camera {
     gl.uniform3fv(uniforms.headlamp,this.headlamp);
     gl.uniform3fv(uniforms.lampDir,this.lampDir);
     gl.uniform1f(uniforms.headlampStrength,this.headlampStrength);
+    gl.uniform4fv(uniforms["blastLight[0]"],this.cinema.lights);
+    gl.uniform3fv(uniforms["blastTint[0]"],this.cinema.colors);
+    gl.uniform4fv(uniforms["burnSite[0]"],this.cinema.burns);
     gl.uniform4fv(uniforms.flashPosition,flash ? [flash.x,flash.y,flash.z,flash.size*4*particleOpacity(flash)] : [0,0,0,0]);
     gl.uniform4fv(uniforms.flashColor,flash ? [...flash.color,1] : [0,0,0,0]);
     const planes = this.terrainViewPlanes(camera);

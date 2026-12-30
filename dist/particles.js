@@ -21,6 +21,7 @@ const FX = Object.freeze({
   ember: {shape:2, glow:true, streak:true, gravity:3.9, drag:1.27, bounce:.24},
   fire: {shape:1, glow:true, growth:.66, lift:1.7},
   ion: {shape:4, glow:true, growth:2.9},
+  afterglow: {shape:1, glow:true, growth:.75, priority:true},
   shell: {shape:13, glow:true, priority:true, wave:true},
   orbit: {shape:14, glow:true, surface:true, priority:true, wave:true},
   glint: {shape:15, glow:true, growth:.45},
@@ -443,6 +444,15 @@ class ParticleSystem {
     }
     this.energyBurst(point,(vehicle ? 5.2 : 3.3)*scale,vehicle ? .78 : .58,[1,.28,.045],
       vehicle ? [.12,.68,1] : [1,.68,.18],vehicle ? 32 : 12);
+    if (CINEMA.ground && material!=="water" && material!=="lava") {
+      const strength = scale*CINEMA.ground;
+      for (let i=0;i<Math.round(16*CINEMA.ground);i++) {
+        const a = i*2.399963, speed = (6+i%5)*strength;
+        const v = [Math.cos(a)*speed,.7+i%3,Math.sin(a)*speed];
+        this.add("dust",[x,ground+.22,z],v,.69*scale,1.18,[.53,.34,.19],.66);
+        this.add("debris",[x,ground+.32,z],[v[0],3+i%7,v[2]],.115*scale,1.34,[.26,.15,.075]);
+      }
+    }
     this.fires.push({point,scale,age:0,life:large ? 8.8 : 6.6,next:0,
       bursts:large ? [.15,.41,.67] : [.17,.43]});
     if (this.fires.length > 10) this.fires.shift();
@@ -498,6 +508,16 @@ class ParticleSystem {
         this.add("blast",flare,[this.range(-.54,.54),1.17,this.range(-.54,.54)],.79*scale,.47,
           [1,.53,.23],.59);
         this.spray("ember",flare,[0,.9,0],7,9.3*scale,FX_HEAT,1.12);
+        if (CINEMA.chain) {
+          const angle = fire.bursts.length*2.4+x+z;
+          const radius = scale*CINEMA.chain;
+          const center = [x+Math.cos(angle)*radius*1.7,y+radius*.52,z+Math.sin(angle)*radius*1.7];
+          const hot = fire.bursts.length%2 ? [1,.23,.035] : [1,.63,.08];
+          this.add("afterglow",center,[0,1.4,0],radius*2.6,.57,hot,.88);
+          this.add("blast",center,[0,2.1,0],radius*1.64,.63,hot,.8);
+          this.add("ion",center,FX_STILL,radius,.44,hot,.9);
+          this.spray("spark",center,FX_UP,12,16*radius,hot,1.3);
+        }
       }
       if (fire.age >= fire.next) {
         const [x,y,z] = fire.point, scale = fire.scale;

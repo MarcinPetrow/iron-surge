@@ -1,5 +1,16 @@
 "use strict";
 
+// Presentation multipliers are shared by gameplay and the isolated VFX viewer.
+const CINEMA = Object.seal({
+  distortion:1, heat:1, trails:1, chain:1, lighting:1,
+  shake:1, ground:1, destruction:1, finisher:1, flare:1
+});
+
+function finisherSpeed(elapsed) {
+  const envelope = clamp((.18-elapsed)/.10,0,1);
+  return 1-Math.min(.82,.66*CINEMA.finisher)*envelope;
+}
+
 const WORLD = 220;
 const VERTEX_SIZE = 13;
 const MATERIAL = Object.freeze({stone: 0, earth: 1, metal: 2, rubber: 3, water: 4, lava: 5, glow: 6, shadow: 7, pavement: 8, armor: 9, solar: 10, beacon: 11, paint: 12, crate: 13, platedSteel: 14, facade: 15, checkerPlate: 16, fracture: 17, concrete: 18, castArmor: 19, trackSteel: 20, optics: 21, grass: 22, foliage: 23, bark: 24, leaves: 25, grassCarpet: 26, grassBlade: 27,

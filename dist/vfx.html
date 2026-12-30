@@ -17,35 +17,47 @@
     button[aria-pressed=true],button:hover {background:#6ee5ff;color:#081526}
     input {accent-color:#6ee5ff;flex:1;min-width:100px}
     output {font-variant-numeric:tabular-nums;color:#6ee5ff}
+    fieldset,section {min-width:0}
+    .lab {display:grid;grid-template-columns:minmax(0,1fr) 325px;gap:16px}
+    aside {background:#101d2a;border:1px solid #27394b;border-radius:10px;padding:12px}
+    #effects div {display:grid;grid-template-columns:1fr 84px 40px;align-items:center;font-size:13px;border-bottom:1px solid #223443;padding:10px 0}
+    #effects input {min-width:0;max-width:100%;vertical-align:middle}
+    #effects output {text-align:right}
+    aside button {font-size:13px;padding:7px 10px}
+    p {color:#b4c6d6;font-size:13px;line-height:1.55}
+    #fps {margin-left:auto;color:#ffaf69}
+    @media(max-width:940px){.lab {grid-template-columns:1fr} #effects div {grid-template-columns:1fr 30% 42px} nav button {padding:6px 9px;font-size:13px}}
   </style>
   <script defer src="performance.js?v=ea7fea85c838"></script>
-  <script defer src="world.js?v=134f74f707fb"></script>
+  <script defer src="world.js?v=3156f3f60a81"></script>
   <script defer src="spatial.js?v=983a7e892e74"></script>
   <script defer src="maps.js?v=c398e76f7f4b"></script>
-  <script defer src="particles.js?v=ccf0ed7b50b6"></script>
-  <script defer src="render.js?v=3972054f1641"></script>
-  <script defer src="combat.js?v=8b044a3b9fbe"></script>
-  <script defer src="vehicle-model.js?v=68e870221500"></script>
-  <script defer src="wrecks.js?v=ffddc6dfdd96"></script>
+  <script defer src="particles.js?v=e42a03b6a567"></script>
+  <script defer src="render.js?v=5bf167e692b7"></script>
+  <script defer src="combat.js?v=f06d334eabad"></script>
+  <script defer src="vehicle-model.js?v=3ef203c37155"></script>
+  <script defer src="wrecks.js?v=daad19e905c6"></script>
   <script defer src="city-earcut.js?v=0166384a7bc3"></script>
   <script defer src="city-map.js?v=74220503fd2b"></script>
   <script defer src="map-definition.js?v=5cc063a907f6"></script>
   <script defer src="simulation.js?v=8302fe1b8f79"></script>
   <script defer src="campaign-replay.js?v=3442b1eaa14e"></script>
-  <script defer src="benchmark-workload.js?v=cc936f750bca"></script>
+  <script defer src="benchmark-workload.js?v=184c7fb0cd7c"></script>
   <script defer src="hdr-environment.js?v=65817199764a"></script>
-  <script defer src="vfx.js?v=69d549ece3fa"></script>
+  <script defer src="vfx.js?v=3c0ae072ec32"></script>
 </head>
 <body>
-  <header><h1>IRON <i>SURGE</i> / VFX</h1><output id="status">Ładowanie sceny…</output></header>
+  <header><h1>IRON <i>SURGE</i> / VFX 09</h1><output id="fps">— FPS</output><output id="status">Ładowanie sceny…</output></header>
   <fieldset disabled>
     <nav>
       <button data-weapon="" aria-pressed="true">Detonacja</button>
+      <button data-weapon="flight">Lot pocisku</button>
       <button data-weapon="4">Plazma</button>
       <button data-weapon="5">Krio</button>
       <button data-weapon="2">Granat</button>
       <button data-weapon="3">Rail</button>
     </nav>
+    <div class="lab"><section>
     <canvas width="1280" height="720"></canvas>
     <footer>
       <button id="pause">Pauza</button>
@@ -53,7 +65,18 @@
       <select id="speed" aria-label="Tempo">
         <option value=".25">0,25×</option><option value=".5" selected>0,5×</option><option value="1">1×</option>
       </select>
+      <select id="resolution" aria-label="Rozdzielczość">
+        <option value="640">360p</option><option value="960">540p</option><option value="1280" selected>720p</option>
+      </select>
     </footer>
+    <p>Wybierz „Lot pocisku”, żeby ocenić smugę. „Detonacja” pokazuje wyrzut pancerza, wtórne wybuchy i zwolnienie czasu. Przesuń suwak, aby zatrzymać wybraną klatkę.</p>
+    </section>
+    <aside>
+      <strong>Intensywność efektów</strong>
+      <div id="effects"></div>
+      <nav><button data-level="0">Wyłącz dodatki</button><button data-level="1">Wszystkie 100%</button></nav>
+      <p>FPS mierzy wyświetlanie sceny podczas odtwarzania. Na wolniejszym sprzęcie wybierz 360p. Ustawienia dotyczą tylko tego podglądu.</p>
+    </aside></div>
   </fieldset>
 </body>
 </html>

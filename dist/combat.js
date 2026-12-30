@@ -141,8 +141,36 @@ function drawBeam(mesh, start, end, color, width) {
   mesh.cylinder(start,end,width*.7,width,color,MATERIAL.glow,6,false);
 }
 
+// Reconstruct the recent ballistic arc without mutating network shot state.
+function drawEnergyTrail(mesh,shot) {
+  const length = Math.min(shot.traveled ?? 0,shot.enemy ? 6 : 12);
+  if (!CINEMA.trails || length<.45 || !shot.velocity) return;
+  const {bearing,color,weapon} = shot;
+  const velocity = shot.motion ?? colorScale(bearing,shot.velocity);
+  const side = normalized(cross(Math.abs(bearing[1])>.94 ? [1,0,0] : [0,1,0],bearing));
+  const up = cross(bearing,side);
+  const segments = Math.ceil(length*1.6);
+  for (const sign of [-1,1]) {
+    let last = [shot.x,shot.y,shot.z];
+    for (let i=1;i<=segments;i++) {
+      const f = i/segments, d = f*length, dt = d/shot.velocity;
+      const phase = d*1.5, width = sign*(.07+.21*f)*Math.sin(f*Math.PI)*CINEMA.trails;
+      const point = [shot.x,shot.y,shot.z].map((v,j) => v-velocity[j]*dt+
+        width*(side[j]*Math.cos(phase)+up[j]*Math.sin(phase)));
+      point[1] -= .5*(weapon.gravity ?? 0)*dt*dt;
+      const r = .052*CINEMA.trails*(shot.enemy ? .68 : 1);
+      mesh.cylinder(last,point,r*(1-f+1/segments),r*(1-f),
+        colorScale(color,1.9-f),MATERIAL.glow,4,false);
+      last = point;
+    }
+  }
+}
+
 function drawActiveProjectiles(mesh,shots,beams,time) {
-  for (const shot of shots) drawProjectile(mesh,shot,time);
+  for (const shot of shots) {
+    drawEnergyTrail(mesh,shot);
+    drawProjectile(mesh,shot,time);
+  }
   for (const beam of beams) {
     const fade = clamp((beam.expires-time)/.24,0,1);
     drawRailEffect(mesh,beam.start,beam.end,beam.color,fade,time,beam.enemy);

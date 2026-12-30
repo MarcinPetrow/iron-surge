@@ -266,8 +266,23 @@ class Wreckage {
     const blast = impact ? center.map((v,i) => v+clamp(impact[i]-v,-1.4,1.4)*.29) : center;
     const [fx,fz] = forward(unit.angle);
     const drift = unit.lastSpeed ?? 0;
-    const release = vertices => this.launch(vertices,blast,1,[fx*drift,0,fz*drift]);
-    for (const {start,end,fracture} of sections.ranges) {
+    for (const {start,end,fracture,kind} of sections.ranges) {
+      const release = vertices => {
+        const turret = kind==="turret" || kind==="weapon";
+        const kick = CINEMA.destruction;
+        const body = this.launch(vertices,blast,1+kick*(fracture ? .34 : .10),[fx*drift,0,fz*drift]);
+        if (!body || !kick) return;
+        // Eject the upper assembly vertically. Plate fragments fan out sideways.
+        if (turret) {
+          body.velocity[1] += 4.7*kick;
+          body.spin[1] += 4.2*kick;
+          body.spin[0] += 1.8*kick;
+        } else if (fracture) {
+          body.velocity[0] += (body.x-center[0])*2.4*kick;
+          body.velocity[2] += (body.z-center[2])*2.4*kick;
+          body.spin[2] += Math.sign(body.x-center[0])*3*kick;
+        }
+      };
       const vertices = tank.vertices.slice(start,end);
       if (fracture) {
         const halves = this.splitArmor(vertices);
@@ -337,6 +352,7 @@ class Wreckage {
     const angular = Math.hypot(...body.spin);
     if (angular > 5.4) body.spin = colorScale(body.spin,5.4/angular);
     this.parts.push(body);
+    return body;
   }
 
   update(dt,surface,particles,solids) {

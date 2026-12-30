@@ -764,6 +764,7 @@ function drawGeneratedEnemy(mesh,unit,time,lod,sections,surface,damage) {
   for (const {kind,vertices,fracture} of rig.parts) {
     const start = mesh.length;
     appendEnemyPart(mesh,vertices,pose[kind],sections,fracture);
+    if (sections) sections.ranges[sections.ranges.length-1].kind = kind;
     finishVehicleDamage(mesh,start,damage,pulse,unit.hover,scale,kind==="weapon");
   }
 }

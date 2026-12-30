@@ -8,9 +8,11 @@ Iron Surge is a browser-based 3D tank action game. Command the experimental IS-0
 
 ## Visual demos
 
-Open the [live effects viewer](dist/vfx.html) from a local server to replay a vehicle detonation or four weapon impacts. Pause, scrub the two-second timeline, or switch between quarter, half and full speed. The [VFX comparison](demos/vfx.html) shows matched captures before and after the change.
+Open the [phase 9 effects lab](dist/vfx.html) from a local server. Choose a vehicle detonation, a ballistic flight or one of four weapon impacts. Each of the ten cinematic additions has a toggle and a 0–150% slider. These controls affect the lab only. Use the same scene, playback speed and resolution when comparing frame rates. Playback starts paused with motion effects disabled if the browser requests reduced motion.
 
-Open [the comparison gallery](demos/index.html) from a local checkout, or serve the repository root with `python3 -m http.server 8000 --bind 127.0.0.1` and visit [the local gallery](http://127.0.0.1:8000/demos/). The gallery includes all seven development phases. The latest two let you compare three versions of each shot. Keep the shared `demos/images/` folder next to the HTML files. The playable game in `dist/` does not load the gallery assets.
+The [phase 8 to 9 comparison](demos/phase-9.html) freezes five pairs at matching camera poses and simulation times, with camera kick suppressed. The flight and plasma shots use controlled inputs. The [earlier VFX comparison](demos/vfx.html) covers phase 7 to 8. In missions, nearby enemy destruction can briefly slow solo play, with a four-second cooldown. Multiplayer timing stays unchanged. Screen distortion and heat shimmer use the WebGL composite pass. The horizontal flare requires bloom.
+
+Open [the comparison gallery](demos/index.html) from a local checkout, or serve the repository root with `python3 -m http.server 8000 --bind 127.0.0.1` and visit [the local gallery](http://127.0.0.1:8000/demos/). The gallery includes all nine development phases. Phases 6 and 7 let you compare three versions of each shot. Keep the shared `demos/images/` folder next to the HTML files. The playable game in `dist/` does not load the gallery assets.
 
 ## The game
 

@@ -183,3 +183,43 @@ test("forest scans have closed angular profiles and stable stationary stump geom
     }
   }`,context);
 });
+
+test("blast refraction, transient lights, ground and reduced motion stay independent", () => {
+  vm.runInContext(`{
+    const camera = {eye:[0,1,0],front:[0,0,1],right:[1,0,0],up:[0,1,0],zoom:[1,1]};
+    const system = new ParticleSystem({ground:[.3,.3,.3]},760,randomFrom(123));
+    system.surface = () => "earth";
+    system.floorAt = () => 0;
+    system.explosion([2,1,10],false,true);
+    for (let i=0;i<13;i++) system.update(1/60);
+    assert.ok(system.live.some(p => p.type==="afterglow"));
+    const frame = combatFrame(camera,system.live,null,1);
+    assert.ok(frame.lights[3]>0 && frame.lights[7]>0);
+    assert.ok(frame.burns[2]>0 && frame.wave[3]>0 && frame.heat[3]>0);
+    assert.ok(frame.streak[3]>0 && frame.impulse[0]!==0);
+    camera.reduceMotion = true;
+    const reduced = combatFrame(camera,system.live,null,1);
+    assert.equal(reduced.wave[3]+reduced.heat[3]+Math.abs(reduced.impulse[0]),0);
+    assert.deepEqual(frame.lights,reduced.lights);
+    assert.ok(finisherSpeed(0)<.5);
+    assert.equal(finisherSpeed(.18),1);
+    assert.equal(finisherSpeed(1),1);
+  }`,context);
+});
+
+test("energy ribbons follow the ballistic arc without changing projectile state", () => {
+  vm.runInContext(`{
+    const shot = {x:1,y:3,z:4,bearing:[0,0,1],velocity:35,motion:[0,0,35],traveled:12,
+      weapon:WEAPONS[2],color:WEAPONS[2].color};
+    const snapshot = JSON.stringify(shot), tips = [];
+    const mesh = {cylinder:(a,b) => tips.push(b)};
+    drawEnergyTrail(mesh,shot);
+    assert.equal(tips.length,40);
+    assert.ok(tips.at(-1)[1]<shot.y);
+    assert.equal(JSON.stringify(shot),snapshot);
+    CINEMA.trails = 0;
+    drawEnergyTrail(mesh,shot);
+    CINEMA.trails = 1;
+    assert.equal(tips.length,40);
+  }`,context);
+});

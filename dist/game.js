@@ -517,6 +517,11 @@ function presentEffect(type, ...args) {
   if (type === "sound") play(...args);
   else if (type === "wreck") {
     const [unit, point] = args;
+    if (!activeCoop && !renderer.reduceMotion && CINEMA.finisher &&
+        near(unit,session.player,36) && session.time >= (session.nextFinisher ?? 0)) {
+      session.finisherAt = session.time;
+      session.nextFinisher = session.time+4;
+    }
     session.wrecks.burst(unit,session.time,entityLod(unit,renderer.eye,23,65),point,renderer.surface);
     delete unit.vehicleMeshes;
   } else if (type === "sceneryWreck") session.wrecks.burstScenery(...args);
@@ -1104,7 +1109,7 @@ function frame(now) {
   try {
     const updateStarted = sample ? performance.now() : 0;
     if (activeCoop) updateCoop(now,dt);
-    else update(dt);
+    else update(dt*finisherSpeed(session.time-(session.finisherAt ?? -1)));
     if (sample) sample.cpu.update = performance.now()-updateStarted;
     renderScene(sample);
     const hudStarted = sample ? performance.now() : 0;
