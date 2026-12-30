@@ -1,0 +1,24 @@
+<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Iron Surge · Faza 3</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;background:#0d1115;color:#f4f5f5;font:16px system-ui;max-width:1280px;padding:3vw 2vw}
+header,footer,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,footer{justify-content:space-between}
+h1{font-size:clamp(22px,4vw,36px);letter-spacing:-.04em;margin:0}i{color:#ffa959}small{font:12px monospace;color:#adc0cf;letter-spacing:.08em}nav{margin:22px 0 14px}button{background:#1b232b;color:#eee;font:600 14px system-ui;padding:10px 13px;border:0;border-radius:4px;cursor:pointer}button[aria-pressed=true],button:hover{background:#ffb469;color:#161b22}main{position:relative;aspect-ratio:16/9;--x:50%;overflow:hidden}img,input,main b{position:absolute;inset:0;width:100%;height:100%;margin:0}#after{clip-path:inset(0 0 0 var(--x))}main b{width:2px;left:var(--x);background:white;box-shadow:0 0 5px #111}b:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);background:white;color:#111;padding:6px 9px;border-radius:50%}input{opacity:0;cursor:ew-resize;touch-action:pan-y}main:focus-within{outline:2px solid #ffb469}span{position:absolute;top:10px;background:#0d1115dc;padding:6px 10px;font:700 12px monospace;letter-spacing:.12em}footer{margin-top:12px}p{color:#c6d2dc;font-size:14px;max-width:68ch}footer button{padding:7px 12px}
+.focus main{position:fixed;inset:0;z-index:5;width:min(100vw,177.7778vh);margin:auto;box-shadow:0 0 0 100vmax #06090d}.focus footer button:nth-child(3){position:fixed;bottom:6px;right:6px;z-index:6;font-size:0}.focus footer button:nth-child(3):after{content:"Wróć ↙";font-size:14px} @media(max-width:480px){footer button{padding:7px 8px;font-size:12px}nav button{font-size:12px;padding:8px}nav{gap:5px}}
+</style><header><a href="./index.html" style="color:#eaae64;text-decoration:none;font-weight:600">← Wszystkie fazy</a><h1>IRON <i>SURGE</i></h1><small>WEBGL · HIGH · 1280 × 720</small></header><nav></nav>
+<main><img id="before" alt="Przed zmianami"><img id="after" alt="Po zmianach"><b></b><span style="left:10px">RUNDA 2</span><span style="right:10px">RUNDA 3</span><input type="range" min="0" max="100" value="50" aria-label="Położenie linii porównania"></main>
+<footer><div><button onclick="slide(100)">Runda 2</button> <button onclick="slide(50)">50 / 50</button> <button onclick="document.body.classList.toggle('focus')">Powiększ ↗</button> <button onclick="slide(0)">Runda 3</button></div><small>SOUTHERN FLOODGATES · FAZA 3</small></footer><p></p>
+<script>
+const frames=[["Światło w lesie","images/a67afdc8bd9c2666.webp","images/3119e3d0dbe70cc3.webp"],["Brzezina","images/351c94f7f225fd8c.webp","images/fdc3eec9e3127338.webp"],["Cienie","images/9aaed5ac5f6045aa.webp","images/33992b240f9b4c44.webp"],["Pancerz","images/bfe4edc15d8c65ef.webp","images/667e30738fdc6aad.webp"],["Trawa","images/658bdd099d5cdb97.webp","images/707602b6e66fcb32.webp"],["Brzeg","images/00f3ed85ebb107cf.webp","images/2d0f1b985d35fdb3.webp"],["Zachód","images/0df2c4a45371e95f.webp","images/83343981af4ba383.webp"],["Panorama","images/9dc8f77b1abc2bde.webp","images/aa812de39f2d64a8.webp"],["Tylko światło wolumetryczne","images/550a671ecfb2808f.webp",0],["Tylko SSAO","images/30deae5154a583a6.webp",3]],q=s=>document.querySelector(s),range=q("input");
+function slide(x){range.value=x;q("main").style.setProperty("--x",x+"%")}
+document.onkeydown=e=>{if(e.key==="Escape")document.body.classList.remove("focus")};
+range.oninput=()=>slide(range.value);
+function show(i){
+q("#before").src=frames[i][1];q("#after").src=i<8?frames[i][2]:frames[frames[i][2]][2];
+const labels=i<8?["Runda 2","Runda 3"]:["Wył.","Wł."];
+document.querySelectorAll("main span").forEach((el,j)=>el.textContent=labels[j].toUpperCase());
+document.querySelectorAll("footer button").forEach((el,j)=>{if(j===0||j===3)el.textContent=labels[j/3]});
+document.querySelectorAll("nav button").forEach((el,j)=>el.setAttribute("aria-pressed",i===j));
+q("p").textContent=["Wiązki słońca między pniami i rozproszone światło na liściach.","Korony brzóz o zachodzie słońca.","Miękkie krawędzie cieni i zróżnicowanie podłoża.","Kontaktowe cienie pod kadłubem i w szczelinach pancerza.","Światło przechodzące przez źdźbła trawy.","Przejście między cieniem na brzegu i otwartą przestrzenią.","Pojazd na tle zachodzącego słońca.","Kolorystyka całej doliny.","Faza 3 w obu kadrach. Zmieniono tylko ustawienie Volumetric sunlight. SSAO jest włączone.","Faza 3 w obu kadrach. Zmieniono tylko ustawienie Ambient occlusion. Światło wolumetryczne jest włączone."][i]+" Przesuń linię, aby porównać ujęcia.";
+}
+frames.forEach(([name],i)=>{let b=document.createElement("button");b.textContent=name;b.onclick=()=>show(i);q("nav").append(b)});show(0)
+</script></html>

@@ -1,0 +1,19 @@
+<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Iron Surge · Faza 1</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;background:#0d1115;color:#f4f5f5;font:16px system-ui;max-width:1280px;padding:3vw 2vw}
+header,footer,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,footer{justify-content:space-between}
+h1{font-size:clamp(22px,4vw,36px);letter-spacing:-.04em;margin:0}i{color:#ffa959}small{font:12px monospace;color:#adc0cf;letter-spacing:.08em}nav{margin:22px 0 14px}button{background:#1b232b;color:#eee;font:600 14px system-ui;padding:10px 13px;border:0;border-radius:4px;cursor:pointer}button[aria-pressed=true],button:hover{background:#ffb469;color:#161b22}main{position:relative;aspect-ratio:16/9;--x:50%;overflow:hidden}img,input,main b{position:absolute;inset:0;width:100%;height:100%;margin:0}#after{clip-path:inset(0 0 0 var(--x))}main b{width:2px;left:var(--x);background:white;box-shadow:0 0 5px #111}b:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);background:white;color:#111;padding:6px 9px;border-radius:50%}input{opacity:0;cursor:ew-resize;touch-action:pan-y}main:focus-within{outline:2px solid #ffb469}span{position:absolute;top:10px;background:#0d1115dc;padding:6px 10px;font:700 12px monospace;letter-spacing:.12em}footer{margin-top:12px}p{color:#c6d2dc;font-size:14px;max-width:68ch}footer button{padding:7px 12px}
+</style><header><a href="./index.html" style="color:#eaae64;text-decoration:none;font-weight:600">← Wszystkie fazy</a><h1>IRON <i>SURGE</i></h1><small>WEBGL · HIGH · 1280 × 720</small></header><nav></nav>
+<main><img id="before" alt="Przed zmianami"><img id="after" alt="Po zmianach"><b></b><span style="left:10px">PRZED</span><span style="right:10px">PO</span><input type="range" min="0" max="100" value="50" aria-label="Położenie linii porównania"></main>
+<footer><div><button onclick="slide(100)">Przed</button> <button onclick="slide(50)">50 / 50</button> <button onclick="slide(0)">Po</button></div><small>e2d5bfd → visuals</small></footer><p></p>
+<script>
+const frames=[["Zachód słońca","images/be341747cdf23f51.webp","images/5ac9987cafe05a83.webp"],["Ruch kamery","images/b4fc1cbdd4dcd401.webp","images/99835b4808b0920d.webp"],["Flood Zone","images/f83fe1e5b8e9658b.webp","images/5e960a75479a993a.webp"],["Woda","images/273accb85080f7b4.webp","images/ec57de2a120bc5ef.webp"],["Grzbiet górski","images/7099da2182c1e05a.webp","images/9e04de2cd434d6ac.webp"],["Pancerz","images/44a9cb8f5155676c.webp","images/8c3a04706f2d8174.webp"],["Czołg pod światło","images/f26b043d183cf35a.webp","images/2d3ab56e71adbb19.webp"]],q=s=>document.querySelector(s),range=q("input");
+function slide(x){range.value=x;q("main").style.setProperty("--x",x+"%")}
+range.oninput=()=>slide(range.value);
+function show(i){
+q("#before").src=frames[i][1];q("#after").src=frames[i][2];
+document.querySelectorAll("nav button").forEach((el,j)=>el.setAttribute("aria-pressed",i===j));
+q("p").textContent=(i===2?"Kampania Flood Zone, klatka 92. Obie wersje wykonały ten sam manewr jazdy i skrętu.":i===1?"Southern Floodgates. Symulowany ruch kamery do przodu o 42 cm w ciągu 1/60 s.":"Scena testowa Southern Floodgates. Obie wersje mają tę samą kamerę, czas i profil oświetlenia.")+" Przesuń linię, aby porównać ujęcia.";
+}
+frames.forEach(([name],i)=>{let b=document.createElement("button");b.textContent=name;b.onclick=()=>show(i);q("nav").append(b)});show(0)
+</script></html>

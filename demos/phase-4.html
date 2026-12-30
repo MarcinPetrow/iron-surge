@@ -1,0 +1,31 @@
+<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Iron Surge · Faza 4</title>
+<style>
+*{box-sizing:border-box}body{max-width:1360px;margin:auto;padding:3vw;background:#0d1214;color:#edf2f2;font:16px system-ui}
+header,footer,nav{display:flex;align-items:center;gap:7px;flex-wrap:wrap}header,footer{justify-content:space-between}
+h1{font-size:clamp(23px,4vw,36px);letter-spacing:-.05em;margin:0}i{color:#ffb36b}small{font:12px monospace;color:#abc1c7;letter-spacing:.07em}
+nav{margin:22px 0 14px}button{background:#1d282c;color:#eee;font:600 14px system-ui;padding:10px 13px;border:0;border-radius:4px;cursor:pointer}
+button[aria-pressed=true],button:hover{background:#ffb36b;color:#131619}
+main{position:relative;aspect-ratio:16/9;--x:50%;overflow:hidden}img,input,main b{position:absolute;inset:0;width:100%;height:100%;margin:0}
+#after{clip-path:inset(0 0 0 var(--x))}main b{width:2px;left:var(--x);background:white;box-shadow:0 0 5px #111}b:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);background:white;color:#111;padding:6px 9px;border-radius:50%}
+input{opacity:0;cursor:ew-resize;touch-action:pan-y}main:focus-within{outline:2px solid #ffb36b}span{position:absolute;top:10px;background:#0d1115dc;padding:6px 10px;font:700 12px monospace;letter-spacing:.12em}
+footer{margin-top:12px}p{color:#c6d2dc;font-size:15px;line-height:1.55;max-width:80ch}footer button{padding:7px 12px}
+.focus main{position:fixed;inset:0;z-index:5;width:min(100vw,177.7778vh);margin:auto;box-shadow:0 0 0 100vmax #06090d}
+.focus #zoom{position:fixed;bottom:6px;right:6px;z-index:6}
+@media(max-width:480px){footer button{padding:7px 8px;font-size:12px}nav button{font-size:12px;padding:8px}nav{gap:5px}}
+</style><header><a href="./index.html" style="color:#eaae64;text-decoration:none;font-weight:600">← Wszystkie fazy</a><h1>IRON <i>SURGE</i></h1><small>WEBGL · HIGH · 1280 × 720</small></header><nav></nav>
+<main><img id="before" alt="Faza 3"><img id="after" alt="Faza 4"><b></b><span style="left:10px">FAZA 3</span><span style="right:10px">FAZA 4</span><input type="range" min="0" max="100" value="50" aria-label="Położenie linii porównania"></main>
+<footer><div><button onclick="slide(100)">Faza 3</button> <button onclick="slide(50)">50 / 50</button> <button onclick="slide(0)">Faza 4</button> <button id="zoom">Powiększ ↗</button></div><small>SOUTHERN FLOODGATES</small></footer><p></p><small>Przesuń linię lub wybierz fazę, aby zobaczyć cały kadr.</small>
+<script>
+const frames=[["Skala drzew","Porównaj korony przy drodze z wysokością czołgu i hali po prawej. W próbie 348 drzew mediana wysokości wzrosła z 8,6 do 13,2 m.","images/c919dd8536488083.webp","images/5a87819965b9b73b.webp"],["Skraj lasu","Starsze drzewa górują nad młodnikiem. Położenie pni i kamery pozostało takie samo.","images/1c9df08fa120525e.webp","images/030e19a0cb3b81de.webp"],["Ziemia 2K","Odsłonięty grunt na polanie testowej. Ten sam obszar w obu fazach pokrywa materiał Soil z edytora map.","images/23dfbc1c03d1ba51.webp","images/cf08be1552a200d2.webp"],["Błoto po deszczu","Polana testowa z materiałem Mud i pogodą Rain. Na płaskich fragmentach gruntu pojawiają się połyskujące kałuże.","images/60fde6edaaf946cf.webp","images/5f5cb6171e11f8e6.webp"],["Gąsienice","Przejazd testowy po trawie. Oba kadry wykorzystują tę samą serię odcisków gąsienic wygenerowanych przez grę.","images/58b7e5e8da2bd382.webp","images/555e9cd80dc8485c.webp"],["Brzezina","Widok spod koron. Wyższe drzewa zmieniają układ cieni na trawie.","images/33992b240f9b4c44.webp","images/03b0a3bf3237ef68.webp"],["Poduszkowiec","W trybie unoszenia pojazd nie przygniata trawy.","images/667e30738fdc6aad.webp","images/3f7085e3af7647f2.webp"],["Panorama","Zasięg koron nad doliną w świetle zachodzącego słońca.","images/62c0252616228a57.webp","images/d7e870db1dc55f77.webp"]],q=s=>document.querySelector(s),range=q("input");
+function slide(x){range.value=x;q("main").style.setProperty("--x",x+"%")}
+function zoom(on){document.body.classList.toggle("focus",on);q("#zoom").textContent=on?"Wróć ↙":"Powiększ ↗"}
+q("#zoom").onclick=()=>zoom(!document.body.classList.contains("focus"));
+document.onkeydown=e=>{if(e.key==="Escape")zoom(false)};
+range.oninput=()=>slide(range.value);
+function show(i){
+q("#before").src=frames[i][2];q("#after").src=frames[i][3];
+document.querySelectorAll("nav button").forEach((el,j)=>el.setAttribute("aria-pressed",i===j));
+q("p").textContent=frames[i][1]
+}
+frames.forEach(([name],i)=>{let b=document.createElement("button");b.textContent=name;b.onclick=()=>show(i);q("nav").append(b)});show(0)
+</script></html>
