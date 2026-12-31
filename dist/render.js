@@ -246,6 +246,7 @@ const LIGHTING_FRAGMENT = `
   uniform vec3 blastTint[2];
   uniform vec4 chaseTarget;
   uniform vec3 fixture[4], glowColor[4];
+  uniform float hullFilm;
   uniform float weatherWetness, headlampStrength, lowFog;
   uniform int fixtureLimit;
   uniform vec3 headlamp, lampDir;
@@ -590,6 +591,7 @@ const LIGHTING_FRAGMENT = `
     vec3 n = geometryNormal;
     vec3 view = normalize(eye - p);
     vec3 color = tint;
+    bool serviced = abs(fract(kind)-.125)<.02;
     bool pavement = kind > 7.5 && kind < 8.5;
     bool armor = kind > 8.5 && kind < 9.5;
     bool solar = kind > 9.5 && kind < 10.5;
@@ -1028,7 +1030,7 @@ const LIGHTING_FRAGMENT = `
       // Hull, turret and tracks carry their own local surface coordinates.
       // Keep dirt attached to moving parts as the vehicle turns and pitches.
       float clearCoat = 0.0;
-      if ((armor || castArmor || trackSteel || ceramic) && micro>.0) {
+      if ((armor || castArmor || trackSteel || ceramic || (serviced && plated)) && micro>.0) {
         vec2 face = vec2(t.x+t.z,t.y);
         vec2 panelUV = abs(geometryNormal.y)>.68 ? t.xz : face;
         vec4 grit = texture2D(grain,panelUV*.78);
@@ -1042,6 +1044,18 @@ const LIGHTING_FRAGMENT = `
         float chips = smoothstep(.58,.78,grit.b*.52+flecks.g*.56)*micro;
         float bare = ceramic ? 0.0 : clamp(scratches*.68+chips*.77,0.0,1.0);
         float water = weatherWetness*smoothstep(.24,.74,grit.r+.23*geometryNormal.y);
+        if (serviced) {
+          // LOD-filtered beads in part space. Avoid subpixel glints at combat distances.
+          vec2 uv = panelUV*12.0;
+          vec2 bead = fract(uv)-.5;
+          float density = texture2D(grain,(floor(uv)+.5)*.021).r;
+          float cap = (1.0-smoothstep(.04,.31,length(bead)))*smoothstep(.48,.71,density);
+          cap *= hullFilm*(1.0-smoothstep(3.0,10.0,depth));
+          water = clamp(hullFilm*(.52+.44*grit.g)+cap,0.0,1.0);
+          n = normalize(n+vec3(bead.x,bead.y,-bead.x)*cap*.62);
+          mud *= .37;
+          bare *= .65;
+        }
         float rust = smoothstep(.48,.71,stains)*bare*(trackSteel ? .65 : .41);
         color = mix(color,vec3(.49,.51,.52),bare);
         color = mix(color,vec3(.32,.147,.056),rust);
@@ -1055,6 +1069,11 @@ const LIGHTING_FRAGMENT = `
         clearCoat = (trackSteel ? .06 : .38)*(1.0-wornMetal)*(1.0-mud)+water*.49;
         vec3 grainNormal = vec3(flecks.g-.5,grit.g-.5,flecks.r-.5);
         n = normalize(n+grainNormal*(castArmor ? .21 : .088)*micro);
+      }
+      if (serviced) {
+        if (kind<3.5) roughness = mix(.87,.49,hullFilm);
+        if (ceramic) { roughness = max(.38,roughness); wornMetal = 0.0; }
+        roughness = max(roughness,mix(.21,.41,smoothstep(4.0,19.0,depth)));
       }
       if ((pavement || asphalt) && micro>.0) {
         vec3 wear = roadWear(p.xz,micro);
@@ -1370,6 +1389,7 @@ const LIGHTING_FRAGMENT = `
       vec3 coating = mix(tint*.59,vec3(.13,.35,.46)+tint*.29,sky);
       vec3 horizon = mix(ambient*vec3(.31,.38,.28),fog,smoothstep(-.06,.12,reflected.y));
       color = tint*.43+coating*(.26+fresnel*.55)+sunlight*sparkle*.62;
+      if (serviced) color += vec3(.14,.43,.54)*fresnel + vec3(.28,.11,.06)*sky*sky;
       color += horizon*vec3(.29,.44,.47)*(.34+.66*fresnel);
     } else if (kind < 6.5 || beacon) {
       color *= 1.23;
@@ -1834,7 +1854,7 @@ const COMPOSITE_FRAGMENT = `
   uniform vec2 scenePixel;
   uniform float antiAliasing, bloomStrength;
   uniform vec3 cameraMotion;
-  uniform vec4 frontWave, hotAir[3], impulse, streak;
+  uniform vec4 frontWave, hotAir[4], impulse, streak;
   vec2 shimmer(vec2 uv,vec4 area,vec2 aspect) {
     vec2 p = (uv-area.xy)*aspect;
     if (area.w<=0.0 || length(p)>area.z) return vec2(0.0);
@@ -1924,7 +1944,7 @@ const COMPOSITE_FRAGMENT = `
       float push=band*exp2(-band*band*1.9);
       uv+=radial/max(.001,r)/aspect*push*frontWave.w*.053;
     }
-    for (int i=0;i<3;i++) uv+=shimmer(uv,hotAir[i],aspect);
+    for (int i=0;i<4;i++) uv+=shimmer(uv,hotAir[i],aspect);
     uv=clamp(uv,vec2(0.0),vec2(1.0));
     vec3 rgb=texture2D(source,uv).rgb;
     if (antiAliasing > .5) rgb = smoothEdge(uv,rgb);
@@ -2710,7 +2730,7 @@ async function loadGroundMaps(gl) {
 function combatFrame(camera,particles,player,time) {
   const {eye,front,right,up,zoom,reduceMotion} = camera;
   const lights = new Float32Array(8), colors = new Float32Array(6), burns = new Float32Array(12);
-  const heat = new Float32Array(12), impulse = [0,0,time,0];
+  const heat = new Float32Array(16), impulse = [0,0,time,0];
   const empty = [0,0,0,0];
   let wave = empty, streak = empty, score = 0, flareScore = 0, heatScore = 0;
   const flashes = [], sites = [];
@@ -2767,6 +2787,12 @@ function combatFrame(camera,particles,player,time) {
   if (player && !reduceMotion && CINEMA.heat) {
     const [dx,dz] = forward(player.angle ?? 0);
     const motor = camera.battlefield?.physics?.state(player);
+    if (motor?.heat && Math.max(...motor.heat)>.05) {
+      const side = motor.heat[0]>motor.heat[1] ? -1 : 1;
+      const ray = gunDirection(player);
+      const tip = is09GunBase(player,time,side).map((v,i)=>v+ray[i]*6.9);
+      heat.set(project(tip[0],tip[1]+.23,tip[2],.70,CINEMA.heat*Math.max(...motor.heat)*.75),12);
+    }
     const rear = motor && !player.hover ? 3.93 : 1.6;
     heat.set(project(player.x-rear*dx,tankRideHeight(player,time)+1.2,player.z-rear*dz,motor ? 1.4 : .81,
       CINEMA.heat*(.22+(motor?.load ?? Math.min(.78,Math.abs(player.lastSpeed ?? 0)*.09)))),8);
@@ -2839,7 +2865,7 @@ class Renderer extends Camera {
     if (environmentMap) fillUniforms.push("sharpEnvironment","roughEnvironment","environmentRangeLog","probeCenter","probeHalfSize");
     return gpuProgram(this.gl, SCENE_VERTEX, fragment, ["point", "color", "normal", "material","surfacePoint"],
       [...CAMERA_UNIFORMS, ...LIGHT_UNIFORMS, "clipNear", "viewDistanceScale", "grassCenter", "grassDensity", "fog", "mist", "sunlight", "ambient", "shadowMap", "grain", "surfaceDetail", "leafMask",
-        "rainfall","wheelRuts[0]","rutCount","terrainDetail", "waterDetail", "parallaxStrength", "exposureScale", "weatherWetness", "lowFog", ...fillUniforms,
+        "rainfall","wheelRuts[0]","rutCount","terrainDetail", "waterDetail", "parallaxStrength", "exposureScale", "hullFilm","weatherWetness", "lowFog", ...fillUniforms,
         "surfaceColor", "surfaceColorEnabled","treadMarks[0]","trackPose","trackWidth","markCount","shockFront","craters[0]","impacts[0]","charCenters[0]","charCount",
         ...(soil ? ["soilAlbedo","soilRelief","scannedSoil"] : []),
         "time", "windTime","windStrength", "shadowTexel", "shadowsEnabled", "flashPosition", "flashColor", "blastLight[0]", "blastTint[0]", "burnSite[0]", "chaseTarget",
@@ -3752,6 +3778,7 @@ class Renderer extends Camera {
   renderFrame(mesh, effects, time, particles, player, dynamicReflectors) {
     if (this.usesPlayerQuality) this.applyRenderQuality(getPlayerRenderQuality());
     this.updateCameraMotion(time,player);
+    this.hullFilm = player ? this.battlefield?.physics?.state(player)?.film ?? 0 : 0;
     this.cinema = combatFrame(this,particles,player,time);
     const {gl,canvas,shadow,quality} = this;
     const sample = this.profileFrame;
@@ -3987,6 +4014,7 @@ class Renderer extends Camera {
     gl.uniform1f(uniforms.time,time);
     gl.uniform1f(uniforms.windStrength,this.battlefield?.world ? Math.min(2.4,Math.abs(this.battlefield.wind)) : 1);
     gl.uniform1f(uniforms.windTime,this.battlefield?.world?.windTime ?? time*(mission.weather?.wind ?? 1));
+    gl.uniform1f(uniforms.hullFilm,this.hullFilm ?? 0);
     gl.uniform1f(uniforms.weatherWetness,this.battlefield?.wet ?? mission.weather?.wetness ?? 0);
     const density = .013+.048*(mission.weather?.fog ?? 0)+.017*(1-clamp(this.sun[1]*1.8,0,1));
     gl.uniform1f(uniforms.lowFog,this.quality.volumetricLight && !mission.lava ? density : 0);

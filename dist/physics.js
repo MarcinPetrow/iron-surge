@@ -16,9 +16,15 @@ function armorDeflection(bearing,normal) {
   return normalized(bearing.map((v,i)=>v+2*approach*normal[i]));
 }
 
+const VEHICLE_SOIL = {
+  taiga:[.83,.88,.93], canyon:[.72,.38,.16], amber:[.52,.32,.11],
+  delta:[.22,.19,.09], cinder:[.115,.11,.128]
+};
+
 class CombatPhysics {
   constructor(sim,fx,wrecks,surface,{force=1,recoil=1} = {}) {
     Object.assign(this,{sim,fx,wrecks,surface,force,recoil});
+    this.overhaul = true;
     this.units = new WeakMap();
     this.plates = [];
     this.burns = [];
@@ -34,7 +40,7 @@ class CombatPhysics {
     if (!this.units.has(unit)) {
       const axis = () => ({x:0,v:0});
       this.units.set(unit,{pitch:axis(),roll:axis(),turret:axis(),wheels:new Map(),marks:[],
-        speed:0,angle:unit.angle,mud:0,load:0,exhaust:0,travel:0,drive:0});
+        heat:[0,0],film:0,dive:axis(),lean:axis(),speed:unit.speed ?? unit.lastSpeed ?? 0,angle:unit.angle,mud:0,load:0,exhaust:0,travel:0,drive:0});
     }
     return this.units.get(unit);
   }
@@ -47,7 +53,7 @@ class CombatPhysics {
     const power = clamp(shot.power/36,.35,2.4);
     const reflected = shot.weapon.effect==="shot" && armorDeflection(shot.bearing,normal);
     const strength = reflected ? .28 : power;
-    s.marks.push({pos:basis.map(axis=>dot(axis,sub(point,origin))),
+    s.marks.push({ricochet:!!reflected,pos:basis.map(axis=>dot(axis,sub(point,origin))),
       normal:basis.map(axis=>dot(axis,normal)),size:.18+.12*strength,time:this.sim.time});
     if (s.marks.length>7) s.marks.shift();
     s.roll.v += dot(normal,basis[0])*strength*.74;
@@ -109,8 +115,23 @@ class CombatPhysics {
     s.speed = speed;
     s.angle = unit.angle;
     s.load = clamp(Math.abs(speed)*.058+Math.abs(accel)*.018,0,1);
+    const enhanced = this.overhaul && unit===this.sim.player;
+    if (enhanced) {
+      const field = this.fx.field;
+      const rain = field?.rain ?? 0;
+      const spray = clamp((unit.sinkDepth ?? 0)*4,0,1);
+      const flow = Math.max(rain,spray);
+      s.film += (flow-s.film)*(1-Math.exp(-dt*(flow>s.film ? 2 : .055+Math.abs(speed)*.006)));
+      for (let i=0;i<2;i++) s.heat[i] *= Math.exp(-dt*(.31+.35*s.film));
+      springMotion(s.dive,clamp(-accel*.0016,-.04,.04),dt,14,.48);
+      springMotion(s.lean,clamp(turn*speed*.0015,-.05,.05),dt,11,.58);
+    }
     if (unit.lastShot!==undefined && unit.lastShot!==s.shot) {
       s.shot = unit.lastShot;
+      if (enhanced && Number.isFinite(s.shot)) {
+        const i = unit.lastBarrel===-1 ? 0 : 1;
+        s.heat[i] = Math.min(1,s.heat[i]+.52);
+      }
       const recoil = this.recoil*(unit.weapon===0 ? 1 : 1.28);
       s.pitch.v -= Math.cos(unit.aim-unit.angle)*1.25*recoil;
       s.roll.v += Math.sin(unit.aim-unit.angle)*1.08*recoil;
@@ -129,7 +150,8 @@ class CombatPhysics {
         s.wheels.set(side,offsets);
         for (let i=0;i<wheels.length;i++) {
           const value = clamp(contact(side*1.235*IS09_HULL_SCALE[0],wheels[i]),-.39,.49);
-          springMotion(offsets[i],value,dt,40,.65);
+          const transfer = enhanced ? wheels[i]*s.dive.x*.43-side*s.lean.x : 0;
+          springMotion(offsets[i],clamp(value+transfer,-.39,.49),dt,40,.65);
           roll += offsets[i].x*side/27;
           pitch -= offsets[i].x*wheels[i]/90;
         }
@@ -223,16 +245,24 @@ class CombatPhysics {
 
   draw(mesh,unit,time,player,lod) {
     const s = this.state(unit), start = mesh.length;
-    const pose = {...unit,chassis:s,recoilScale:this.recoil,aim:unit.aim+s.turret.x};
+    const service = this.overhaul && unit===this.sim.player && player && lod===0 ? s : null;
+    const pose = {...unit,service,chassis:s,recoilScale:this.recoil,aim:unit.aim+s.turret.x};
     drawTank(mesh,pose,time,player,lod,undefined,this.surface);
     if (pose.vehicleMeshes) unit.vehicleMeshes = pose.vehicleMeshes;
+    // Fractional tag stays inside the material's half-unit interval.
+    if (service) for (let i=start+9;i<mesh.length;i+=VERTEX_SIZE) {
+      const m = mesh.data[i];
+      if (m===MATERIAL.armor || m===MATERIAL.platedSteel || m===MATERIAL.castArmor ||
+          m===MATERIAL.ceramicArmor || m===MATERIAL.trackSteel || m===MATERIAL.optics || m===MATERIAL.rubber)
+        mesh.data[i] += .125;
+    }
     if (lod===2 || (!s.marks.length && s.mud<.01)) return;
     const basis = tankBasis(unit);
     const origin = [unit.x,tankRideHeight(unit,time),unit.z];
     const world = v => [0,1,2].map(i=>basis[0][i]*v[0]+basis[1][i]*v[1]+basis[2][i]*v[2]);
     const marks = s.marks.map(m=>({...m,p:world(m.pos).map((v,i)=>v+origin[i]),n:world(m.normal)}));
     const data = mesh.data;
-    const mud = [.31,.175,.071];
+    const mud = (service && VEHICLE_SOIL[this.sim.mission?.biome]) || [.31,.175,.071];
     for (let i=start;i<mesh.length;i+=VERTEX_SIZE) {
       if (data[i+9]===MATERIAL.glow) continue;
       const h = data[i+1]-origin[1];
@@ -251,8 +281,20 @@ class CombatPhysics {
         }
       }
     }
-    for (const {p,n,size,time:hitTime} of marks) {
+    for (const {p,n,size,ricochet,time:hitTime} of marks) {
       const along = d => p.map((v,i)=>v+n[i]*d);
+      if (service) {
+        const axis = normalized(cross(n,Math.abs(n[1])>.9?[1,0,0]:FX_UP));
+        const up = cross(n,axis);
+        const edge = (i,r,d)=>along(d).map((v,j)=>v+size*r*(
+          axis[j]*Math.cos(i*TAU/13)*(ricochet?1.7:1)+up[j]*Math.sin(i*TAU/13)*(ricochet?.29:1)));
+        for (let i=0;i<13;i++) {
+          mesh.triangle(edge(i,.91,.048),edge(i+1,.91,.048),edge(i+.35,1.1+.44*Math.sin(i*7),.011),
+            i%3 ? [.51,.49,.43] : [.21,.17,.13],MATERIAL.metal);
+          if (ricochet) mesh.triangle(along(.05),edge(i,.93,.048),edge(i+1,.93,.048),[.61,.53,.42],MATERIAL.metal);
+        }
+        if (ricochet) continue;
+      }
       mesh.cylinder(along(-.21),along(.043),size*1.35,size,[.06,.044,.035],MATERIAL.metal,9);
       mesh.cylinder(along(.042),along(.057),size*.87,size*.68,[.016,.014,.013],MATERIAL.rubber,9);
       const heat = Math.exp(-1.3*(time-hitTime));
