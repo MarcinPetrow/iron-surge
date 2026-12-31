@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iron Surge · 18 / 19 / 20</title>
+<style>
+*{box-sizing:border-box}body{max-width:1640px;margin:auto;padding:2vw 3vw;background:#091114;color:#f0f3ed;font:15px system-ui}
+header,nav,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+h1{font-size:clamp(23px,3vw,40px);margin:2px 0;letter-spacing:-.05em}
+small{font:13px monospace;letter-spacing:.045em;color:#a3b5b9}i,a{color:#ffb265}
+button{background:#152227;color:#e5e9e9;border:1px solid #2a3d43;border-radius:6px;cursor:pointer;padding:9px 13px;font:600 14px system-ui}
+button:hover,button[aria-pressed=true]{color:#101616;background:#ffb265}nav{margin:18px 0 10px}
+p{margin:9px 0;color:#bdcdd0;line-height:1.55}
+section{margin:14px 0 24px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+article{background:#101d21;border:1px solid #2c4144;border-radius:8px;overflow:hidden}
+b{display:block;color:#a7bac5;padding:11px 15px}
+article+article b{color:#82efe1}article:last-child b{color:#ffbb74}img{display:block;width:100%;cursor:zoom-in}
+h2{font-size:20px;margin:18px 0 4px}footer{margin-top:14px}
+dialog{background:#091114;border:1px solid #425762;width:min(1140px,98vw);padding:10px;color:#eee}dialog::backdrop{background:#02070ac9}dialog img{cursor:zoom-out;margin:8px 0}
+@media(max-width:850px){.grid{grid-template-columns:1fr}button{padding:7px;font-size:12px}}
+</style>
+<header><div><small>IRON SURGE &nbsp; / &nbsp; BROKEN SIGNAL · 960 × 540</small><h1>Operations <i>18 → 20</i></h1></div><a href="../dist/operations.html">Otwórz Lab ↗</a></header>
+<nav></nav><main></main>
+<footer><p>Identyczna mapa i kamera w każdym rzędzie. Porównanie z silnika WebGL po 75 krokach symulacji po 1/30 s. Kliknij zdjęcie, żeby powiększyć kadr i przełączać wersje.</p></footer>
+<dialog><div></div><img alt="Powiększenie"><button onclick="this.parentNode.close()">Zamknij</button></dialog>
+<script>
+const frames=[["Kamera gracza", "Stan misji po 2,5 s. Od fazy 19 po lewej widać panel rozkazów. W fazie 20 dochodzą cel poboczny i wskaźnik skalowania rozdzielczości.", "images/deb53fb5ed9bac4a.webp", "images/823c91a8d14dd956.webp", "images/ca1503c31d8d39ac.webp"], ["Prawa flanka", "Obrót kamery o 0,66 rad. Położenie gracza i zegar pozostają takie same.", "images/644d03f45561588e.webp", "images/3b02ff2011f84949.webp", "images/fcb268d5482c854b.webp"], ["Kontakt", "Widok z drogi w stronę pozycji przeciwników. Rozkaz ataku i wyładowanie dotyczą faz 19 i 20.", "images/4610566881c6b1cc.webp", "images/74b690981a6b8ca4.webp", "images/b2b0ef697e626d8a.webp"], ["Od strony wroga", "Kamera skierowana w stronę gracza. Faza 20 wzmacnia dwa wozy w pobliżu miejsca startu.", "images/38937dfe28c5e42d.webp", "images/d92cff7780568a8d.webp", "images/f1066e2322011ab0.webp"]];
+const names=["18 · Tactical AI","19 · Eskorta","20 · Warden"];
+const dialog=document.querySelector("dialog");
+function zoom(i,k){
+ const bar=dialog.querySelector("div");
+ bar.replaceChildren();
+ names.forEach((name,j)=>{
+  const b=document.createElement("button");
+  b.textContent=name;
+  b.setAttribute("aria-pressed",j===k);
+  b.onclick=()=>zoom(i,j);
+  bar.append(b);
+ });
+ const photo=dialog.querySelector("img");
+ photo.src=frames[i][k+2];
+ photo.onclick=()=>dialog.close();
+ if(!dialog.open)dialog.showModal();
+}
+function show(k) {
+  document.querySelectorAll("nav button").forEach((b,j)=>b.setAttribute("aria-pressed",j===k));
+  document.querySelectorAll("section").forEach((s,j)=>s.hidden=k!==frames.length && j!==k);
+}
+frames.forEach(([title,caption,...photos],i)=>{
+  const section=document.createElement("section");
+  section.innerHTML='<h2>'+title+'</h2><p>'+caption+'</p><div class="grid">'+
+    photos.map((src,j)=>'<article><b>'+names[j]+'</b><img alt="'+title+' · faza '+(18+j)+'" src="'+src+'"></article>').join("")+'</div>';
+  section.querySelectorAll("img").forEach((im,k)=>im.onclick=()=>zoom(i,k));
+  document.querySelector("main").append(section);
+});
+[...frames.map(f=>f[0]),"Wszystkie"].forEach((name,i)=>{
+  const b=document.createElement("button");
+  b.textContent=name;
+  b.onclick=()=>show(i);
+  document.querySelector("nav").append(b);
+});
+show(frames.length);
+</script></html>

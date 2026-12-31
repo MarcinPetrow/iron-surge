@@ -158,6 +158,26 @@
       used.push({x,y:ty});
       tag(c,x,ty,(i+1)+" "+AI_LABELS[mode],i===selected ? "#fff" : o ? gold : dim);
     });
+    if (s.wing) {
+      for (const ally of s.wing.units) tank(c,ally,ally.hp>0 ? "#52ccff" : "#6e7678");
+      for (const f of s.wing.effects) {
+        if (s.time<f.at) continue;
+        line(c,X(f.from[0]),Y(f.from[2]),X(f.to[0]),Y(f.to[2]),f.kind==="rocket" ? gold : mint,5);
+      }
+    }
+    const op = s.operation;
+    if (op) {
+      const ring = (o,radius,color)=>{
+        c.beginPath();
+        c.arc(X(o.x),Y(o.z),radius*11,0,TAU);
+        c.strokeStyle = color;
+        c.lineWidth = 5;
+        c.stroke();
+      };
+      if (op.pulse) ring(op.pulse,op.pulse.r,red);
+      if (op.mode!=="done") ring(op.goal,op.mode==="secure" ? 7 : 3.2,mint);
+      if (op.boss.hp>0) tag(c,X(op.boss.x),Y(op.boss.z)+30,"WARDEN "+op.phase,red);
+    }
     tank(c,s.player,mint);
     tag(c,X(s.player.x),Y(s.player.z)+42,"CEL",mint);
     line(c,32,881,142,881,dim,4);
@@ -235,6 +255,8 @@
         if (e.hp<=0) mesh.block(e.x,.6,e.z,3,1.2,4,[.1,.09,.08]);
         else drawTank(mesh,e,t,e===p,2,undefined,s.terrain.surface);
       }
+      if (s.wing) drawWing(mesh,s.wing.units,s.wing.effects,t,s.terrain.surface);
+      if (s.operation) drawOperation(mesh,s.operation,t,s.terrain.surface);
       for (const shot of s.shots) mesh.block(shot.x,shot.y,shot.z,.32,.32,.32,[1,.62,.08]);
       gl.bufferData(gl.ARRAY_BUFFER,mesh.vertices,gl.DYNAMIC_DRAW);
       gl.drawArrays(gl.TRIANGLES,0,mesh.length/VERTEX_SIZE);
@@ -245,6 +267,10 @@
           (i+1)+" "+AI_LABELS[s.tactics?.units.get(e).mode ?? e.profile.tactic],i===selected ? gold : dim);
       });
     };
+  }
+  if (typeof OperationsLab!=="undefined") {
+    new OperationsLab(overhead,createView);
+    return;
   }
   let perspective;
   function paint() {

@@ -353,6 +353,15 @@ function prepareMission(index,room,{mission = missions[index],mapTest = false} =
       session.world = new LivingWorld(session.battlefield,session.player,{audio:sound});
     }
     if (!room && !mapTest && typeof TacticalAI!=="undefined") session.tactics = new TacticalAI(session);
+    if (session.tactics && typeof WingCommand!=="undefined") session.wing = new WingCommand(session);
+    renderer.operationScale = 1;
+    renderer.filmStock = 0;
+    gameRoot.classList.toggle("reel",false);
+    if (session.wing) {
+      session.operation = new FieldOperation(session);
+      session.reel = new ActionReel();
+    }
+    get("wing-status").hidden = !session.wing;
     if (!room && typeof CombatPhysics!=="undefined") {
       session.physics = new CombatPhysics(session,session.particles,session.wrecks,renderer.surface);
       if (demolition) session.destruction = new DestructionEngine(session,renderer,session.particles,session.wrecks);
@@ -454,6 +463,11 @@ function openDialog(kind, kicker, title, description, action, onAction) {
 
 function pause() {
   if (state !== "playing") return;
+  if (session.reel?.active) {
+    session.reel.active = false;
+    gameRoot.classList.toggle("reel",false);
+    updateCamera(1);
+  }
   cancelAnimationFrame(raf);
   if (activeCoop) {
     openDialog("paused","MULTIPLAYER","Match menu","The match is still running. You can return to the game or leave the room.",
@@ -598,11 +612,16 @@ function update(dt) {
     updateAim();
   });
   if (!session.player.drowned) {
+    if (!result) {
+      session.wing?.update(dt);
+      session.operation?.update(dt);
+    }
     session.physics?.update(dt);
     session.destruction?.update(dt);
     session.wrecks.update(dt,renderer.surface,session.particles,renderer.solidIndex);
     updateGroundMarks();
     updateParticles(dt);
+    session.reel?.record(session);
     updateVehicleAudio();
   }
   if (result) endMission(result === "success");
@@ -783,6 +802,8 @@ function renderScene(sample) {
   renderer.drawDestructibles(mesh);
   session.wrecks.draw(mesh,renderer.surface,player);
   session.battlefield.draw(mesh);
+  drawOperation(mesh,session.operation,time,renderer.surface);
+  if (session.wing) drawWing(mesh,session.wing.units,session.wing.effects,time,renderer.surface);
   session.physics?.drawWorld(mesh);
   session.destruction?.draw(mesh);
   if (targets.every(t => t.hp <= 0)) drawExit(mesh, exit, time);
@@ -1029,6 +1050,16 @@ function toggleMap() {
 }
 
 function updateHud(now) {
+  if (session.wing) {
+    const w = session.wing;
+    const wait = key=>Math.ceil(Math.max(0,w.ready[key]-session.time)) || "READY";
+    get("wing-status").textContent = "WING "+w.units.filter(u=>u.hp>0).length+"  /  "+w.mode.toUpperCase()+
+      "\n[Z] FOLLOW   [X] HOLD   [V] ATTACK\n[B] ARC "+wait("arc")+"   [N] SALVO "+wait("salvo")+
+      "\n"+session.operation.objective()+
+      (session.operation.pulse ? "\n⚠ WARDEN  /  MOVE OUT" : "")+
+      "\n[R] REPLAY  [G] "+["FIELD","COPPER","SILVER"][renderer.filmStock]+
+      "  [J] "+(session.reel.adaptive ? "AUTO " : "FIXED ")+Math.round(renderer.operationScale*100)+"%";
+  }
   const {player,damage,mission,focus,focusType,time} = session;
   if (now-lastRadarDraw >= RADAR_INTERVAL) updateHudNavigation(now);
   const pose = coopPlayerPose(player);
@@ -1154,6 +1185,19 @@ function sampleFps(now) {
 function frame(now) {
   if (state !== "playing") return;
   sampleFps(now);
+  if (session.reel?.active) {
+    const reel = session.reel;
+    reel.draw(renderer,session,clamp((now-previousTime)/1000,0,.1));
+    previousTime = now;
+    get("wing-status").textContent = "REPLAY   "+(reel.cursor-reel.frames[0].time).toFixed(1)+" s   "+
+      ["CHASE","ORBIT","SIDE"][reel.camera]+"   "+reel.speed+"×   [C] CAMERA  [T] SPEED  [G] GRADE  [SPACE] PAUSE  [R] EXIT";
+    raf = requestAnimationFrame(frame);
+    return;
+  }
+  if (session.reel) {
+    session.reel.sample(now-previousTime);
+    renderer.operationScale = session.reel.scale;
+  }
   const dt = clamp((now - previousTime) / 1000, .001, .035);
   previousTime = now;
   const telemetry = globalThis.ironPerformance;
@@ -1190,6 +1234,7 @@ function chooseWeapon(index) {
 }
 
 function fireWhenReady() {
+  if (session?.reel?.active) return;
   if (activeCoop) {
     activeCoop.actions.firePressed = true;
     return;
@@ -1221,7 +1266,36 @@ document.addEventListener("keydown", event => {
     if (!event.repeat && performance.now() - pointer.unlockedAt > 230) state === "playing" ? pause() : resume();
     return;
   }
-  if (state !== "playing" || !controls.has(event.code)) return;
+  if (state==="playing" && session.wing && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    const reel = session.reel;
+    if (event.code==="KeyG") renderer.filmStock = (renderer.filmStock+1)%3;
+    if (event.code==="KeyJ") {
+      reel.adaptive = !reel.adaptive;
+      reel.scale = 1;
+    }
+    if (event.code==="KeyR") {
+      if (reel.active) reel.active = false;
+      else if (!reel.start()) return;
+      resetInput();
+      gameRoot.classList.toggle("reel",reel.active);
+      renderer.graphics?.reset();
+      sound.setScene(reel.active ? "paused" : "playing");
+      if (!reel.active) updateCamera(1);
+      return;
+    }
+    if (reel.active) {
+      event.preventDefault();
+      if (event.code==="Space") reel.paused = !reel.paused;
+      if (event.code==="KeyC") reel.camera = (reel.camera+1)%3;
+      if (event.code==="KeyT") reel.speed = reel.speed===1 ? .25 : reel.speed*2;
+      return;
+    }
+    const command = {KeyZ:"follow",KeyX:"hold",KeyV:"attack"}[event.code];
+    if (command) session.wing.order(command);
+    if (event.code==="KeyB") session.wing.fire("arc");
+    if (event.code==="KeyN") session.wing.fire("salvo");
+  }
+  if (state !== "playing" || session.reel?.active || !controls.has(event.code)) return;
   if (event.code === "Space" && event.target?.closest?.("button:not([data-key]), a[href]")) return;
   event.preventDefault();
   keys.add(event.code);

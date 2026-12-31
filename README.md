@@ -6,6 +6,24 @@ Iron Surge is a browser-based 3D tank action game. Command the experimental IS-0
 
 **[▶ Play Iron Surge](https://marcin.petrow.pl/iron-surge/)** · **[Open the Mixed Arsenal benchmark](https://marcin.petrow.pl/iron-surge/benchmark.html?case=VIS-REF&camera=arsenal)** · [Engine and algorithms](#engine-and-algorithms)
 
+## Wing Command and Field Operations · Phases 19–20
+
+Open [Operations Lab](dist/operations.html) to run the same 30 Hz test range across three phases. The [campaign comparison](demos/operations.html) shows four matching camera angles in Broken Signal. The lab records orders and re-simulates them when you rewind. The campaign replay uses a short buffer of actual vehicle poses.
+
+| Solo control | Action |
+| --- | --- |
+| Z / X / V | Follow in formation, hold current positions, attack a marked hostile |
+| B | Arc discharge, up to four visible links with a slow effect and an eight-second cooldown |
+| N | Five rockets at the locked position with a thirteen-second cooldown |
+| G | Cycle field, copper and silver looks in the WebGL film pass |
+| J | Toggle adaptive internal resolution, between 70% and 100% of the selected scale |
+| R | Enter or leave the last ten seconds of the current mission |
+| C / T / Space in replay | Cycle chase, orbit and side cameras, change speed or pause |
+
+Aim at a hostile to prioritize it. Without a marked hostile the command layer selects a visible enemy near the aim direction. Two hover escorts seek safe positions, provide covering fire and take damage from nearby hostiles. These orders and weapons are exclusive to solo campaign missions.
+
+An elite and a three-stage Warden are selected from the nearest mobile opponents. Destroy the elite to receive a timed regroup or area-control task, then defeat the Warden. Red rings warn of an incoming strike. Optional objectives grant repair and ammunition bonuses and never gate the original extraction. The lab uses an invulnerable scripted target and simplified rendering. Campaign replays pause simulation, interpolate recorded vehicles and replay projectiles and selected effects against current terrain and weather. They do not reconstruct earlier states of buildings or record audio.
+
 ## Tactical AI · Phase 18
 
 Open [Tactical AI Lab](dist/tactical.html) or the [six paired snapshots](demos/tactical.html). Click a tank to inspect its role, order, morale and last contact. The map shows actual tracks, dashed planned routes and approximate sensor coverage. Use the chase camera for a simplified WebGL view with the game’s vehicles. The lab supports pause, rewind, one-second increments, playback speed, weather, hour, detection difficulty, team size and paired PNG export.

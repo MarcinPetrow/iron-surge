@@ -214,7 +214,7 @@ const FILM_FRAGMENT = `
   uniform sampler2D image, film, meter;
   uniform vec4 lens;
   uniform vec2 pixel;
-  uniform float focal;
+  uniform float focal, stock;
   vec3 grade(vec3 rgb) {
     vec3 xyz=clamp(rgb,0.0,1.0)*15.0;
     vec2 uv=(xyz.xy+.5+vec2(floor(xyz.z)*16.0,.0))/vec2(256.0,16.0);
@@ -247,6 +247,13 @@ const FILM_FRAGMENT = `
     float exposure=exp2((texture2D(meter,vec2(.5)).r-.5)*lens.z*1.6);
     rgb=rgb*exposure/(1.0+max(.0,exposure-1.0)*rgb);
     if (lens.w>.0) rgb=mix(rgb,grade(rgb),lens.w);
+    if (stock>.5) {
+      float luminance=dot(rgb,vec3(.2126,.7152,.0722));
+      vec3 silver=vec3(luminance)*vec3(.92,.99,1.06);
+      vec3 copper=mix(vec3(.016,.052,.086),vec3(1.,.79,.49),luminance);
+      rgb=stock>1.5 ? silver : mix(rgb,copper,.38);
+      rgb=clamp((rgb-.44)*1.13+.44,0.,1.)*(1.-.085*dot(screen,screen));
+    }
     gl_FragColor=vec4(rgb,1.0);
   }
 `;
@@ -306,7 +313,7 @@ class GraphicsPipeline {
     this.resolve=compile(LIGHT_RESOLVE_FRAGMENT,["frame","zBuffer","history","pixel","zoom","clip","jitter",
       "oldJitter","oldZoom","eyeDelta","oldRight","oldUp","oldFront","sunDir","vertical","feature","temporal",
       "sources[0]","tints[0]","lampAxis","dustCloud[0]","dustLight","cloudCount"]);
-    this.film=compile(FILM_FRAGMENT,["image","film","meter","pixel","lens","focal"]);
+    this.film=compile(FILM_FRAGMENT,["image","film","meter","pixel","lens","focal","stock"]);
     this.table=gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D,this.table);
@@ -420,6 +427,7 @@ class GraphicsPipeline {
     const film=pass(this.film,null,{image:target.texture,film:this.table,meter:meter.texture});
     gl.uniform4fv(film.lens,[this.depth?s.dof:0,s.chroma,s.exposure,s.grade]);
     gl.uniform1f(film.focal,this.focus);
+    gl.uniform1f(film.stock,r.filmStock ?? 0);
     r.drawScreen(this.film);
     gl.activeTexture(gl.TEXTURE0);
     this.previous={now,time:this.time,mission:r.mission,eye:[...r.eye],right:[...r.right],up:[...r.up],

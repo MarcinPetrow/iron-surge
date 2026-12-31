@@ -3755,7 +3755,7 @@ class Renderer extends Camera {
     this.cinema = combatFrame(this,particles,player,time);
     const {gl,canvas,shadow,quality} = this;
     const sample = this.profileFrame;
-    const dpr = Math.min(window.devicePixelRatio || 1,1.5);
+    const dpr = Math.min(window.devicePixelRatio || 1,1.5)*(this.operationScale ?? 1);
     const width = this.drawingSize?.width ?? Math.round(canvas.clientWidth*dpr*quality.resolutionScale);
     const height = this.drawingSize?.height ?? Math.round(canvas.clientHeight*dpr*quality.resolutionScale);
     if (!width || !height) return;
