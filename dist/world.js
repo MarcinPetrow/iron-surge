@@ -407,10 +407,10 @@ function visualTankBasis(tank,time,damage,basis = tankBasis(tank)) {
   const speed = tank.speed ?? tank.lastSpeed ?? 0;
   const drive = clamp(speed/(tank.hover ? 24 : tank.profile ? 10 : 17),-1,1);
   const thrust = tank.speed === undefined ? 0 : clamp((speed-(tank.lastSpeed ?? speed))*.10,-.044,.044);
-  const pitch = (tank.chassis?.pitch.x ?? 0)+drive*(tank.hover ? -.052 : -.026)-thrust-.028*vehicleRecoil(time,tank.lastShot,.24);
+  const pitch = (tank.service?.dive.x ?? 0)+(tank.chassis?.pitch.x ?? 0)+drive*(tank.hover ? -.052 : -.026)-thrust-.028*vehicleRecoil(time,tank.lastShot,.24);
   const roll = damage < 3 ? 0 : damage === 4 ? .065 :
     tank.hover ? .045+.018*Math.sin(time*5.7) : .049;
-  const tilt = roll+(tank.chassis?.roll.x ?? 0);
+  const tilt = roll+(tank.chassis?.roll.x ?? 0)+(tank.service?.lean.x ?? 0);
   return pitch || tilt ? tankBasis(tank,pitch,tilt) : basis;
 }
 
@@ -702,6 +702,9 @@ function drawIS09Track(mesh,tank,origin,side,lod,geometry = IS09_TRACK_GEOMETRY,
   }
   if (rig) rig.beltStart = mesh.length;
 
+  // Slack varies between the return rollers, never under the contact patch.
+  const sag = (y,z)=>tank.service && y>height && Math.abs(z)<axle ?
+    (.062-.041*tank.service.load)*Math.sin(Math.PI*4*z/axle)**2 : 0;
   if (detail) {
     const count = geometry.shoes, pitch = belt/count;
     for (let i=0;i<count;i++) {
@@ -721,7 +724,7 @@ function drawIS09Track(mesh,tank,origin,side,lod,geometry = IS09_TRACK_GEOMETRY,
       if (reinforced) block(side*.394,-.012,-pitch*.22,.084,.038,.080,rim,MATERIAL.trackSteel);
       const tilt = tank.chassis && offsets ? Math.atan((shift(z-.10)-shift(z+.10))/.20) :
         Math.atan(2*deflection*z/(axle*axle));
-      rotateTrackVertices(mesh,link,0,linkHeight+shift(z),z,a+tilt);
+      rotateTrackVertices(mesh,link,0,linkHeight+shift(z)-sag(linkHeight,z),z,a+tilt);
     }
   }
   // The articulated shoes ride over a continuous, recessed chain.
@@ -729,7 +732,7 @@ function drawIS09Track(mesh,tank,origin,side,lod,geometry = IS09_TRACK_GEOMETRY,
   const inset = detail ? .026 : 0;
   const ring = (i,depth,sign) => {
     const [y,z,a] = beltLink(i*belt/count,axle,radius,height);
-    return [sign*(width*.5-inset*.85-depth*.14),y+shift(z)-depth*Math.cos(a),z-depth*Math.sin(a)];
+    return [sign*(width*.5-inset*.85-depth*.14),y+shift(z)-sag(y,z)-depth*Math.cos(a),z-depth*Math.sin(a)];
   };
   for (let i=0;i<count;i++) {
     const a = ring(i,inset,-1), b = ring(i,inset,1), c = ring(i+1,inset,1), d = ring(i+1,inset,-1);
@@ -998,7 +1001,9 @@ function drawIS09Guns(mesh,tank,time,detail,damage = vehicleDamageState(tank),ba
     const fired = side === tank.lastBarrel ? (tank.lastShot ?? -Infinity) : -Infinity;
     const kick = vehicleRecoil(time,fired,tank.chassis ? .31 : .175)*(tank.chassis ? .62*tank.recoilScale : .24);
     const point = project(mount.map((value,i) => value+side*IS09_BARREL_OFFSET*right[i]),kick);
-    const section = (from,to,color) => sleeve(point,from,to,color);
+    const temp = tank.service?.heat[side===-1?0:1] ?? 0;
+    const section = (from,to,color) => sleeve(point,from,to,temp && from[0]>=4.77 ?
+      [color[0]+temp*(from[0]>=6.86?1.28:.55),color[1]+temp*temp*.21,color[2]*(1-temp*.76)] : color);
     const stripedSection = (from,to,start,end) => {
       if (!detail) return section(from,to,gunmetal);
       const slice = z => from.map((value,i) => lerp(value,to[i],(z-from[0])/(to[0]-from[0])));
@@ -1148,6 +1153,26 @@ function drawTank(mesh, tank, time, player = false, lod = 0, sections, surface) 
   }
   if (player) {
     drawIS09Hull(mesh,point,part,detail);
+    if (tank.service && detail) {
+      const brass = [.52,.34,.15];
+      for (const side of [-1,1]) {
+        const x = side*1.17;
+        part(x,-1.37,.97,.45,.10,.55,dark,.91,MATERIAL.platedSteel);
+        for (let i=0;i<7;i++) part(x,-1.60+i*.075,1.036,.39,.032,.037,steel,.84,MATERIAL.metal);
+        const lug = (u,h,z)=>point(side*u,h,z);
+        for (const u of [.45,.85]) mesh.cylinder(lug(u,.70,-1.87),lug(u,.70,-1.95),.066,.054,brass,MATERIAL.metal,8);
+        for (let i=0;i<8;i++) {
+          const cable = k=>lug(.45+.05*k,.70-.28*Math.sin(k*Math.PI/8),-1.955);
+          mesh.cylinder(cable(i),cable(i+1),.023,.023,steel,MATERIAL.metal,5,false);
+        }
+        part(x,-1.14,1.08,.14,.12,.10,brass,.85,MATERIAL.metal);
+        const flex = tank.service.lean.x*4;
+        mesh.cylinder(point(x,1.12,-1.14),point(x+flex,1.92+side*.19,-1.2-(tank.speed??0)*.007),
+          .014,.005,dark,MATERIAL.metal,6);
+        part(x,1.32,1.024,.32,.12,.15,dark,.82,MATERIAL.platedSteel);
+        part(x,1.40,1.03,.254,.067,.017,[.18,.53,.78],1,MATERIAL.optics);
+      }
+    }
     scaleTankSection(mesh,hullStart,origin,cs,sn,IS09_HULL_SCALE);
   }
   mesh.localSurface(hullStart,origin,[cs,0,-sn],vertical,[sn,0,cs]);

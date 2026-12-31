@@ -75,3 +75,36 @@ test("Pressure reaches a fragment once and secondary explosions expire",()=>{
   assert.equal(physics.burns.length,0);
   assert.equal(physics.waves.length,0);
 });
+
+test("IS-09 barrels cool independently and wet plating dries with motion",()=>{
+  const {physics,player} = fixture();
+  const s = physics.state(player);
+  physics.fx.field.rain=1;
+  player.lastBarrel=-1;
+  player.lastShot=0;
+  for(let i=0;i<60;i++) physics.advanceUnit(player,1/60);
+  assert.ok(s.heat[0]>.2 && s.heat[1]===0 && s.film>.8);
+  const wet=s.film, hot=s.heat[0];
+  physics.fx.field.rain=0;
+  player.lastBarrel=1;
+  player.lastShot=1;
+  physics.advanceUnit(player,1/60);
+  assert.ok(s.heat[1]>hot && s.heat[0]<hot && s.film<wet);
+});
+
+test("Load transfer reverses under braking and settles at rest",()=>{
+  const {physics,player} = fixture();
+  const s=physics.state(player);
+  for(let i=0;i<24;i++) {
+    player.speed=i*.4;
+    physics.advanceUnit(player,1/60);
+  }
+  assert.ok(s.dive.x<0);
+  for(let i=24;i>=0;i--) {
+    player.speed=i*.4;
+    physics.advanceUnit(player,1/60);
+  }
+  assert.ok(s.dive.x>0);
+  for(let i=0;i<120;i++) physics.advanceUnit(player,1/60);
+  assert.ok(Math.abs(s.dive.x)<.001);
+});

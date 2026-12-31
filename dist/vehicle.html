@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Iron Surge · Vehicle Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:3vw;max-width:1600px;background:#0b1115;color:#e3edf0;font:15px system-ui}
+header,nav,footer,label{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+small,output,a{font:600 12px monospace;letter-spacing:1px;color:#ffbc74;text-decoration:none}
+h1{font-size:clamp(26px,4vw,48px);letter-spacing:-.05em;margin:4px 0 18px}
+main{display:grid;grid-template-columns:1fr 250px;gap:18px}aside,section{min-width:0;background:#131f26;border:1px solid #2a3841}
+canvas{display:block;width:100%;aspect-ratio:16/9;touch-action:none;cursor:grab}aside,nav,footer{padding:16px}
+button,select{background:#1b2b35;color:inherit;font:inherit;border:1px solid #3a4b54;padding:9px 13px;border-radius:4px;cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#ffb66d;color:#181411}
+input,select{width:100%;accent-color:#ffb66d;margin:0}label{margin-bottom:16px}
+footer,p{color:#adc0c8;font-size:13px}nav{justify-content:flex-start}#phase{margin-left:auto}
+@media(max-width:850px){main{grid-template-columns:1fr}aside{display:grid;grid-template-columns:1fr 1fr;gap:10px}nav,footer{padding:9px}button{padding:8px;font-size:13px}}
+</style>
+<header><small>IRON SURGE &nbsp; / &nbsp; IS-09</small><a href="../demos/vehicle.html">PORÓWNANIE ↗</a></header>
+<h1>Vehicle Lab</h1>
+<main><section><nav id="shots"><button>01 Tył</button><button>02 Pancerz</button><button>03 Lufy</button><button>04 Podwozie</button></nav>
+<canvas id="view" width="1152" height="648" aria-label="Model IS-09"></canvas>
+<footer><button id="run">▶ Napęd</button><span id="status">Przygotowanie sceny…</span><button id="phase">Pokaż fazę 20</button></footer></section>
+<aside>
+<label>Osad<select id="soil"><option value="taiga">Tajga · śnieg</option><option value="canyon">Kanion · pył</option><option value="delta">Delta · błoto</option><option value="amber">Las · glina</option><option value="cinder">Popiół</option></select></label>
+<label>Światło<select id="light"><option value="clear">Dzień</option><option value="sunset">Zachód</option><option value="night">Noc</option></select></label>
+<label>Pokrycie<input id="mud" type="range"></label>
+<label>Wilgoć<input id="wet" type="range"></label>
+<label>Trafienia<input id="hits" type="range" max="4"></label>
+<label>Temperatura<input id="temp" type="range"></label>
+<label>Prędkość<input id="speed" type="range" min="-10" max="18" value="8"></label>
+<label>Odległość<input id="zoom" type="range" min="55" max="175"></label>
+</aside></main>
+<p>Przeciągnij kadr, aby obrócić kamerę. Wybierz ujęcie ponownie, aby przywrócić ustawienia. Napęd działa na stanowisku testowym. Zmiana fazy zachowuje czas i kamerę. W fazie 20 osad ma stały kolor, a lufy nie reagują na temperaturę.</p>
+  <script defer src="performance.js?v=ea7fea85c838"></script>
+  <script defer src="world.js?v=a3751d616df0"></script>
+  <script defer src="spatial.js?v=983a7e892e74"></script>
+  <script defer src="maps.js?v=186b18133f5a"></script>
+  <script defer src="particles.js?v=e187f0de7fe8"></script>
+  <script defer src="render.js?v=c47e5ec0669e"></script>
+  <script defer src="combat.js?v=f06d334eabad"></script>
+  <script defer src="vehicle-model.js?v=e4afbd4f095a"></script>
+  <script defer src="wrecks.js?v=379a8aca991a"></script>
+  <script defer src="city-earcut.js?v=0166384a7bc3"></script>
+  <script defer src="city-map.js?v=74220503fd2b"></script>
+  <script defer src="map-definition.js?v=359ae8f2733f"></script>
+  <script defer src="simulation.js?v=8b8495cdc744"></script>
+  <script defer src="campaign-replay.js?v=3442b1eaa14e"></script>
+  <script defer src="benchmark-workload.js?v=184c7fb0cd7c"></script>
+  <script defer src="hdr-environment.js?v=65817199764a"></script>
+  <script defer src="battlefield.js?v=fa6d37b1a127"></script>
+  <script defer src="battlefield-range.js?v=68e058866448"></script>
+  <script defer src="graphics.js?v=3e5403bbb7ad"></script>
+  <script defer src="physics.js?v=a64990fc3942"></script>
+  <script defer src="physics-stage.js?v=53a43bee834f"></script>
+<script defer src="vehicle-lab.js?v=fcdcc0b8714c"></script></html>
