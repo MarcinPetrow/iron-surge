@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iron Surge · Operations Lab</title>
+<style>
+*{box-sizing:border-box}body{max-width:1530px;margin:auto;padding:2vw 3vw;background:#091114;color:#f0f3ed;font:15px system-ui}
+header,nav,footer,.row,.tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.row,footer{justify-content:space-between}
+h1{font-size:clamp(23px,3vw,40px);margin:2px 0;letter-spacing:-.05em}
+small,output,.stat{font:12px monospace;letter-spacing:.045em;color:#a3b5b9}i,output{color:#ffb265}
+button,select{background:#152227;color:#e5e9e9;border:1px solid #2a3d43;border-radius:6px;cursor:pointer;padding:9px 13px;font:600 14px system-ui}
+button:hover,button[aria-pressed=true],#run{color:#101616;background:#ffb265}nav{margin:18px 0 10px}
+p{margin:9px 0;color:#bdcdd0;line-height:1.55}input{accent-color:#ffb265}
+main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin:12px 0}
+article,.controls{background:#101d21;border:1px solid #2c4144;border-radius:9px;overflow:hidden}
+article .row{padding:10px 13px}canvas{display:block;width:100%;cursor:crosshair}
+article b{color:#a7bac5}article+article b{color:#ffbb74}
+.stat{line-height:1.7;color:#d4dcdd;padding:8px 13px;min-height:53px}
+#time{flex:1;min-width:100px}#clock{font-size:16px}
+.controls{margin:14px 0;padding:12px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.controls label{display:flex;align-items:center;gap:6px;font-size:14px}
+#details{color:#a3e3d3}footer{margin-top:14px}
+@media(max-width:1000px){main{grid-template-columns:1fr}button,select{padding:8px;font-size:12px}nav{gap:4px}body{font-size:14px}#time{order:6;flex-basis:100%}.controls{gap:8px}}
+header{margin-bottom:20px}.tools{margin:12px 0}
+#task{padding:10px 12px;border-left:3px solid #6ef8d5;background:#16282a;color:#a6f2e4}
+article:first-child b{color:#a7bac5}article:nth-child(2) b{color:#6ef8d5}
+@media(max-width:1000px){article{display:none}article.current{display:block}}
+@media(min-width:1001px){#versions{display:none}}</style>
+<header><div><small>IRON SURGE &nbsp; / &nbsp; 18 → 20</small><h1>Operations <i>Lab</i></h1></div>
+<div class="tools"><button id="map">Mapa</button><button id="camera">Za czołgiem</button></div></header>
+<div class="tools"><select id="trial" aria-label="Scenariusz"></select><button id="run">▶ Start</button><button id="reset">Od początku</button><button id="step">+1 s</button>
+<select aria-label="Tempo" id="speed"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+<input type="range" min="0" max="600" step="1" id="time" aria-label="Czas"><output id="clock"></output></div>
+<div class="tools" id="commands">
+<button value="follow">Z · Eskorta</button><button value="hold">X · Zostań</button><button value="attack">V · Atak</button>
+<button value="arc">B · Wyładowanie</button><button value="salvo">N · Salwa</button>
+</div>
+<div class="tools" id="versions"><small>WIDOK MOBILNY</small><button>18</button><button>19</button><button>20</button></div>
+<main>
+<article><div class="row"><b>18 &nbsp; / &nbsp; SAMOTNIE</b></div><canvas width="1120" height="920"></canvas><div class="stat"></div></article>
+<article><div class="row"><b>19 &nbsp; / &nbsp; ESKORTA</b></div><canvas width="1120" height="920"></canvas><div class="stat"></div></article>
+<article class="current"><div class="row"><b>20 &nbsp; / &nbsp; WARDEN</b></div><canvas width="1120" height="920"></canvas><div class="stat"></div></article>
+</main>
+<p id="task"></p>
+<div class="tools"><label><input id="trails" type="checkbox" checked> Trasy</label><label><input id="cones" type="checkbox"> Zasięg</label><label><input id="labels" type="checkbox" checked> Rozkazy AI</label>
+<button id="repeat">↶ Powtórz ostatnie 5 s</button><button id="clear">Wyczyść rozkazy</button></div>
+<p id="events"></p>
+<p>Ten sam poligon, ruch celu i zegar. Niebieskie wozy to eskorta. Turkusowy okrąg oznacza cel dodatkowy, czerwony ostrzega przed uderzeniem. Cel testowy rejestruje obrażenia bez utraty zdrowia. Rozkazy dotyczą faz 19 i 20. Możesz przewijać czas i zmieniać je w trakcie próby.</p>
+<p>W grze solo naciśnij R, by obejrzeć ostatnie 10 sekund. C zmienia kamerę, T tempo, spacja wstrzymuje, G zmienia kolory, a J przełącza automatyczną skalę renderowania. W tym laboratorium powtórka odtwarza zapisane rozkazy na uproszczonym poligonie.</p>
+<script defer src="world.js?v=ae1124355a90"></script>
+<script defer src="spatial.js?v=983a7e892e74"></script>
+<script defer src="maps.js?v=186b18133f5a"></script>
+<script defer src="combat.js?v=f06d334eabad"></script>
+<script defer src="vehicle-model.js?v=e4afbd4f095a"></script>
+<script defer src="simulation.js?v=8b8495cdc744"></script>
+<script defer src="tactics.js?v=b6d4344b77c3"></script>
+<script defer src="tactical-range.js?v=2f9b4724b04f"></script>
+<script defer src="wing.js?v=a567b38f8d7a"></script>
+<script defer src="operations.js?v=f6dad9de65b0"></script>
+<script defer src="operations-lab.js?v=e482306eb978"></script>
+<script defer src="tactical-demo.js?v=887dc386d6b3"></script>
+</html>

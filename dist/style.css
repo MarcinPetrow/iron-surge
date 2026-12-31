@@ -365,3 +365,13 @@ kbd { display: inline-grid; place-items: center; color: #d6ddec; background: #1c
 .map-preview-options { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 10px 12px 4px; color: var(--muted); font: 12px var(--mono); }
 #map-preview-help { padding: 6px 12px 12px; }
 #map-preview-action { margin: 0 12px; color: #fff3c9; font: 12px var(--mono); }
+
+#wing-status {
+  position:absolute; z-index:2; left:1.6vw; top:35%; color:#91f5ff; background:#06141acf;
+  padding:8px 11px; border-left:2px solid #68dce9; white-space:pre-line;
+  font:700 clamp(9px,1vw,12px)/1.55 var(--mono); pointer-events:none;
+}
+@media (max-width:740px) { #wing-status { top:26%; transform:scale(.8); transform-origin:left top; } }
+#game.reel .hud { visibility:hidden; }
+#game.reel #wing-status { top:auto; bottom:0; left:0; width:100%; text-align:center; background:#020506; padding:2vh 6px; transform:none; }
+#game.reel::after { content:""; position:absolute; inset:0 0 auto; height:6vh; background:#020506; pointer-events:none; }
