@@ -34,7 +34,7 @@
   <script defer src="destruction.js?v=cebb1acbe905"></script>
   <script defer src="operations.js?v=f6dad9de65b0"></script>
   <script defer src="wing.js?v=a567b38f8d7a"></script>
-  <script defer src="game.js?v=4183866480db"></script>
+  <script defer src="game.js?v=3f0c377a9411"></script>
   <script defer src="coop-state.js?v=c73cee720af4"></script>
   <script defer src="coop-peer.js?v=4e60a74602fa"></script>
   <script defer src="coop.js?v=06d0fb01a059"></script>
@@ -45,8 +45,12 @@
   <script defer src="city-editor.js?v=648f35268dec"></script>
   <script defer src="map-editor.js?v=89a24d91e340"></script>
   <script defer src="generator.js?v=6b708064693c"></script>
+  <link rel="stylesheet" href="campaign.css?v=bbbbe3bc95fc">
+  <script defer src="front.js?v=7e70b8e06757"></script>
+  <script defer src="campaign.js?v=dd9cc7f49158"></script>
 </head>
 <body>
+  <dialog id="front" aria-label="Strategic campaign"></dialog>
   <div id="launcher">
     <header class="topbar">
       <a class="brand" href="./" aria-label="Iron Surge — Main menu"><span class="insignia" aria-hidden="true"><i></i><i></i><i></i></span> IRON<span>SURGE</span></a>
@@ -177,6 +181,7 @@
         </div>
         <div class="hero-tag"><span></span> IS-09 VEHICLE</div>
       </section>
+      <button id="open-front" type="button">STRATEGIC CAMPAIGN · 12 SECTORS →</button>
       <section class="missions" aria-labelledby="missions-title">
         <div class="section-head"><h2 id="missions-title">SELECT MISSION</h2><span id="progress">0 / 4 COMPLETED</span></div>
         <label style="display:flex;align-items:center;gap:12px;margin:0 0 12px;flex-wrap:wrap">Landscape
