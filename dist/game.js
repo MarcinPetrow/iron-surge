@@ -366,6 +366,7 @@ function prepareMission(index,room,{mission = missions[index],mapTest = false} =
       session.physics = new CombatPhysics(session,session.particles,session.wrecks,renderer.surface);
       if (demolition) session.destruction = new DestructionEngine(session,renderer,session.particles,session.wrecks);
     }
+    if (session.destruction && typeof BattlefieldEvolution!=="undefined") new BattlefieldEvolution(session.destruction);
     if (started!==null) telemetry.event("game.prepare",performance.now()-started,{scene:mission.name,mapTest});
     return true;
   } catch (error) {

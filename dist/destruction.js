@@ -209,6 +209,7 @@ class DestructionEngine {
 
   update(dt) {
     this.time += dt;
+    this.sim.evolution?.update(dt);
     const pending = this.queue;
     this.queue = [];
     let collapsed = false;
@@ -311,7 +312,7 @@ class DestructionEngine {
 
   // Bounded local A*. Replan when a breach opens or debris changes a lane.
   steer(unit,goal,heading) {
-    if (!this.broken) return heading;
+    if (!this.broken && !this.sim.evolution?.covers.length) return heading;
     const old = this.routes.get(unit);
     if (old && old.revision===this.revision && this.time<old.until) return old.angle;
     const open = (x,z)=>!this.sim.blocked(x,z,1.24,this.renderer.surface.heightAt(x,z)+.08) &&

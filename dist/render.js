@@ -40,12 +40,12 @@ const CANOPY_WIND = `
 
 // Cut soil and low vegetation in both the depth and colour passes.
 const CRATER_CLIP = `
-  uniform vec4 craters[6];
+  uniform vec4 craters[16];
   bool excavated(vec3 p,float material) {
     bool soil = material>.5 && material<1.5;
     bool plant = material>21.5 && material<27.5;
     if (soil || plant) {
-      for (int i=0;i<6;i++) {
+      for (int i=0;i<16;i++) {
         if (craters[i].z<=0.0) break;
         if ((soil || p.y<craters[i].w) && distance(p.xz,craters[i].xy)<craters[i].z*.97) return true;
       }
@@ -87,7 +87,7 @@ const SHADOW_FRAGMENT = `
 `;
 
 const GRASS_CONTACTS = 12;
-const EMPTY_HOLES = new Float32Array(24), EMPTY_RIPPLES = new Float32Array(16);
+const EMPTY_HOLES = new Float32Array(64), EMPTY_RIPPLES = new Float32Array(16);
 
 const SCENE_VERTEX = `
   uniform vec4 treadMarks[${GRASS_CONTACTS}], trackPose;

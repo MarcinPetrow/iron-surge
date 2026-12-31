@@ -343,6 +343,7 @@ class MissionSimulation {
       this.setHint(remaining ? `Target destroyed. Remaining: ${remaining}.` : "All targets destroyed. Proceed to extraction.", 5);
     } else {
       this.emit("wreck",unit,impactPoint);
+      this.evolution?.salvage(unit);
       this.kills++;
       if (this.kills % 2 === 0) this.supplies.push({x:unit.x,z:unit.z,groundY:unit.groundY,used:false});
     }
@@ -700,7 +701,7 @@ class MissionSimulation {
       const wetTop = lerp(3.2,1.03,clamp((player.sinkDepth ?? 0)/2.4,0,1));
       const immersion = flooded && this.mission.city ? this.terrain.surface.waterDepthAt(player.x,player.z) : 0;
       const top = flooded ? (this.mission.city ? lerp(17,wetTop,smoothMotion(immersion/1.9)) : wetTop) : player.hover ? 24 : 17;
-      const grade = player.hover ? 1 : clamp(1+Math.sin(player.groundPitch)*drive*.72,.70,1.10);
+      const grade = player.hover ? 1 : (this.evolution?.grip(player) ?? 1)*clamp(1+Math.sin(player.groundPitch)*drive*.72,.70,1.10);
       const desired = drive*top*grade*mobility*(drive < 0 ? .64 : 1);
       player.lastSpeed = player.speed;
       player.speed = lerp(player.speed,desired,Math.min(1,dt*(player.hover ? 3.25 : 6)));
@@ -793,6 +794,7 @@ class MissionSimulation {
         const x = unit.x+fx*dt*speed, z = unit.z+fz*dt*speed;
         if (!this.tactics.safe(unit,x,z) && this.tactics.danger(x,z)>=this.tactics.danger(unit.x,unit.z)) speed = 0;
       }
+      if (speed && this.evolution) speed *= this.evolution.grip(unit);
       const traveled = speed ? this.move(unit,fx*dt*speed,fz*dt*speed,false) : 0;
       unit.lastSpeed = traveled/dt;
       unit.track = (unit.track ?? 0)+traveled;

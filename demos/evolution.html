@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Iron Surge · Battlefield Evolution · 21 / 22</title>
+<style>
+*{box-sizing:border-box}body{max-width:1220px;margin:auto;padding:2vw;background:#0b1115;color:#e3edf0;font:15px system-ui}
+header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+a,small{font:600 13px monospace;letter-spacing:1px;color:#ffbc74;text-decoration:none}
+h1{font-size:clamp(22px,3vw,42px);letter-spacing:-.04em;margin:12px 0}
+nav{justify-content:flex-start;margin-bottom:12px}
+button{color:#dbe7ee;background:#1a2933;font:inherit;border:1px solid #405058;border-radius:4px;padding:8px 14px;cursor:pointer}
+button[aria-pressed=true],button:hover{background:#ffbc74;color:#0b1115}
+main{position:relative;aspect-ratio:16/9;--x:50%;overflow:hidden}
+img,input{position:absolute;inset:0;width:100%;height:100%;margin:0}
+#before{clip-path:inset(0 calc(100% - var(--x)) 0 0)}
+main:after{content:"";position:absolute;left:var(--x);height:100%;border-left:2px solid white;pointer-events:none}
+input{opacity:0;cursor:ew-resize;touch-action:pan-y}main:focus-within{outline:2px solid #ffbc74}
+b{position:absolute;top:3%;left:2%;padding:7px 12px;background:#0b1115dc;font:600 13px monospace}b+b{right:2%;left:auto;color:#ffbc74}
+i{position:absolute;left:var(--x);top:50%;transform:translate(-50%,-50%);border-radius:50%;background:white;color:#0b1115;padding:8px;font:700 19px monospace;pointer-events:none}
+p{color:#b4c3cd}
+</style>
+<header><a href="index.html">← IRON SURGE</a><a href="../dist/evolution.html">BATTLEFIELD EVOLUTION LAB ↗</a></header>
+<h1>Battlefield Evolution &nbsp; / &nbsp; Faza 21 i 22</h1>
+<nav><button>Leje</button><button>Przecinka</button><button>Pożar</button><button>Osłona</button></nav>
+<main><img id="after" alt="Faza 22"><img id="before" alt="Faza 21"><b>21 · PRZED</b><b>22 · PO</b><i>↔</i><input aria-label="Położenie podziału" type="range" min="0" max="100" value="50"></main>
+<footer><p id="caption"></p><small>1152 × 648 · OPENGL ES</small></footer>
+<p>Przeciągnij linię lub użyj strzałek. Obie wersje korzystają z tej samej kamery, oświetlenia i chwili symulacji w Battlefield Evolution Lab.</p>
+<script>
+const shots=[
+  "4,42 s · 6 → 9 lejów. Po dwóch kolejnych trafieniach głębokość środkowego leja wzrosła z 0,59 do 0,87 m.",
+  "2,90 s · Przy prędkości 14 m/s pojazd złamał 4 z 4 brzóz. Na ziemi zostały gałęzie rozjechanych krzewów.",
+  "7,83 s · Ogień uszkodził podpory. Zawaliła się część budynku, a liczba zniszczonych elementów wzrosła z 0 do 48.",
+  "3,13 s · Wypalony kadłub zatrzymał pocisk lecący na wysokości jednego metra."
+];
+const slider=document.querySelector("input");
+slider.oninput=()=>slider.parentElement.style.setProperty("--x",slider.value+"%");
+const buttons=document.querySelectorAll("button");
+buttons.forEach((b,i)=>b.onclick=()=>{
+  buttons.forEach(el=>el.setAttribute("aria-pressed",b===el));
+  document.getElementById("before").src="images/evo-"+i+"-21.webp";
+  document.getElementById("after").src="images/evo-"+i+"-22.webp";
+  document.getElementById("caption").textContent=shots[i];
+});
+buttons[0].click();
+</script>
+</html>

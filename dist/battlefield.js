@@ -22,7 +22,7 @@ class LivingBattlefield {
     this.damaged = new Map();
     this.removed = new Set();
     this.char = new Float32Array(32);
-    this.holes = new Float32Array(24);
+    this.holes = new Float32Array(64);
     this.ripples = new Float32Array(16);
     this.pressure = new Float32Array(4);
     if (this.forest) this.forest.removed = this.removed;
@@ -60,13 +60,22 @@ class LivingBattlefield {
   depthInCrater(x,z) {
     for (const c of this.craters) {
       const d = (x-c.x)**2+(z-c.z)**2;
-      if (d<c.r*c.r*1.12) return this.profile(Math.sqrt(d)/c.r,c.r);
+      if (d<c.r*c.r*1.12) return this.profile(Math.sqrt(d)/c.r,c.r)*(c.intensity ?? 1);
     }
     return 0;
   }
 
   excavate(x,z,r) {
-    if (this.fx.surface(x,z)!=="earth" || this.craters.some(c => Math.hypot(x-c.x,z-c.z)<(c.r+r)*1.1)) return;
+    let intensity = 1, prior;
+    if (this.evolution) {
+      prior = this.craters.find(c=>Math.hypot(x-c.x,z-c.z)<.64*c.r);
+      if (prior) {
+        intensity = Math.min(1.65,prior.intensity+.24);
+        if (intensity===prior.intensity) return;
+        ({x,z,r}=prior);
+      }
+    }
+    if (this.fx.surface(x,z)!=="earth" || this.craters.some(c => c!==prior && Math.hypot(x-c.x,z-c.z)<(c.r+r)*1.1)) return;
     for (let i=0;i<12;i++) {
       const angle = i*TAU/12;
       if (this.fx.surface(x+r*Math.cos(angle),z+r*Math.sin(angle))!=="earth") return;
@@ -74,7 +83,7 @@ class LivingBattlefield {
     const mesh = new Mesh(), rand = this.random;
     const ring = (t,i) => {
       const a = i*TAU/32, px = x+r*t*Math.cos(a), pz = z+r*t*Math.sin(a);
-      return [px,this.baseHeight(px,pz)+this.profile(t,r)+.012,pz];
+      return [px,this.baseHeight(px,pz)+this.profile(t,r)*intensity+.012,pz];
     };
     let last = 0;
     for (const t of [.22,.43,.63,.77,.89,1,1.08]) {
@@ -87,8 +96,10 @@ class LivingBattlefield {
       }
       last = t;
     }
-    this.craters.push({x,z,r,vertices:mesh.vertices});
-    if (this.craters.length>6) this.craters.shift();
+    if (prior) this.craters.splice(this.craters.indexOf(prior),1);
+    this.craters.push({x,z,r,intensity,vertices:mesh.vertices});
+    if (this.evolution && this.craters.length>16) this.evolution.archive(this.craters.shift());
+    if (!this.evolution && this.craters.length>6) this.craters.shift();
     this.craters.forEach((c,i) => this.holes.set([c.x,c.z,c.r,this.baseHeight(c.x,c.z)+3.3],4*i));
   }
 
@@ -102,22 +113,28 @@ class LivingBattlefield {
         let cleared = false;
         for (const plant of tile.brush ?? []) {
           if (Math.hypot(plant.x-x,plant.z-z)>radius || this.removed.has(plant.id)) continue;
+          this.evolution?.flatten(plant,x,z,vehicle);
           this.removed.add(plant.id);
           cleared = true;
         }
         if (cleared) this.invalidate(key);
         for (const plant of tile.plants) {
           const dx = plant.x-x, dz = plant.z-z, distance = Math.hypot(dx,dz);
-          if ((vehicle && plant.size>6.7) || distance>radius || this.removed.has(plant.seed)) continue;
+          if ((vehicle && plant.size>(this.evolution?.ramLimit ?? 6.7)) || distance>radius || this.removed.has(plant.seed)) continue;
           this.removed.add(plant.seed);
           this.invalidate(key);
           const mesh = new Mesh();
           drawForestTree(mesh,plant,1);
-          const angle = Math.atan2(dz,dx);
+          const angle = this.evolution?.fallAngle(dx,dz,vehicle) ?? Math.atan2(dz,dx);
           const tree = {plant,base:mesh.vertices,pose:mesh.vertices.slice(),dx:Math.cos(angle),dz:Math.sin(angle),
             start:this.time+distance*.029,duration:.85+plant.size*.046};
+          if (this.evolution) {
+            tree.pivot = Math.min(1.48,plant.size*(vehicle?.105:.16));
+            for (let k=1;k<tree.base.length;k+=VERTEX_SIZE)
+              tree.base[k]=Math.max(tree.base[k],plant.y+tree.pivot);
+          }
           this.trees.push(tree);
-          if (this.trees.length>20) this.trees.shift();
+          if (this.trees.length>20) { const old=this.trees.shift(); this.evolution?.log(old); }
           for (let i=0;i<3;i++) {
             const branch = new Mesh(), a = [plant.x,plant.y+plant.size*.46+i*.45,plant.z];
             branch.cylinder(a,[a[0]+Math.cos(i*2),a[1]+.55,a[2]+Math.sin(i*2)],.081,.018,[.24,.13,.06],MATERIAL.bark,5);
@@ -131,13 +148,14 @@ class LivingBattlefield {
   treePose(t) {
     if (t.landed) return;
     const f = clamp((this.time-t.start)/t.duration,0,1);
+    const pivot = t.pivot ?? .34;
     const angle = f*f*1.53, c = Math.cos(angle), s = Math.sin(angle);
     const {plant:p,dx,dz,base,pose} = t;
     for (let k=0;k<base.length;k+=VERTEX_SIZE) {
-      const h = base[k+1]-p.y-.34, u = (base[k]-p.x)*dx+(base[k+2]-p.z)*dz;
+      const h = base[k+1]-p.y-pivot, u = (base[k]-p.x)*dx+(base[k+2]-p.z)*dz;
       const shift = u*(c-1)+h*s;
       pose[k] = base[k]+dx*shift;
-      pose[k+1] = p.y+.34+h*c-u*s;
+      pose[k+1] = p.y+pivot+h*c-u*s-(pivot-.34)*f*f;
       pose[k+2] = base[k+2]+dz*shift;
       const n = base[k+6]*dx+base[k+8]*dz, bend = n*(c-1)+base[k+7]*s;
       pose[k+6] = base[k+6]+dx*bend;
@@ -292,13 +310,22 @@ class LivingBattlefield {
 
   draw(mesh) {
     this.world?.draw(mesh);
+    this.evolution?.draw(mesh);
     for (const c of this.craters) mesh.append(c.vertices);
     for (const t of this.trees) {
       if (!near(t.plant,{x:this.renderer.eye[0],z:this.renderer.eye[2]},105)) continue;
       this.treePose(t);
       mesh.append(t.pose);
       const {x,y,z} = t.plant;
-      mesh.cylinder([x,y-.15,z],[x,y+.56,z],.32,.22,[.21,.117,.06],MATERIAL.bark,7);
+      const cut = y+(t.pivot ?? .56);
+      mesh.cylinder([x,y-.15,z],[x,cut,z],.32,.22,[.21,.117,.06],MATERIAL.bark,7);
+      if (t.pivot) {
+        mesh.cylinder([x,cut,z],[x,cut+.031,z],.198,.19,[.67,.43,.21],MATERIAL.stone,7);
+        for (let i=0;i<5;i++) {
+          const u=x+.15*Math.sin(i*1.26), v=z+.15*Math.cos(i*1.26);
+          mesh.cylinder([u,cut,v],[u+.038,cut+.11+.034*i,v],.056,.008,[.54,.35,.17],MATERIAL.stone,4);
+        }
+      }
     }
     // Two burn centres per vec4. Keep shader work bounded in long missions.
     this.char.fill(0);
