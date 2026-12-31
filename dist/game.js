@@ -303,17 +303,18 @@ function resetInput() {
   pointer.lastMouse = null;
 }
 
-function startMission(index) {
+function startMission(index,frontOrder = null) {
+  const mission = frontOrder ? frontMission(frontOrder) : landscapeMission(missions[index],sectorBiome(index));
   coopRoom?.close();
-  if (prepareMission(index,null,{mission:landscapeMission(missions[index],sectorBiome(index))})) beginMission();
+  if (prepareMission(index,null,{mission,frontOrder})) beginMission();
   else {
     get("launcher").hidden = true;
     get("game").hidden = false;
-    openDialog("error", "GRAPHICS ERROR", "Graphics unavailable", "This browser could not initialize the graphics mode required to run the game.", "TRY AGAIN", () => startMission(index));
+    openDialog("error", "GRAPHICS ERROR", "Graphics unavailable", "This browser could not initialize the graphics mode required to run the game.", "TRY AGAIN", () => startMission(index,frontOrder));
   }
 }
 
-function prepareMission(index,room,{mission = missions[index],mapTest = false} = {}) {
+function prepareMission(index,room,{mission = missions[index],mapTest = false,frontOrder = null} = {}) {
   if (!mapTest) selected = index;
   cancelAnimationFrame(raf);
   resetInput();
@@ -321,6 +322,7 @@ function prepareMission(index,room,{mission = missions[index],mapTest = false} =
   if (demolition) mission = {...mission,gaps:[],breakableBridges:!mission.city && !mission.lava};
   session = new MissionSimulation(index,{mission,playerCount:room?.members.length ?? 1,
     onEffect:room ? presentCoopEffect : presentEffect});
+  if (frontOrder) applyOrder(session,frontOrder);
   session.mapTest = mapTest;
   get("menu").textContent = mapTest ? "BACK TO EDITOR" : "BACK TO MENU";
   Object.assign(session, {
@@ -367,6 +369,10 @@ function prepareMission(index,room,{mission = missions[index],mapTest = false} =
       if (demolition) session.destruction = new DestructionEngine(session,renderer,session.particles,session.wrecks);
     }
     if (session.destruction && typeof BattlefieldEvolution!=="undefined") new BattlefieldEvolution(session.destruction);
+    if (frontOrder) {
+      if (session.evolution) Frontline.restore(session);
+      get("menu").textContent = "WITHDRAW TO MAP";
+    }
     if (started!==null) telemetry.event("game.prepare",performance.now()-started,{scene:mission.name,mapTest});
     return true;
   } catch (error) {
@@ -427,6 +433,11 @@ function beginMission() {
 }
 
 function showMenu() {
+  const strategic = session?.frontOrder != null;
+  if (strategic) {
+    if (state !== "error") Frontline.finish(session,false);
+    session.frontOrder = null;
+  }
   const mapTest = session?.mapTest;
   if (mapTest) session.mapTest = false;
   const match = activeCoop;
@@ -441,6 +452,7 @@ function showMenu() {
   get("overlay").hidden = true;
   get("launcher").hidden = false;
   updateMenu();
+  if (strategic) return Frontline.open();
   if (mapTest) openMapEditor();
   get(mapTest ? "map-test" : match ? "coop-create" : "launch").focus();
 }
@@ -493,6 +505,14 @@ function resume() {
 }
 
 function endMission(success) {
+  if (session.frontOrder) {
+    Frontline.finish(session,success);
+    if (success) play("success");
+    openDialog(success ? "success" : "failure","STRATEGIC CAMPAIGN",
+      success ? "Sector secured" : "Vehicle lost",Frontline.report(),"SECTOR MAP",showMenu);
+    get("menu").textContent = "SECTOR MAP";
+    return;
+  }
   if (session.mapTest) {
     openDialog(success ? "success" : "failure","MAP TEST",success ? "Mission complete" : "Mission failed",
       success ? "The draft map objectives are complete." : "The vehicle was lost during the test.","BACK TO EDITOR",showMenu);
