@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Iron Surge · Battlefield Evolution Lab</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1450px;padding:2vw 3vw;background:#091114;color:#f2f3ed;font:15px system-ui}
+header,nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+small,a,output{font:600 13px monospace;letter-spacing:1px;color:#ffba72;text-decoration:none}
+h1{font-size:clamp(25px,3vw,44px);letter-spacing:-.05em;margin:10px 0 18px}
+main{display:grid;grid-template-columns:1fr 245px;gap:14px}
+aside,section{background:#121f26;min-width:0;border:1px solid #293941}
+aside,nav,footer{padding:15px}nav{justify-content:flex-start}
+button,select{background:#1b2b35;color:inherit;font:inherit;border:1px solid #3a4b54;padding:8px 12px;border-radius:4px;cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#ffb66d;color:#181411}
+#phase{margin-left:auto}
+canvas{display:block;width:100%;aspect-ratio:16/9;cursor:crosshair;touch-action:manipulation}
+input{width:100%;margin:0;accent-color:#ffb66d}
+label{display:grid;gap:9px;margin:18px 0}
+p,#stats{color:#bfd1d6;font-size:14px;line-height:1.55}
+#stats{font-weight:bold;color:#86e6cf}
+#time{flex:1;min-width:100px}
+@media(max-width:850px){main{grid-template-columns:1fr}button{padding:7px;font-size:13px}aside{display:grid;grid-template-columns:1fr 1fr;gap:10px}label{margin:0}aside p,aside small{grid-column:span 2}#phase{margin:0}}
+</style>
+<header><small>IRON SURGE &nbsp; / &nbsp; 22</small><a href="../demos/evolution.html">PORÓWNANIE ↗</a></header>
+<h1>Battlefield Evolution Lab</h1>
+<main><section><nav id="shots"><button>Leje</button><button>Przecinka</button><button>Pożar</button><button>Osłona</button><button id="phase">Pokaż 21</button></nav>
+<canvas id="live" width="1152" height="648" aria-label="Pole testowe 3D"></canvas>
+<footer><button id="play">▶ Start</button><button id="reset">↺</button><input id="time" type="range" min="0" max="720" value="0" aria-label="Czas"><output id="clock">0 s</output></footer>
+<footer><small id="version">FAZA 22</small><span id="stats">Ładowanie terenu…</span></footer></section>
+<aside><small>PARAMETRY PRÓBY</small>
+<label>Wiatr<select id="wind"><option value="1">Wschodni kierunek</option><option value="-1">Zachodni kierunek</option><option value="0">Bez wiatru</option></select></label>
+<label>Pogoda<select id="rain"><option value="0">Sucho</option><option value="1">Ulewa</option></select></label>
+<label>Napęd w przecince<select id="speed"><option value="14">14 m/s</option><option value="9">9 m/s</option><option value="5">5 m/s</option></select></label>
+<button id="clear">Usuń trafienia</button><p id="hint"></p></aside></main>
+<p>Kliknij ziemię lub budynek, aby dodać trafienie. Przełącz fazę lub cofnij czas, by odtworzyć te same zdarzenia. Wybór sceny usuwa własne trafienia.</p>
+  <script defer src="performance.js?v=ea7fea85c838"></script>
+  <script defer src="world.js?v=a3751d616df0"></script>
+  <script defer src="spatial.js?v=983a7e892e74"></script>
+  <script defer src="maps.js?v=186b18133f5a"></script>
+  <script defer src="particles.js?v=e187f0de7fe8"></script>
+  <script defer src="render.js?v=1ef3c66e6b48"></script>
+  <script defer src="combat.js?v=f06d334eabad"></script>
+  <script defer src="vehicle-model.js?v=e4afbd4f095a"></script>
+  <script defer src="wrecks.js?v=379a8aca991a"></script>
+  <script defer src="city-earcut.js?v=0166384a7bc3"></script>
+  <script defer src="city-map.js?v=74220503fd2b"></script>
+  <script defer src="map-definition.js?v=359ae8f2733f"></script>
+  <script defer src="simulation.js?v=2130f0b9f9ed"></script>
+  <script defer src="campaign-replay.js?v=3442b1eaa14e"></script>
+  <script defer src="benchmark-workload.js?v=184c7fb0cd7c"></script>
+  <script defer src="hdr-environment.js?v=65817199764a"></script>
+  <script defer src="battlefield.js?v=6a1cc1f4a289"></script>
+  <script defer src="battlefield-range.js?v=68e058866448"></script>
+  <script defer src="graphics.js?v=3e5403bbb7ad"></script>
+  <script defer src="structure-kit.js?v=63524bd16203"></script>
+  <script defer src="destruction.js?v=cebb1acbe905"></script>
+  <script defer src="destruction-stage.js?v=42f1b397a301"></script>
+<script defer src="evolution.js?v=ce6f582c52bc"></script><script defer src="evolution-stage.js?v=c032e20f89b4"></script><script defer src="evolution-lab.js?v=bf23b8900a5a"></script></html>
