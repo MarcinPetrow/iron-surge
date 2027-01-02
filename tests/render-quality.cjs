@@ -537,3 +537,13 @@ test("energy shells expand, slow down and release pooled particles", () => {
     assert.equal(particles.free.length,particles.capacity);
   }`,context);
 });
+
+test("forest buffers retain the Estuary working set at Ultra without increasing Low", () => {
+  vm.runInContext(`{
+    for (const [preset,mib] of [["low",24],["medium",48],["high",64],["ultra",80]]) {
+      const quality = resolveRenderQuality({preset});
+      assert.equal(forestBufferBudget(quality),mib*1024*1024);
+    }
+    assert.equal(forestBufferBudget({forestScale:1.15}),80*1024*1024);
+  }`,context);
+});

@@ -138,7 +138,7 @@ class ActionReel {
   constructor() {
     this.frames = [];
     this.active = false;
-    this.next = this.slow = this.fast = 0;
+    this.next = this.slow = this.fast = this.critical = 0;
     this.scale = 1;
     this.adaptive = true;
     this.speed = .5;
@@ -146,11 +146,23 @@ class ActionReel {
   }
 
   sample(ms) {
-    if (!this.adaptive || ms<=0 || ms>250) return;
+    if (!this.adaptive || !Number.isFinite(ms) || ms<=0) {
+      this.slow = this.fast = this.critical = 0;
+      return;
+    }
+    // Require consecutive stalls so one loading spike cannot trigger a resize.
+    this.critical = ms>=100 ? this.critical+1 : 0;
+    if (this.critical>=3) {
+      this.scale = this.scale>.7 ? .7 : .5;
+      this.slow = this.fast = this.critical = 0;
+      return;
+    }
     this.slow = ms>25 ? this.slow+1 : Math.max(0,this.slow-2);
     this.fast = ms<17.5 ? this.fast+1 : 0;
     if (this.slow>=32 || this.fast>=100) {
-      this.scale = clamp(Math.round((this.scale+(this.slow>=32 ? -.1 : .1))*10)/10,.7,1);
+      // Ordinary slow frames must never raise an emergency scale back to 70%.
+      const floor = Math.min(.7,this.scale);
+      this.scale = clamp(Math.round((this.scale+(this.slow>=32 ? -.1 : .1))*10)/10,floor,1);
       this.slow = this.fast = 0;
     }
   }

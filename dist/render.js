@@ -2611,6 +2611,13 @@ const RENDER_QUALITY_PRESETS = Object.freeze({
     shadowReach:1.15,localLights:4,particleDensity:1,floodHaze:true,textureSize:256,terrainDetail:true,waterDetail:true,environmentLighting:false,hdrScene:true,environmentMap:false})
 });
 
+// Retain the combined shadow, reflection and camera working set between frames.
+// This is an eviction threshold, not a preallocation. Low retains its old budget.
+function forestBufferBudget({forestScale}) {
+  const mib = forestScale>1 ? 80 : forestScale===1 ? 64 : forestScale>=.8 ? 48 : 24;
+  return mib*1024*1024;
+}
+
 function isRenderQualityPreset(preset) {
   return typeof preset==="string" && (preset==="custom" || Object.hasOwn(RENDER_QUALITY_PRESETS,preset));
 }
@@ -3894,7 +3901,8 @@ class Renderer extends Camera {
       this.finishPost();
       if (sample) this.endProfilePass();
     }
-    while (this.forestBytes>24*1024*1024) {
+    const forestBudget = forestBufferBudget(quality);
+    while (this.forestBytes>forestBudget) {
       const [key,{buffer,bytes}] = this.forestBuffers.entries().next().value;
       gl.deleteBuffer(buffer);
       this.forestBuffers.delete(key);
