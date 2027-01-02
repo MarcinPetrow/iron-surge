@@ -70,3 +70,33 @@ check("Reel snapshots stay bounded, independent and pausable, resolution recover
   for(let i=0;i<310;i++) r.sample(12);
   assert.equal(r.scale,1);
 `);
+
+check("Repeated 1–3 FPS frames cut resolution quickly and recover gradually",`
+  for (const ms of [100,333,1000]) {
+    const reel = new ActionReel();
+    for (let i=0;i<3;i++) reel.sample(ms);
+    assert.equal(reel.scale,.7);
+    for (let i=0;i<3;i++) reel.sample(ms);
+    assert.equal(reel.scale,.5);
+    for (let i=0;i<100;i++) reel.sample(40);
+    assert.equal(reel.scale,.5);
+    for (let i=0;i<500;i++) reel.sample(16);
+    assert.equal(reel.scale,1);
+  }
+`);
+
+check("Single loading stalls and disabled adaptation do not trigger emergency scaling",`
+  const reel = new ActionReel();
+  for (let i=0;i<20;i++) {
+    reel.sample(1000);
+    reel.sample(16);
+  }
+  assert.equal(reel.scale,1);
+  reel.adaptive = false;
+  for (let i=0;i<40;i++) reel.sample(333);
+  assert.equal(reel.scale,1);
+  reel.adaptive = true;
+  reel.sample(333);
+  reel.sample(333);
+  assert.equal(reel.scale,1);
+`);
